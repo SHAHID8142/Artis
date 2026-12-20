@@ -132,6 +132,32 @@ function WB_selectSameFill() {
   }
 }
 
+function WB_selectSameStroke() {
+  try {
+    var doc = _getDoc();
+    if (!doc) return _json(false, "Open a document first.");
+    var sel = _getSel(doc, 1);
+    if (!sel) return _json(false, "Select one object with a stroke first.");
+    app.executeMenuCommand("Find Stroke Color menu item");
+    return _json(true, "Selected " + doc.selection.length + " matching object(s).");
+  } catch (e) {
+    return _json(false, "Select same stroke failed: " + e.message);
+  }
+}
+
+function WB_selectSameFillAndStroke() {
+  try {
+    var doc = _getDoc();
+    if (!doc) return _json(false, "Open a document first.");
+    var sel = _getSel(doc, 1);
+    if (!sel) return _json(false, "Select one object first.");
+    app.executeMenuCommand("Find Fill & Stroke menu item");
+    return _json(true, "Selected " + doc.selection.length + " matching object(s).");
+  } catch (e) {
+    return _json(false, "Select same fill & stroke failed: " + e.message);
+  }
+}
+
 function WB_removeEmptyTextFrames() {
   try {
     var doc = _getDoc();
