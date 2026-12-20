@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Artis</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("wb_theme");
+        if (saved === "light" || saved === "dark") {
+          document.documentElement.setAttribute("data-theme", saved);
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="panel-header">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
+            <path d="M9.5 1.5L3 9h5l-1.5 5.5L13 7H8l1.5-5.5z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <h1 class="brand-title">Artis</h1>
+      </div>
+      <span id="host-badge" class="env-badge">Ready</span>
+    </header>
+
+    <nav class="tab-bar" role="tablist" aria-label="Workflow tools">
+      <button class="tab-btn" role="tab" id="tab-quick" aria-selected="true" aria-controls="panel-quick" tabindex="0">Quick</button>
+      <button class="tab-btn" role="tab" id="tab-align" aria-selected="false" aria-controls="panel-align" tabindex="-1">Align</button>
+      <button class="tab-btn" role="tab" id="tab-layers" aria-selected="false" aria-controls="panel-layers" tabindex="-1">Layers</button>
+      <button class="tab-btn" role="tab" id="tab-color" aria-selected="false" aria-controls="panel-color" tabindex="-1">Color</button>
+      <button class="tab-btn" role="tab" id="tab-export" aria-selected="false" aria-controls="panel-export" tabindex="-1">Export</button>
+    </nav>
+
+    <main class="panel-body">
+      <!-- QUICK MACROS -->
+      <section class="tab-panel" id="panel-quick" role="tabpanel" aria-labelledby="tab-quick">
+        <div class="group-card">
+          <h2 class="group-title">Daily one-click macros</h2>
+          <div class="btn-stack">
+            <button class="btn btn-primary" data-action="fitArtboardToArtwork" title="Resize active artboard to fit all artwork">
+              <span class="btn-label">Fit artboard to artwork</span>
+            </button>
+            <div class="btn-grid">
+              <button class="btn btn-compact" data-action="ungroupAllSelected" title="Recursively ungroup selected objects">
+                <span class="btn-label">Ungroup all</span>
+              </button>
+              <button class="btn btn-compact" data-action="outlineSelectedText" title="Convert selected text frames to outlines">
+                <span class="btn-label">Outline text</span>
+              </button>
+              <button class="btn btn-compact" data-action="expandSelected" title="Expand appearance and strokes on selection">
+                <span class="btn-label">Expand selection</span>
+              </button>
+              <button class="btn btn-compact" data-action="selectSameFill" title="Select all objects with the same fill color">
+                <span class="btn-label">Select same fill</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <details class="disclosure">
+          <summary class="disclosure-summary">
+            <span>More cleanup tools</span>
+            <svg class="disclosure-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </summary>
+          <div class="disclosure-body">
+            <button class="btn btn-compact" data-action="removeEmptyTextFrames">
+              <span class="btn-label">Remove empty text</span>
+            </button>
+            <button class="btn btn-compact" data-action="unlockAndShowAll">
+              <span class="btn-label">Unlock and show all</span>
+            </button>
+            <button class="btn btn-compact" data-action="deleteHiddenObjects">
+              <span class="btn-label">Delete hidden items</span>
+            </button>
+          </div>
+        </details>
+      </section>
+
+      <!-- ALIGN & SIZE -->
+      <section class="tab-panel" id="panel-align" role="tabpanel" aria-labelledby="tab-align" hidden>
+        <div class="group-card">
+          <h2 class="group-title">Snap to active artboard</h2>
+          <button class="btn btn-primary" data-action="centerOnArtboard">
+            <span class="btn-label">Center on artboard</span>
+          </button>
+          <div class="btn-grid">
+            <button class="btn btn-compact" data-action="alignToArtboardH">
+              <span class="btn-label">Center horizontal</span>
+            </button>
+            <button class="btn btn-compact" data-action="alignToArtboardV">
+              <span class="btn-label">Center vertical</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="group-card">
+          <h2 class="group-title">Match dimensions</h2>
+          <div class="btn-grid">
+            <button class="btn btn-compact" data-action="matchWidthToFirst">
+              <span class="btn-label">Match width</span>
+            </button>
+            <button class="btn btn-compact" data-action="matchHeightToFirst">
+              <span class="btn-label">Match height</span>
+            </button>
+          </div>
+          <p class="group-hint">Matches selected items to the topmost selected object.</p>
+        </div>
+
+        <div class="group-card">
+          <h2 class="group-title">Distribute spacing</h2>
+          <div class="field-inline">
+            <div class="field-row">
+              <label class="field-label" for="spacing-gap">Gap (pt)</label>
+              <input class="input input-narrow" id="spacing-gap" type="number" value="16" min="0" step="1" />
+            </div>
+            <button class="btn btn-compact" data-action="distributeHorizontal" data-arg-from="#spacing-gap">
+              <span class="btn-label">Space X</span>
+            </button>
+          </div>
+          <button class="btn btn-compact" data-action="distributeVertical" data-arg-from="#spacing-gap">
+            <span class="btn-label">Space Y</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- LAYERS & ARTBOARDS -->
+      <section class="tab-panel" id="panel-layers" role="tabpanel" aria-labelledby="tab-layers" hidden>
+        <div class="group-card">
+          <h2 class="group-title">Artboard tools</h2>
+          <button class="btn btn-primary" data-action="artboardFromSelection">
+            <span class="btn-label">Create artboard from selection</span>
+          </button>
+          <div class="field-inline">
+            <div class="field-row">
+              <label class="field-label" for="ab-prefix">Name prefix</label>
+              <input class="input" id="ab-prefix" type="text" value="Screen-" placeholder="Screen-" />
+            </div>
+            <button class="btn btn-compact" data-action="renameArtboards" data-arg-from="#ab-prefix">
+              <span class="btn-label">Rename all</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="group-card">
+          <h2 class="group-title">Layer cleanup</h2>
+          <div class="btn-stack">
+            <button class="btn btn-compact" data-action="deleteEmptyLayers">
+              <span class="btn-label">Delete empty layers</span>
+            </button>
+            <button class="btn btn-compact" data-action="sortLayersAZ">
+              <span class="btn-label">Sort layers A–Z</span>
+            </button>
+            <button class="btn btn-compact" data-action="groupSelection">
+              <span class="btn-label">Group selection</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- COLOR & SWATCHES -->
+      <section class="tab-panel" id="panel-color" role="tabpanel" aria-labelledby="tab-color" hidden>
+        <div class="group-card">
+          <h2 class="group-title">Swatches from selection</h2>
+          <button class="btn btn-primary" data-action="createSwatchesFromSelection">
+            <span class="btn-label">Create swatches from selection</span>
+          </button>
+          <p class="group-hint">Adds unique fill and stroke colors to the Swatches panel.</p>
+        </div>
+
+        <div class="group-card">
+          <h2 class="group-title">Quick color actions</h2>
+          <div class="btn-stack">
+            <button class="btn btn-compact" data-action="swapFillAndStroke">
+              <span class="btn-label">Swap fill and stroke</span>
+            </button>
+            <button class="btn btn-compact" data-action="convertSelectionToGrayscale">
+              <span class="btn-label">Convert to grayscale</span>
+            </button>
+            <button class="btn btn-compact" data-action="removeUnusedSwatches">
+              <span class="btn-label">Delete unused swatches</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- BATCH EXPORT -->
+      <section class="tab-panel" id="panel-export" role="tabpanel" aria-labelledby="tab-export" hidden>
+        <div class="group-card">
+          <h2 class="group-title">Batch export artboards</h2>
+          <div class="field-row">
+            <label class="field-label" for="export-format">Format</label>
+            <select class="select" id="export-format">
+              <option value="PNG">PNG (24-bit transparent)</option>
+              <option value="SVG">SVG (vector)</option>
+              <option value="PDF">PDF (per artboard)</option>
+              <option value="JPG">JPEG (high quality)</option>
+            </select>
+          </div>
+          <div class="field-inline">
+            <div class="field-row">
+              <label class="field-label" for="export-prefix">File prefix</label>
+              <input class="input" id="export-prefix" type="text" placeholder="Optional prefix" />
+            </div>
+            <div class="field-row">
+              <label class="field-label" for="export-scale">Scale (%)</label>
+              <input class="input input-narrow" id="export-scale" type="number" value="200" min="10" max="1000" step="50" />
+            </div>
+          </div>
+          <label class="checkbox-row">
+            <input type="checkbox" id="export-active-only" />
+            <span>Export active artboard only</span>
+          </label>
+          <button class="btn btn-primary" id="btn-run-export">
+            <span class="btn-label">Export artboards</span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="status-bar" id="status-bar" role="status" aria-live="polite" data-state="idle">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span id="status-text">Ready for Illustrator</span>
+    </footer>
+  </div>
+
+  <script src="CSInterface.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
