@@ -127,26 +127,15 @@ body {
 .brand {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
   flex-shrink: 0;
+  padding-right: var(--space-1);
 }
 
-.brand-mark {
-  width: 20px;
-  height: 20px;
-  border-radius: var(--radius-sm);
-  background: var(--accent-tint);
-  color: var(--accent);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.brand-title {
-  margin: 0;
-  font-size: var(--text-sm);
-  font-weight: 700;
-  letter-spacing: 0.01em;
+.brand-logo {
+  display: block;
+  height: 22px;
+  width: auto;
+  color: var(--text-primary);
 }
 
 .tab-bar {
