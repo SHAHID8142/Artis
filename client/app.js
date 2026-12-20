@@ -5,6 +5,7 @@
   var themeBtn = document.getElementById("btn-theme-mode");
   var gapUnitLabel = document.getElementById("gap-unit-label");
   var spacingGapInput = document.getElementById("spacing-gap");
+  var tooltipEl = document.getElementById("artis-tooltip");
   var shortcutListEl = document.getElementById("shortcut-list");
   var resetShortcutsBtn = document.getElementById("btn-reset-shortcuts");
   var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
@@ -190,7 +191,9 @@
     actions.forEach(function (act) {
       var combo = shortcuts[act.id] || "";
       var display = formatComboForDisplay(combo);
-      act.button.title = display ? act.label + " (" + display + ")" : act.label;
+      act.button.setAttribute("data-tip", act.label);
+      act.button.setAttribute("data-tip-kbd", display);
+      act.button.removeAttribute("title");
     });
     var badges = Array.prototype.slice.call(document.querySelectorAll("[data-kbd]"));
     badges.forEach(function (el) {
@@ -199,6 +202,61 @@
       el.textContent = formatComboForDisplay(combo);
     });
   }
+
+  /* Instant hover / focus tooltip */
+  function showTooltipFor(btn) {
+    if (!tooltipEl || !btn) return;
+    var label = btn.getAttribute("data-tip") || btn.getAttribute("data-label");
+    if (!label) return;
+    var kbd = btn.getAttribute("data-tip-kbd") || "";
+
+    tooltipEl.textContent = label;
+    if (kbd) {
+      var k = document.createElement("kbd");
+      k.textContent = kbd;
+      tooltipEl.appendChild(k);
+    }
+
+    tooltipEl.classList.add("is-visible");
+    tooltipEl.setAttribute("aria-hidden", "false");
+
+    var rect = btn.getBoundingClientRect();
+    var tipRect = tooltipEl.getBoundingClientRect();
+    var left = rect.left + (rect.width - tipRect.width) / 2;
+    left = Math.max(6, Math.min(left, window.innerWidth - tipRect.width - 6));
+
+    var top = rect.top - tipRect.height - 6;
+    if (top < 4) {
+      top = rect.bottom + 6;
+    }
+    tooltipEl.style.left = Math.round(left) + "px";
+    tooltipEl.style.top = Math.round(top) + "px";
+  }
+
+  function hideTooltip() {
+    if (!tooltipEl) return;
+    tooltipEl.classList.remove("is-visible");
+    tooltipEl.setAttribute("aria-hidden", "true");
+  }
+
+  document.addEventListener("mouseover", function (e) {
+    var btn = e.target.closest("[data-tip]");
+    if (btn) showTooltipFor(btn);
+  });
+  document.addEventListener("mouseout", function (e) {
+    var btn = e.target.closest("[data-tip]");
+    if (btn && (!e.relatedTarget || !btn.contains(e.relatedTarget))) {
+      hideTooltip();
+    }
+  });
+  document.addEventListener("focusin", function (e) {
+    var btn = e.target.closest("[data-tip]");
+    if (btn) showTooltipFor(btn);
+  });
+  document.addEventListener("focusout", function (e) {
+    if (e.target.closest("[data-tip]")) hideTooltip();
+  });
+  document.addEventListener("mousedown", hideTooltip);
 
   function renderShortcutManager() {
     if (!shortcutListEl) return;

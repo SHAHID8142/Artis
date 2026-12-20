@@ -118,7 +118,7 @@ body {
   justify-content: space-between;
   gap: var(--space-2);
   padding: 0 var(--space-2);
-  min-height: 44px;
+  min-height: 38px;
   background: var(--surface-1);
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
@@ -161,7 +161,7 @@ body {
   font-size: var(--text-sm);
   font-weight: 500;
   padding: 0 var(--space-2);
-  min-height: 44px;
+  min-height: 38px;
   cursor: pointer;
   white-space: nowrap;
   border-radius: var(--radius-sm) var(--radius-sm) 0 0;
@@ -278,14 +278,62 @@ body {
 
 .tool-group {
   display: flex;
-  align-items: center;
-  gap: var(--space-1);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
   padding-right: var(--space-2);
   border-right: 1px solid var(--border-subtle);
 }
 .tool-group:last-child {
   border-right: none;
   padding-right: 0;
+}
+
+.group-label {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+.group-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* Instant custom hover/focus tooltip */
+.artis-tooltip {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
+  opacity: 0;
+  transform: translateY(2px);
+  transition: opacity 90ms var(--ease-out), transform 90ms var(--ease-out);
+}
+.artis-tooltip.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+.artis-tooltip kbd {
+  margin-left: 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--surface-0);
+  color: var(--text-secondary);
 }
 
 /* Buttons */
