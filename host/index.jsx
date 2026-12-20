@@ -279,33 +279,49 @@ function WB_alignToArtboardV() {
   try { return _alignToArtboard("v"); } catch (e) { return _json(false, e.message); }
 }
 
-function WB_matchWidthToFirst() {
+function WB_matchWidthToFirst(keepProportions) {
   try {
     var doc = _getDoc();
     if (!doc) return _json(false, "Open a document first.");
     var sel = _getSel(doc, 2);
     if (!sel) return _json(false, "Select at least 2 objects first.");
     var targetW = sel[0].width;
+    var lock = keepProportions === true || keepProportions === "true";
     for (var i = 1; i < sel.length; i++) {
-      sel[i].width = targetW;
+      var oldW = sel[i].width;
+      if (lock && oldW > 0) {
+        var ratio = targetW / oldW;
+        sel[i].width = targetW;
+        sel[i].height = sel[i].height * ratio;
+      } else {
+        sel[i].width = targetW;
+      }
     }
-    return _json(true, "Matched width to topmost selected object.");
+    return _json(true, "Matched width" + (lock ? " (proportions locked)." : "."));
   } catch (e) {
     return _json(false, "Match width failed: " + e.message);
   }
 }
 
-function WB_matchHeightToFirst() {
+function WB_matchHeightToFirst(keepProportions) {
   try {
     var doc = _getDoc();
     if (!doc) return _json(false, "Open a document first.");
     var sel = _getSel(doc, 2);
     if (!sel) return _json(false, "Select at least 2 objects first.");
     var targetH = sel[0].height;
+    var lock = keepProportions === true || keepProportions === "true";
     for (var i = 1; i < sel.length; i++) {
-      sel[i].height = targetH;
+      var oldH = sel[i].height;
+      if (lock && oldH > 0) {
+        var ratio = targetH / oldH;
+        sel[i].height = targetH;
+        sel[i].width = sel[i].width * ratio;
+      } else {
+        sel[i].height = targetH;
+      }
     }
-    return _json(true, "Matched height to topmost selected object.");
+    return _json(true, "Matched height" + (lock ? " (proportions locked)." : "."));
   } catch (e) {
     return _json(false, "Match height failed: " + e.message);
   }

@@ -5,6 +5,7 @@
   var themeBtn = document.getElementById("btn-theme-mode");
   var gapUnitLabel = document.getElementById("gap-unit-label");
   var spacingGapInput = document.getElementById("spacing-gap");
+  var lockPropBtn = document.getElementById("btn-lock-proportions");
   var tooltipEl = document.getElementById("artis-tooltip");
   var shortcutListEl = document.getElementById("shortcut-list");
   var resetShortcutsBtn = document.getElementById("btn-reset-shortcuts");
@@ -15,6 +16,31 @@
   var isBusy = false;
   var recordingActionId = null;
   var gapUserEdited = false;
+  var lockProportions = true;
+
+  try {
+    var savedLock = localStorage.getItem("artis_lock_proportions");
+    if (savedLock === "false") lockProportions = false;
+  } catch (e) {}
+
+  function syncLockButton() {
+    if (!lockPropBtn) return;
+    lockPropBtn.setAttribute("aria-pressed", lockProportions ? "true" : "false");
+    lockPropBtn.setAttribute("data-tip", lockProportions ? "Constrain proportions (On)" : "Constrain proportions (Off)");
+  }
+
+  if (lockPropBtn) {
+    syncLockButton();
+    lockPropBtn.addEventListener("click", function () {
+      lockProportions = !lockProportions;
+      try {
+        localStorage.setItem("artis_lock_proportions", lockProportions ? "true" : "false");
+      } catch (e) {}
+      syncLockButton();
+      lockPropBtn.blur();
+      setStatus(lockProportions ? "Proportions locked for Match W / H" : "Proportions unlocked for Match W / H", "idle");
+    });
+  }
 
   if (spacingGapInput) {
     spacingGapInput.addEventListener("input", function () {
@@ -413,6 +439,8 @@
     if (argSelector) {
       var input = document.querySelector(argSelector);
       if (input) args.push(input.value);
+    } else if (fnName === "matchWidthToFirst" || fnName === "matchHeightToFirst") {
+      args.push(lockProportions);
     }
     runHostAction(btn, fnName, args);
   });

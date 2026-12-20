@@ -392,6 +392,18 @@ body {
   border-color: transparent;
 }
 
+.btn-toggle[aria-pressed="true"] {
+  background: var(--accent-tint);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.btn-toggle[aria-pressed="true"] .icon-unlocked {
+  display: none;
+}
+.btn-toggle[aria-pressed="false"] .icon-locked {
+  display: none;
+}
+
 .btn[aria-busy="true"] .btn-label,
 .btn[aria-busy="true"] .tool-svg,
 .btn[aria-busy="true"] .kbd-hint {
