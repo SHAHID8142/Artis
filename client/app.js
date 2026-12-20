@@ -369,14 +369,13 @@
     }
   });
 
-  /* ========================================================================
-   * EXTENDSCRIPT EXECUTION
-   * ====================================================================== */
+  /* Safe ExtendScript runner */
   function runHostAction(button, fnName, args) {
     if (isBusy) return;
     isBusy = true;
     button.setAttribute("aria-busy", "true");
     button.disabled = true;
+    button.blur();
 
     var serializedArgs = (args || []).map(function (a) {
       return JSON.stringify(a);
@@ -387,6 +386,9 @@
       isBusy = false;
       button.removeAttribute("aria-busy");
       button.disabled = false;
+      if (document.activeElement === button) {
+        button.blur();
+      }
 
       if (!rawResult || rawResult === "EvalScript error.") {
         setStatus("Illustrator could not run that command.", "error");
@@ -425,6 +427,19 @@
       runHostAction(exportBtn, "batchExportArtboards", [format, prefix, scale, activeOnly]);
     });
   }
+
+  /* Release button focus when mouse leaves panel or Enter is pressed in inputs */
+  document.addEventListener("mouseleave", function () {
+    var active = document.activeElement;
+    if (active && active.tagName !== "INPUT" && active.tagName !== "SELECT" && active.tagName !== "TEXTAREA") {
+      active.blur();
+    }
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && document.activeElement && document.activeElement.tagName === "INPUT") {
+      document.activeElement.blur();
+    }
+  });
 
   /* Init */
   if (cs.isInCEP()) {
