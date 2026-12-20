@@ -186,6 +186,12 @@
   }
 
   function syncShortcutBadges() {
+    var actions = getAllActionMeta();
+    actions.forEach(function (act) {
+      var combo = shortcuts[act.id] || "";
+      var display = formatComboForDisplay(combo);
+      act.button.title = display ? act.label + " (" + display + ")" : act.label;
+    });
     var badges = Array.prototype.slice.call(document.querySelectorAll("[data-kbd]"));
     badges.forEach(function (el) {
       var id = el.getAttribute("data-kbd");

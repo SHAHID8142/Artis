@@ -310,6 +310,20 @@ body {
   transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
 
+.btn-icon-only {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+}
+
+.tool-svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+  flex-shrink: 0;
+}
+
 .btn:hover:not(:disabled) {
   background: var(--surface-hover);
   border-color: var(--border-strong);
@@ -333,6 +347,7 @@ body {
 }
 
 .btn[aria-busy="true"] .btn-label,
+.btn[aria-busy="true"] .tool-svg,
 .btn[aria-busy="true"] .kbd-hint {
   visibility: hidden;
 }

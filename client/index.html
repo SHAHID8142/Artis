@@ -54,27 +54,38 @@
       <!-- QUICK MACROS (Find & Replace first) -->
       <section class="tab-panel" id="panel-quick" role="tabpanel" aria-labelledby="tab-quick">
         <div class="tool-group">
-          <button class="btn btn-primary" data-action="openFindAndReplace" data-label="Find and replace">
-            <span class="btn-label">Find and replace</span>
-            <kbd class="kbd-hint" data-kbd="openFindAndReplace"></kbd>
+          <button class="btn btn-icon-only btn-primary" data-action="openFindAndReplace" data-label="Find and replace" aria-label="Find and replace" title="Find and replace">
+            <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <circle cx="8.5" cy="8.5" r="4.5" stroke="currentColor" stroke-width="1.6"/>
+              <path d="M12 12l4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+              <path d="M14 4h3v3M17 4l-3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
           </button>
-          <button class="btn" data-action="fitArtboardToArtwork" data-label="Fit artboard">
-            <span class="btn-label">Fit artboard</span>
-            <kbd class="kbd-hint" data-kbd="fitArtboardToArtwork"></kbd>
+          <button class="btn btn-icon-only" data-action="fitArtboardToArtwork" data-label="Fit artboard" aria-label="Fit artboard" title="Fit artboard">
+            <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M3 7V4h3M14 4h3v3M17 13v3h-3M6 16H3v-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              <rect x="6.5" y="6.5" width="7" height="7" rx="1" stroke="currentColor" stroke-width="1.5"/>
+            </svg>
           </button>
-          <button class="btn" data-action="expandAppearance" data-label="Expand appearance">
-            <span class="btn-label">Expand appearance</span>
-            <kbd class="kbd-hint" data-kbd="expandAppearance"></kbd>
+          <button class="btn btn-icon-only" data-action="expandAppearance" data-label="Expand appearance" aria-label="Expand appearance" title="Expand appearance">
+            <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <rect x="4" y="4" width="12" height="12" rx="1.5" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.5 2"/>
+              <path d="M7.5 12.5L12.5 7.5M9.5 7.5h3v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
           </button>
-          <button class="btn" data-action="selectSameFill" data-label="Select same fill">
-            <span class="btn-label">Same fill</span>
-            <kbd class="kbd-hint" data-kbd="selectSameFill"></kbd>
+          <button class="btn btn-icon-only" data-action="selectSameFill" data-label="Select same fill" aria-label="Select same fill" title="Select same fill">
+            <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <rect x="3.5" y="3.5" width="8" height="8" rx="1.5" fill="currentColor" opacity="0.85"/>
+              <rect x="8.5" y="8.5" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="1.6"/>
+            </svg>
           </button>
         </div>
         <div class="tool-group">
-          <button class="btn" data-action="removeEmptyTextFrames" data-label="Remove empty text">
-            <span class="btn-label">Empty text</span>
-            <kbd class="kbd-hint" data-kbd="removeEmptyTextFrames"></kbd>
+          <button class="btn btn-icon-only" data-action="removeEmptyTextFrames" data-label="Remove empty text" aria-label="Remove empty text" title="Remove empty text">
+            <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M4 5h9M8.5 5v10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+              <path d="M13 12l4 4M17 12l-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
           </button>
         </div>
       </section>
@@ -82,27 +93,35 @@
       <!-- ALIGN & SIZE -->
       <section class="tab-panel" id="panel-align" role="tabpanel" aria-labelledby="tab-align" hidden>
         <div class="tool-group">
-          <button class="btn btn-primary" data-action="centerOnArtboard" data-label="Center on artboard">
-            <span class="btn-label">Center artboard</span>
-            <kbd class="kbd-hint" data-kbd="centerOnArtboard"></kbd>
+          <button class="btn btn-icon-only btn-primary" data-action="centerOnArtboard" data-label="Center on artboard" aria-label="Center on artboard" title="Center on artboard">
+            <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M10 2.5v15M2.5 10h15" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 2"/>
+              <rect x="6" y="6" width="8" height="8" rx="1" stroke="currentColor" stroke-width="1.6"/>
+            </svg>
           </button>
-          <button class="btn" data-action="alignToArtboardH" data-label="Center horizontal">
-            <span class="btn-label">Center H</span>
-            <kbd class="kbd-hint" data-kbd="alignToArtboardH"></kbd>
+          <button class="btn btn-icon-only" data-action="alignToArtboardH" data-label="Center horizontal" aria-label="Center horizontal" title="Center horizontal">
+            <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M10 2.5v15" stroke="currentColor" stroke-width="1.5"/>
+              <rect x="5" y="6.5" width="10" height="7" rx="1" stroke="currentColor" stroke-width="1.6"/>
+            </svg>
           </button>
-          <button class="btn" data-action="alignToArtboardV" data-label="Center vertical">
-            <span class="btn-label">Center V</span>
-            <kbd class="kbd-hint" data-kbd="alignToArtboardV"></kbd>
+          <button class="btn btn-icon-only" data-action="alignToArtboardV" data-label="Center vertical" aria-label="Center vertical" title="Center vertical">
+            <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M2.5 10h15" stroke="currentColor" stroke-width="1.5"/>
+              <rect x="6.5" y="5" width="7" height="10" rx="1" stroke="currentColor" stroke-width="1.6"/>
+            </svg>
           </button>
         </div>
         <div class="tool-group">
-          <button class="btn" data-action="matchWidthToFirst" data-label="Match width">
-            <span class="btn-label">Match W</span>
-            <kbd class="kbd-hint" data-kbd="matchWidthToFirst"></kbd>
+          <button class="btn btn-icon-only" data-action="matchWidthToFirst" data-label="Match width" aria-label="Match width" title="Match width">
+            <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M3 4v12M17 4v12M5.5 10h9M7.5 8l-2 2 2 2M12.5 8l2 2-2 2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
           </button>
-          <button class="btn" data-action="matchHeightToFirst" data-label="Match height">
-            <span class="btn-label">Match H</span>
-            <kbd class="kbd-hint" data-kbd="matchHeightToFirst"></kbd>
+          <button class="btn btn-icon-only" data-action="matchHeightToFirst" data-label="Match height" aria-label="Match height" title="Match height">
+            <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M4 3h12M4 17h12M10 5.5v9M8 7.5l2-2 2 2M8 12.5l2 2 2-2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
           </button>
         </div>
         <div class="tool-group">
@@ -110,13 +129,19 @@
             <span class="field-label" id="gap-unit-label">Gap (pt)</span>
             <input class="input input-sm" id="spacing-gap" type="number" value="16" min="0" step="any" />
           </label>
-          <button class="btn" data-action="distributeHorizontal" data-arg-from="#spacing-gap" data-label="Space X">
-            <span class="btn-label">Space X</span>
-            <kbd class="kbd-hint" data-kbd="distributeHorizontal"></kbd>
+          <button class="btn btn-icon-only" data-action="distributeHorizontal" data-arg-from="#spacing-gap" data-label="Distribute horizontal gap" aria-label="Distribute horizontal gap" title="Distribute horizontal gap">
+            <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <rect x="3" y="4.5" width="4" height="11" rx="0.8" stroke="currentColor" stroke-width="1.5"/>
+              <rect x="13" y="4.5" width="4" height="11" rx="0.8" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M8.5 10h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
           </button>
-          <button class="btn" data-action="distributeVertical" data-arg-from="#spacing-gap" data-label="Space Y">
-            <span class="btn-label">Space Y</span>
-            <kbd class="kbd-hint" data-kbd="distributeVertical"></kbd>
+          <button class="btn btn-icon-only" data-action="distributeVertical" data-arg-from="#spacing-gap" data-label="Distribute vertical gap" aria-label="Distribute vertical gap" title="Distribute vertical gap">
+            <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <rect x="4.5" y="3" width="11" height="4" rx="0.8" stroke="currentColor" stroke-width="1.5"/>
+              <rect x="4.5" y="13" width="11" height="4" rx="0.8" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M10 8.5v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
           </button>
         </div>
       </section>
@@ -124,31 +149,44 @@
       <!-- LAYERS & ARTBOARDS -->
       <section class="tab-panel" id="panel-layers" role="tabpanel" aria-labelledby="tab-layers" hidden>
         <div class="tool-group">
-          <button class="btn btn-primary" data-action="artboardFromSelection" data-label="Artboard from selection">
-            <span class="btn-label">Artboard from sel</span>
-            <kbd class="kbd-hint" data-kbd="artboardFromSelection"></kbd>
+          <button class="btn btn-icon-only btn-primary" data-action="artboardFromSelection" data-label="Create artboard from selection" aria-label="Create artboard from selection" title="Create artboard from selection">
+            <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M5 2.5v13M2.5 5h13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              <rect x="7.5" y="7.5" width="9" height="9" rx="1" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M12 10v4M10 12h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
           </button>
           <label class="inline-field">
             <span class="field-label">Prefix</span>
             <input class="input input-md" id="ab-prefix" type="text" value="Screen-" placeholder="Screen-" />
           </label>
-          <button class="btn" data-action="renameArtboards" data-arg-from="#ab-prefix" data-label="Rename artboards">
-            <span class="btn-label">Rename all</span>
-            <kbd class="kbd-hint" data-kbd="renameArtboards"></kbd>
+          <button class="btn btn-icon-only" data-action="renameArtboards" data-arg-from="#ab-prefix" data-label="Rename all artboards" aria-label="Rename all artboards" title="Rename all artboards">
+            <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M3 7.5A1.5 1.5 0 014.5 6h11A1.5 1.5 0 0117 7.5v5a1.5 1.5 0 01-1.5 1.5h-11A1.5 1.5 0 013 12.5v-5z" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M10 8v4M8.5 8h3M8.5 12h3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
           </button>
         </div>
         <div class="tool-group">
-          <button class="btn" data-action="deleteEmptyLayers" data-label="Delete empty layers">
-            <span class="btn-label">Delete empty</span>
-            <kbd class="kbd-hint" data-kbd="deleteEmptyLayers"></kbd>
+          <button class="btn btn-icon-only" data-action="deleteEmptyLayers" data-label="Delete empty layers" aria-label="Delete empty layers" title="Delete empty layers">
+            <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M3.5 7l6.5-3.5L16.5 7 10 10.5 3.5 7z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+              <path d="M3.5 11.5L10 15l6.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M14.5 13l3 3M17.5 13l-3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
           </button>
-          <button class="btn" data-action="sortLayersAZ" data-label="Sort layers A-Z">
-            <span class="btn-label">Sort A–Z</span>
-            <kbd class="kbd-hint" data-kbd="sortLayersAZ"></kbd>
+          <button class="btn btn-icon-only" data-action="sortLayersAZ" data-label="Sort layers A-Z" aria-label="Sort layers A-Z" title="Sort layers A-Z">
+            <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M6 4v12M3.5 13.5L6 16l2.5-2.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M11 6h6M11 10h4.5M11 14h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
           </button>
-          <button class="btn" data-action="groupSelection" data-label="Group selection">
-            <span class="btn-label">Group</span>
-            <kbd class="kbd-hint" data-kbd="groupSelection"></kbd>
+          <button class="btn btn-icon-only" data-action="groupSelection" data-label="Group selection" aria-label="Group selection" title="Group selection">
+            <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <rect x="3" y="3" width="14" height="14" rx="1.5" stroke="currentColor" stroke-width="1.3" stroke-dasharray="2.5 2"/>
+              <rect x="5.5" y="5.5" width="5" height="5" rx="0.8" stroke="currentColor" stroke-width="1.4"/>
+              <rect x="9.5" y="9.5" width="5" height="5" rx="0.8" stroke="currentColor" stroke-width="1.4"/>
+            </svg>
           </button>
         </div>
       </section>
@@ -156,21 +194,32 @@
       <!-- COLOR & SWATCHES -->
       <section class="tab-panel" id="panel-color" role="tabpanel" aria-labelledby="tab-color" hidden>
         <div class="tool-group">
-          <button class="btn btn-primary" data-action="createSwatchesFromSelection" data-label="Create swatches">
-            <span class="btn-label">Create swatches</span>
-            <kbd class="kbd-hint" data-kbd="createSwatchesFromSelection"></kbd>
+          <button class="btn btn-icon-only btn-primary" data-action="createSwatchesFromSelection" data-label="Create swatches from selection" aria-label="Create swatches from selection" title="Create swatches from selection">
+            <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <rect x="3.5" y="3.5" width="5.5" height="5.5" rx="1" fill="currentColor"/>
+              <rect x="11" y="3.5" width="5.5" height="5.5" rx="1" stroke="currentColor" stroke-width="1.5"/>
+              <rect x="3.5" y="11" width="5.5" height="5.5" rx="1" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M13.75 11.5v4.5M11.5 13.75H16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
           </button>
-          <button class="btn" data-action="swapFillAndStroke" data-label="Swap fill and stroke">
-            <span class="btn-label">Swap fill/stroke</span>
-            <kbd class="kbd-hint" data-kbd="swapFillAndStroke"></kbd>
+          <button class="btn btn-icon-only" data-action="swapFillAndStroke" data-label="Swap fill and stroke" aria-label="Swap fill and stroke" title="Swap fill and stroke">
+            <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1" fill="currentColor"/>
+              <rect x="9" y="9" width="7.5" height="7.5" rx="1" stroke="currentColor" stroke-width="1.6"/>
+              <path d="M14 4.5h2v2M16 4.5c-.8-.6-1.8-.9-2.8-.9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
           </button>
-          <button class="btn" data-action="convertSelectionToGrayscale" data-label="Convert to grayscale">
-            <span class="btn-label">Grayscale</span>
-            <kbd class="kbd-hint" data-kbd="convertSelectionToGrayscale"></kbd>
+          <button class="btn btn-icon-only" data-action="convertSelectionToGrayscale" data-label="Convert to grayscale" aria-label="Convert to grayscale" title="Convert to grayscale">
+            <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <circle cx="10" cy="10" r="6.5" stroke="currentColor" stroke-width="1.6"/>
+              <path d="M10 3.5a6.5 6.5 0 000 13V3.5z" fill="currentColor"/>
+            </svg>
           </button>
-          <button class="btn" data-action="removeUnusedSwatches" data-label="Delete unused swatches">
-            <span class="btn-label">Unused swatches</span>
-            <kbd class="kbd-hint" data-kbd="removeUnusedSwatches"></kbd>
+          <button class="btn btn-icon-only" data-action="removeUnusedSwatches" data-label="Delete unused swatches" aria-label="Delete unused swatches" title="Delete unused swatches">
+            <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <rect x="4" y="4" width="9" height="9" rx="1.2" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M13 13l4 4M17 13l-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
           </button>
         </div>
       </section>
@@ -199,9 +248,11 @@
             <input type="checkbox" id="export-active-only" />
             <span>Active only</span>
           </label>
-          <button class="btn btn-primary" id="btn-run-export" data-shortcut-id="batchExportArtboards" data-label="Export artboards">
-            <span class="btn-label">Export artboards</span>
-            <kbd class="kbd-hint" data-kbd="batchExportArtboards"></kbd>
+          <button class="btn btn-icon-only btn-primary" id="btn-run-export" data-shortcut-id="batchExportArtboards" data-label="Export artboards" aria-label="Export artboards" title="Export artboards">
+            <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M10 12.5V3.5M6.5 6.5L10 3l3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M4 13.5v2.5a1 1 0 001 1h10a1 1 0 001-1v-2.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
           </button>
         </div>
       </section>
