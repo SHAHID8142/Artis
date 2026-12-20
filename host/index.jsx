@@ -106,88 +106,16 @@ function WB_fitArtboardToArtwork() {
   }
 }
 
-function _ungroupItem(group) {
-  var count = 0;
-  var parent = group.parent;
-  while (group.pageItems.length > 0) {
-    var child = group.pageItems[group.pageItems.length - 1];
-    child.move(parent, ElementPlacement.PLACEATBEGINNING);
-    if (child.typename === "GroupItem") {
-      count += _ungroupItem(child);
-    }
-    count++;
-  }
-  group.remove();
-  return count;
-}
-
-function WB_ungroupAllSelected() {
+function WB_expandAppearance() {
   try {
     var doc = _getDoc();
     if (!doc) return _json(false, "Open a document first.");
     var sel = _getSel(doc, 1);
-    if (!sel) return _json(false, "Select at least one group first.");
-
-    var groups = [];
-    for (var i = 0; i < sel.length; i++) {
-      if (sel[i].typename === "GroupItem") groups.push(sel[i]);
-    }
-    if (groups.length === 0) return _json(false, "No groups found in selection.");
-
-    for (var j = 0; j < groups.length; j++) {
-      _ungroupItem(groups[j]);
-    }
-    return _json(true, "Ungrouped " + groups.length + " group(s).");
-  } catch (e) {
-    return _json(false, "Ungroup failed: " + e.message);
-  }
-}
-
-function _outlineInItem(item) {
-  var n = 0;
-  if (item.typename === "TextFrame") {
-    item.createOutline();
-    return 1;
-  }
-  if (item.typename === "GroupItem") {
-    var items = [];
-    for (var i = 0; i < item.pageItems.length; i++) items.push(item.pageItems[i]);
-    for (var j = 0; j < items.length; j++) n += _outlineInItem(items[j]);
-  }
-  return n;
-}
-
-function WB_outlineSelectedText() {
-  try {
-    var doc = _getDoc();
-    if (!doc) return _json(false, "Open a document first.");
-    var sel = _getSel(doc, 1);
-    if (!sel) return _json(false, "Select text frames first.");
-
-    var items = [];
-    for (var i = 0; i < sel.length; i++) items.push(sel[i]);
-    var count = 0;
-    for (var j = 0; j < items.length; j++) {
-      count += _outlineInItem(items[j]);
-    }
-    if (count === 0) return _json(false, "No text frames in selection.");
-    return _json(true, "Outlined " + count + " text frame(s).");
-  } catch (e) {
-    return _json(false, "Outline failed: " + e.message);
-  }
-}
-
-function WB_expandSelected() {
-  try {
-    var doc = _getDoc();
-    if (!doc) return _json(false, "Open a document first.");
-    var sel = _getSel(doc, 1);
-    if (!sel) return _json(false, "Select objects to expand first.");
+    if (!sel) return _json(false, "Select objects first.");
     app.executeMenuCommand("expandStyle");
-    app.executeMenuCommand("Expand3");
-    return _json(true, "Expanded selection.");
+    return _json(true, "Expanded appearance.");
   } catch (e) {
-    return _json(false, "Expand failed: " + e.message);
+    return _json(false, "Expand appearance failed: " + e.message);
   }
 }
 
@@ -222,51 +150,6 @@ function WB_removeEmptyTextFrames() {
     return _json(true, "Removed " + removed + " empty text frame(s).");
   } catch (e) {
     return _json(false, "Cleanup failed: " + e.message);
-  }
-}
-
-function _unlockLayer(layer) {
-  layer.locked = false;
-  layer.visible = true;
-  for (var i = 0; i < layer.layers.length; i++) {
-    _unlockLayer(layer.layers[i]);
-  }
-}
-
-function WB_unlockAndShowAll() {
-  try {
-    var doc = _getDoc();
-    if (!doc) return _json(false, "Open a document first.");
-    for (var i = 0; i < doc.layers.length; i++) {
-      _unlockLayer(doc.layers[i]);
-    }
-    for (var j = 0; j < doc.pageItems.length; j++) {
-      doc.pageItems[j].locked = false;
-      doc.pageItems[j].hidden = false;
-    }
-    return _json(true, "Unlocked and showed all layers and items.");
-  } catch (e) {
-    return _json(false, "Unlock failed: " + e.message);
-  }
-}
-
-function WB_deleteHiddenObjects() {
-  try {
-    var doc = _getDoc();
-    if (!doc) return _json(false, "Open a document first.");
-    var removed = 0;
-    for (var i = doc.pageItems.length - 1; i >= 0; i--) {
-      var item = doc.pageItems[i];
-      if (item.hidden) {
-        item.hidden = false;
-        item.locked = false;
-        item.remove();
-        removed++;
-      }
-    }
-    return _json(true, "Deleted " + removed + " hidden item(s).");
-  } catch (e) {
-    return _json(false, "Delete hidden failed: " + e.message);
   }
 }
 
