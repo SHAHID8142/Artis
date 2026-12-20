@@ -229,18 +229,14 @@ function WB_offsetPath() {
     if (!doc) return _json(false, "Open a document first.");
     var sel = _getSel(doc, 1);
     if (!sel) return _json(false, "Select at least one path first.");
-    var cmds = ["OffsetPath v23", "OffsetPath v22"];
+    var cmds = ["OffsetPath v23", "OffsetPath v22", "OffsetPath"];
     for (var i = 0; i < cmds.length; i++) {
       try {
         app.executeMenuCommand(cmds[i]);
-        return _json(true, "Opened Offset Path.");
+        return _json(true, "Opened Object > Path > Offset Path.");
       } catch (innerErr) {}
     }
-    var xml = '<LiveEffect name="Adobe Offset Path"><Dict data="I jntp 0 R mlim 4 R ofst 10"/></LiveEffect>';
-    for (var j = 0; j < sel.length; j++) {
-      sel[j].applyEffect(xml);
-    }
-    return _json(true, "Applied Offset Path effect.");
+    return _json(false, "Could not open Object > Path > Offset Path in this Illustrator version.");
   } catch (e) {
     return _json(false, "Offset Path failed: " + e.message);
   }
