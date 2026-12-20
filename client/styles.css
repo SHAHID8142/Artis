@@ -462,6 +462,22 @@ body {
   width: 110px;
 }
 
+.input-xs {
+  width: 66px;
+  padding: 0 6px;
+}
+
+.input-num-xs {
+  width: 52px;
+  padding: 0 6px;
+  font-family: var(--font-mono);
+  text-align: center;
+}
+
+.select-compact {
+  padding: 0 6px;
+}
+
 .checkbox-inline {
   display: inline-flex;
   align-items: center;

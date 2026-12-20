@@ -173,26 +173,17 @@
         <div class="tool-group">
           <span class="group-label">Export</span>
           <div class="group-row">
-            <label class="inline-field">
-              <span class="field-label">Format</span>
-              <select class="select" id="export-format">
-                <option value="PNG">PNG</option>
-                <option value="SVG">SVG</option>
-                <option value="PDF">PDF</option>
-                <option value="JPG">JPG</option>
-              </select>
-            </label>
-            <label class="inline-field">
-              <span class="field-label">Prefix</span>
-              <input class="input input-md" id="export-prefix" type="text" placeholder="Optional" />
-            </label>
-            <label class="inline-field">
-              <span class="field-label">Scale %</span>
-              <input class="input input-sm" id="export-scale" type="number" value="200" min="10" max="1000" step="50" />
-            </label>
-            <label class="checkbox-inline">
+            <select class="select select-compact" id="export-format" aria-label="Export format" data-tip="Export format">
+              <option value="PNG">PNG</option>
+              <option value="SVG">SVG</option>
+              <option value="PDF">PDF</option>
+              <option value="JPG">JPG</option>
+            </select>
+            <input class="input input-xs" id="export-prefix" type="text" placeholder="Prefix" aria-label="File prefix" data-tip="File prefix (optional)" />
+            <input class="input input-num-xs" id="export-scale" type="number" value="200" min="10" max="1000" step="50" aria-label="Scale percentage" data-tip="Scale (%)" />
+            <label class="checkbox-inline" data-tip="Export active artboard only">
               <input type="checkbox" id="export-active-only" />
-              <span>Active only</span>
+              <span>Active</span>
             </label>
             <button class="btn btn-icon-only btn-primary" id="btn-run-export" data-shortcut-id="batchExportArtboards" data-label="Export artboards" aria-label="Export artboards">
               <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
