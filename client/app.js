@@ -2,49 +2,80 @@
   var cs = new CSInterface();
   var statusBar = document.getElementById("status-bar");
   var statusText = document.getElementById("status-text");
-  var hostBadge = document.getElementById("host-badge");
+  var themeBtn = document.getElementById("btn-theme-mode");
+  var shortcutListEl = document.getElementById("shortcut-list");
+  var resetShortcutsBtn = document.getElementById("btn-reset-shortcuts");
   var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
   var panels = Array.prototype.slice.call(document.querySelectorAll('[role="tabpanel"]'));
+
+  var isMac = /Mac|iPod|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
   var isBusy = false;
+  var recordingActionId = null;
+
+  var DEFAULT_SHORTCUTS = {
+    openFindAndReplace: "Mod+F",
+    fitArtboardToArtwork: "Mod+Shift+A"
+  };
+
+  var shortcuts = loadShortcuts();
 
   function setStatus(message, state) {
     statusBar.setAttribute("data-state", state || "idle");
     statusText.textContent = message;
   }
 
-  function applyHostTheme() {
+  /* ========================================================================
+   * THEME (Auto / Dark / Light)
+   * ====================================================================== */
+  function getHostLuminanceTheme() {
     var env = cs.getHostEnvironment();
     if (!env || !env.appSkinInfo || !env.appSkinInfo.panelBackgroundColor) {
-      return;
+      return null;
     }
     var c = env.appSkinInfo.panelBackgroundColor.color;
-    if (!c) return;
+    if (!c) return null;
     var luminance = (0.299 * c.red + 0.587 * c.green + 0.114 * c.blue) / 255;
-    var theme = luminance > 0.5 ? "light" : "dark";
-    document.documentElement.setAttribute("data-theme", theme);
+    return luminance > 0.5 ? "light" : "dark";
+  }
+
+  function applyTheme() {
+    var mode = "auto";
     try {
-      localStorage.setItem("wb_theme", theme);
+      mode = localStorage.getItem("artis_theme_mode") || "auto";
     } catch (e) {}
-  }
 
-  function initEnvironment() {
-    if (cs.isInCEP()) {
-      var env = cs.getHostEnvironment();
-      var ver = env && env.appVersion ? "AI " + env.appVersion.split(".")[0] : "Illustrator";
-      hostBadge.textContent = ver;
-      applyHostTheme();
-      cs.addEventListener(CSInterface.THEME_COLOR_CHANGED_EVENT, function () {
-        cs.hostEnvironment = null;
-        applyHostTheme();
-      });
-    } else {
-      hostBadge.textContent = "Preview";
-      setStatus("Browser preview mode (install in Illustrator to run)", "idle");
+    var resolved = mode;
+    if (mode === "auto") {
+      resolved = getHostLuminanceTheme() || (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
     }
+
+    document.documentElement.setAttribute("data-theme", resolved);
+    try {
+      localStorage.setItem("artis_theme_resolved", resolved);
+    } catch (e) {}
+
+    var labelMap = { auto: "Theme: Auto", dark: "Theme: Dark", light: "Theme: Light" };
+    themeBtn.textContent = labelMap[mode] || "Theme: Auto";
   }
 
-  /* APG Tab switching */
+  themeBtn.addEventListener("click", function () {
+    var order = ["auto", "dark", "light"];
+    var current = "auto";
+    try {
+      current = localStorage.getItem("artis_theme_mode") || "auto";
+    } catch (e) {}
+    var next = order[(order.indexOf(current) + 1) % order.length];
+    try {
+      localStorage.setItem("artis_theme_mode", next);
+    } catch (e) {}
+    applyTheme();
+  });
+
+  /* ========================================================================
+   * TABS (APG Keyboard Mechanics)
+   * ====================================================================== */
   function activateTab(tab, focusTab) {
+    recordingActionId = null;
     tabs.forEach(function (t) {
       var selected = t === tab;
       t.setAttribute("aria-selected", selected ? "true" : "false");
@@ -53,27 +84,20 @@
     panels.forEach(function (p) {
       p.hidden = p.id !== tab.getAttribute("aria-controls");
     });
-    if (focusTab) {
-      tab.focus();
-    }
+    if (focusTab) tab.focus();
+    renderShortcutManager();
   }
 
   tabs.forEach(function (tab, index) {
     tab.addEventListener("click", function () {
       activateTab(tab, false);
     });
-
     tab.addEventListener("keydown", function (e) {
       var nextIndex = null;
-      if (e.key === "ArrowRight") {
-        nextIndex = (index + 1) % tabs.length;
-      } else if (e.key === "ArrowLeft") {
-        nextIndex = (index - 1 + tabs.length) % tabs.length;
-      } else if (e.key === "Home") {
-        nextIndex = 0;
-      } else if (e.key === "End") {
-        nextIndex = tabs.length - 1;
-      }
+      if (e.key === "ArrowRight") nextIndex = (index + 1) % tabs.length;
+      else if (e.key === "ArrowLeft") nextIndex = (index - 1 + tabs.length) % tabs.length;
+      else if (e.key === "Home") nextIndex = 0;
+      else if (e.key === "End") nextIndex = tabs.length - 1;
       if (nextIndex !== null) {
         e.preventDefault();
         activateTab(tabs[nextIndex], true);
@@ -81,7 +105,181 @@
     });
   });
 
-  /* Safe ExtendScript runner */
+  /* ========================================================================
+   * IN-PANEL CUSTOM SHORTCUTS
+   * ====================================================================== */
+  function loadShortcuts() {
+    try {
+      var raw = localStorage.getItem("artis_shortcuts");
+      if (raw) {
+        return JSON.parse(raw);
+      }
+    } catch (e) {}
+    return Object.assign({}, DEFAULT_SHORTCUTS);
+  }
+
+  function saveShortcuts() {
+    try {
+      localStorage.setItem("artis_shortcuts", JSON.stringify(shortcuts));
+    } catch (e) {}
+    syncShortcutBadges();
+  }
+
+  function formatComboForDisplay(combo) {
+    if (!combo) return "";
+    return combo.replace(/\bMod\b/g, isMac ? "Cmd" : "Ctrl");
+  }
+
+  function eventToCombo(e) {
+    var key = e.key;
+    if (!key) return null;
+    if (key === "Control" || key === "Shift" || key === "Alt" || key === "Meta") {
+      return null;
+    }
+    var parts = [];
+    if (isMac ? e.metaKey : e.ctrlKey) parts.push("Mod");
+    if (isMac && e.ctrlKey) parts.push("Ctrl");
+    if (e.altKey) parts.push("Alt");
+    if (e.shiftKey) parts.push("Shift");
+
+    var normalizedKey = key.length === 1 ? key.toUpperCase() : key;
+    if (normalizedKey === " ") normalizedKey = "Space";
+    parts.push(normalizedKey);
+    return parts.join("+");
+  }
+
+  function getAllActionMeta() {
+    var btns = Array.prototype.slice.call(document.querySelectorAll("[data-action], [data-shortcut-id]"));
+    return btns.map(function (btn) {
+      var id = btn.getAttribute("data-action") || btn.getAttribute("data-shortcut-id");
+      var label = btn.getAttribute("data-label") || id;
+      return { id: id, label: label, button: btn };
+    });
+  }
+
+  function syncShortcutBadges() {
+    var badges = Array.prototype.slice.call(document.querySelectorAll("[data-kbd]"));
+    badges.forEach(function (el) {
+      var id = el.getAttribute("data-kbd");
+      var combo = shortcuts[id] || "";
+      el.textContent = formatComboForDisplay(combo);
+    });
+  }
+
+  function renderShortcutManager() {
+    if (!shortcutListEl) return;
+    shortcutListEl.innerHTML = "";
+    var actions = getAllActionMeta();
+
+    actions.forEach(function (act) {
+      var item = document.createElement("div");
+      item.className = "shortcut-item";
+
+      var nameSpan = document.createElement("span");
+      nameSpan.className = "shortcut-name";
+      nameSpan.textContent = act.label;
+
+      var recBtn = document.createElement("button");
+      recBtn.type = "button";
+      recBtn.className = "shortcut-record" + (recordingActionId === act.id ? " is-recording" : "");
+      recBtn.textContent = recordingActionId === act.id
+        ? "Press keys..."
+        : (formatComboForDisplay(shortcuts[act.id]) || "Set key");
+      recBtn.title = "Click and press a key combination (Esc to cancel)";
+      recBtn.addEventListener("click", function () {
+        recordingActionId = recordingActionId === act.id ? null : act.id;
+        renderShortcutManager();
+        if (recordingActionId) {
+          setStatus("Press a key combo for " + act.label + " (Esc to cancel)", "idle");
+        }
+      });
+
+      var clearBtn = document.createElement("button");
+      clearBtn.type = "button";
+      clearBtn.className = "shortcut-clear";
+      clearBtn.textContent = "×";
+      clearBtn.title = "Clear shortcut for " + act.label;
+      clearBtn.setAttribute("aria-label", "Clear shortcut for " + act.label);
+      clearBtn.addEventListener("click", function () {
+        delete shortcuts[act.id];
+        if (recordingActionId === act.id) recordingActionId = null;
+        saveShortcuts();
+        renderShortcutManager();
+        setStatus("Cleared shortcut for " + act.label, "idle");
+      });
+
+      item.appendChild(nameSpan);
+      item.appendChild(recBtn);
+      item.appendChild(clearBtn);
+      shortcutListEl.appendChild(item);
+    });
+  }
+
+  if (resetShortcutsBtn) {
+    resetShortcutsBtn.addEventListener("click", function () {
+      shortcuts = Object.assign({}, DEFAULT_SHORTCUTS);
+      recordingActionId = null;
+      saveShortcuts();
+      renderShortcutManager();
+      setStatus("Restored default shortcuts", "success");
+    });
+  }
+
+  /* Global in-panel key listener */
+  document.addEventListener("keydown", function (e) {
+    if (recordingActionId) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === "Escape") {
+        recordingActionId = null;
+        renderShortcutManager();
+        setStatus("Shortcut recording cancelled", "idle");
+        return;
+      }
+      var combo = eventToCombo(e);
+      if (!combo) return;
+
+      /* Conflict check */
+      for (var existingId in shortcuts) {
+        if (shortcuts.hasOwnProperty(existingId) && existingId !== recordingActionId && shortcuts[existingId] === combo) {
+          setStatus(formatComboForDisplay(combo) + " is already assigned. Clear it first or pick another.", "error");
+          return;
+        }
+      }
+
+      shortcuts[recordingActionId] = combo;
+      var savedId = recordingActionId;
+      recordingActionId = null;
+      saveShortcuts();
+      renderShortcutManager();
+      setStatus("Assigned " + formatComboForDisplay(combo) + " to " + savedId, "success");
+      return;
+    }
+
+    /* Ignore shortcuts while typing in inputs */
+    var tag = document.activeElement && document.activeElement.tagName;
+    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") {
+      return;
+    }
+
+    var pressed = eventToCombo(e);
+    if (!pressed) return;
+
+    for (var actionId in shortcuts) {
+      if (shortcuts.hasOwnProperty(actionId) && shortcuts[actionId] === pressed) {
+        e.preventDefault();
+        var targetBtn = document.querySelector('[data-action="' + actionId + '"], [data-shortcut-id="' + actionId + '"]');
+        if (targetBtn) {
+          targetBtn.click();
+        }
+        return;
+      }
+    }
+  });
+
+  /* ========================================================================
+   * EXTENDSCRIPT EXECUTION
+   * ====================================================================== */
   function runHostAction(button, fnName, args) {
     if (isBusy) return;
     isBusy = true;
@@ -99,7 +297,7 @@
       button.disabled = false;
 
       if (!rawResult || rawResult === "EvalScript error.") {
-        setStatus("Illustrator could not run that command. Check if a modal dialog is open.", "error");
+        setStatus("Illustrator could not run that command.", "error");
         return;
       }
 
@@ -112,24 +310,19 @@
     });
   }
 
-  /* Bind all [data-action] buttons */
   document.addEventListener("click", function (e) {
     var btn = e.target.closest("[data-action]");
     if (!btn) return;
-
     var fnName = btn.getAttribute("data-action");
     var argSelector = btn.getAttribute("data-arg-from");
     var args = [];
     if (argSelector) {
       var input = document.querySelector(argSelector);
-      if (input) {
-        args.push(input.value);
-      }
+      if (input) args.push(input.value);
     }
     runHostAction(btn, fnName, args);
   });
 
-  /* Batch export button */
   var exportBtn = document.getElementById("btn-run-export");
   if (exportBtn) {
     exportBtn.addEventListener("click", function () {
@@ -141,5 +334,16 @@
     });
   }
 
-  initEnvironment();
+  /* Init */
+  if (cs.isInCEP()) {
+    cs.addEventListener(CSInterface.THEME_COLOR_CHANGED_EVENT, function () {
+      cs.hostEnvironment = null;
+      applyTheme();
+    });
+  } else {
+    setStatus("Preview mode (install in Illustrator to run)", "idle");
+  }
+  applyTheme();
+  syncShortcutBadges();
+  renderShortcutManager();
 })();

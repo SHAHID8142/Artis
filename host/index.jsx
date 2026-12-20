@@ -51,6 +51,23 @@ function _sanitizeName(name) {
  * 1. QUICK MACROS
  * ========================================================================== */
 
+function WB_openFindAndReplace() {
+  try {
+    var doc = _getDoc();
+    if (!doc) return _json(false, "Open a document first.");
+    var cmds = ["Find and Replace", "Find and Replace...", "Find..."];
+    for (var i = 0; i < cmds.length; i++) {
+      try {
+        app.executeMenuCommand(cmds[i]);
+        return _json(true, "Opened Find and Replace.");
+      } catch (innerErr) {}
+    }
+    return _json(false, "Could not open Find and Replace in this Illustrator version.");
+  } catch (e) {
+    return _json(false, "Find and Replace failed: " + e.message);
+  }
+}
+
 function WB_fitArtboardToArtwork() {
   try {
     var doc = _getDoc();
