@@ -3,6 +3,8 @@
   var statusBar = document.getElementById("status-bar");
   var statusText = document.getElementById("status-text");
   var themeBtn = document.getElementById("btn-theme-mode");
+  var gapUnitLabel = document.getElementById("gap-unit-label");
+  var spacingGapInput = document.getElementById("spacing-gap");
   var shortcutListEl = document.getElementById("shortcut-list");
   var resetShortcutsBtn = document.getElementById("btn-reset-shortcuts");
   var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
@@ -11,6 +13,31 @@
   var isMac = /Mac|iPod|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
   var isBusy = false;
   var recordingActionId = null;
+  var gapUserEdited = false;
+
+  if (spacingGapInput) {
+    spacingGapInput.addEventListener("input", function () {
+      gapUserEdited = true;
+    });
+  }
+
+  function refreshDocumentUnits() {
+    if (!cs.isInCEP() || !gapUnitLabel) return;
+    cs.evalScript("WB_getDocumentUnits()", function (raw) {
+      try {
+        var res = JSON.parse(raw);
+        if (res && res.unit) {
+          gapUnitLabel.textContent = "Gap (" + res.unit + ")";
+          if (!gapUserEdited && spacingGapInput) {
+            var defaultByUnit = { "in": "0.25", "cm": "0.5", "mm": "5", "pc": "1", "pt": "16", "px": "16", "Q": "20" };
+            if (defaultByUnit[res.unit]) {
+              spacingGapInput.value = defaultByUnit[res.unit];
+            }
+          }
+        }
+      } catch (e) {}
+    });
+  }
 
   var DEFAULT_SHORTCUTS = {
     openFindAndReplace: "Mod+F",
@@ -85,6 +112,7 @@
       p.hidden = p.id !== tab.getAttribute("aria-controls");
     });
     if (focusTab) tab.focus();
+    if (tab.id === "tab-align") refreshDocumentUnits();
     renderShortcutManager();
   }
 
@@ -340,6 +368,8 @@
       cs.hostEnvironment = null;
       applyTheme();
     });
+    window.addEventListener("focus", refreshDocumentUnits);
+    refreshDocumentUnits();
   } else {
     setStatus("Preview mode (install in Illustrator to run)", "idle");
   }

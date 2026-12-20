@@ -47,6 +47,28 @@ function _sanitizeName(name) {
   return String(name).replace(/[\\\/:\*\?"<>\|]/g, "_").replace(/^\s+|\s+$/g, "") || "artboard";
 }
 
+function _getRulerUnitInfo(doc) {
+  if (!doc) return { label: "pt", ptFactor: 1 };
+  var u = doc.rulerUnits;
+  if (u === RulerUnits.Inches) return { label: "in", ptFactor: 72 };
+  if (u === RulerUnits.Millimeters) return { label: "mm", ptFactor: 72 / 25.4 };
+  if (u === RulerUnits.Centimeters) return { label: "cm", ptFactor: 72 / 2.54 };
+  if (u === RulerUnits.Picas) return { label: "pc", ptFactor: 12 };
+  if (u === RulerUnits.Pixels) return { label: "px", ptFactor: 1 };
+  if (typeof RulerUnits.Qs !== "undefined" && u === RulerUnits.Qs) return { label: "Q", ptFactor: 72 / 101.6 };
+  return { label: "pt", ptFactor: 1 };
+}
+
+function WB_getDocumentUnits() {
+  try {
+    var doc = _getDoc();
+    var info = _getRulerUnitInfo(doc);
+    return '{"ok":true,"unit":"' + _esc(info.label) + '"}';
+  } catch (e) {
+    return '{"ok":false,"unit":"pt"}';
+  }
+}
+
 /* ============================================================================
  * 1. QUICK MACROS
  * ========================================================================== */
@@ -323,19 +345,21 @@ function WB_distributeHorizontal(gapStr) {
     if (!doc) return _json(false, "Open a document first.");
     var sel = _getSel(doc, 2);
     if (!sel) return _json(false, "Select at least 2 objects first.");
-    var gap = parseFloat(gapStr);
-    if (isNaN(gap)) gap = 16;
+    var info = _getRulerUnitInfo(doc);
+    var gapInput = parseFloat(gapStr);
+    if (isNaN(gapInput)) gapInput = 0;
+    var gapPt = gapInput * info.ptFactor;
 
     var items = [];
     for (var i = 0; i < sel.length; i++) items.push(sel[i]);
     items.sort(function (a, b) { return a.left - b.left; });
 
-    var cursor = items[0].left + items[0].width + gap;
+    var cursor = items[0].left + items[0].width + gapPt;
     for (var j = 1; j < items.length; j++) {
       items[j].left = cursor;
-      cursor += items[j].width + gap;
+      cursor += items[j].width + gapPt;
     }
-    return _json(true, "Distributed " + items.length + " items with " + gap + "pt X gap.");
+    return _json(true, "Distributed " + items.length + " items with " + gapInput + " " + info.label + " X gap.");
   } catch (e) {
     return _json(false, "Distribute X failed: " + e.message);
   }
@@ -347,19 +371,21 @@ function WB_distributeVertical(gapStr) {
     if (!doc) return _json(false, "Open a document first.");
     var sel = _getSel(doc, 2);
     if (!sel) return _json(false, "Select at least 2 objects first.");
-    var gap = parseFloat(gapStr);
-    if (isNaN(gap)) gap = 16;
+    var info = _getRulerUnitInfo(doc);
+    var gapInput = parseFloat(gapStr);
+    if (isNaN(gapInput)) gapInput = 0;
+    var gapPt = gapInput * info.ptFactor;
 
     var items = [];
     for (var i = 0; i < sel.length; i++) items.push(sel[i]);
     items.sort(function (a, b) { return b.top - a.top; });
 
-    var cursor = items[0].top - items[0].height - gap;
+    var cursor = items[0].top - items[0].height - gapPt;
     for (var j = 1; j < items.length; j++) {
       items[j].top = cursor;
-      cursor -= items[j].height + gap;
+      cursor -= items[j].height + gapPt;
     }
-    return _json(true, "Distributed " + items.length + " items with " + gap + "pt Y gap.");
+    return _json(true, "Distributed " + items.length + " items with " + gapInput + " " + info.label + " Y gap.");
   } catch (e) {
     return _json(false, "Distribute Y failed: " + e.message);
   }
