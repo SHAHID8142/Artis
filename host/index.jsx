@@ -179,6 +179,73 @@ function WB_removeEmptyTextFrames() {
   }
 }
 
+function WB_removeAllGuides() {
+  try {
+    var doc = _getDoc();
+    if (!doc) return _json(false, "Open a document first.");
+    var prevLevel = app.userInteractionLevel;
+    app.userInteractionLevel = UserInteractionLevel.DONTDISPLAYALERTS;
+    try {
+      app.executeMenuCommand("clearguide");
+    } finally {
+      app.userInteractionLevel = prevLevel;
+    }
+    return _json(true, "Removed all guides.");
+  } catch (e) {
+    return _json(false, "Remove guides failed: " + e.message);
+  }
+}
+
+function WB_togglePageTiling() {
+  try {
+    var doc = _getDoc();
+    if (!doc) return _json(false, "Open a document first.");
+    app.executeMenuCommand("pagetiling");
+    return _json(true, "Toggled page tiling.");
+  } catch (e) {
+    return _json(false, "Toggle page tiling failed: " + e.message);
+  }
+}
+
+function WB_applyDropShadow() {
+  try {
+    var doc = _getDoc();
+    if (!doc) return _json(false, "Open a document first.");
+    var sel = _getSel(doc, 1);
+    if (!sel) return _json(false, "Select at least one object first.");
+    var xml = '<LiveEffect name="Adobe Drop Shadow"><Dict data="I blrs 5 R opcn 75 R xoff 4 R yoff 4 R uneo 0"/></LiveEffect>';
+    for (var i = 0; i < sel.length; i++) {
+      sel[i].applyEffect(xml);
+    }
+    return _json(true, "Applied drop shadow to " + sel.length + " object(s).");
+  } catch (e) {
+    return _json(false, "Drop shadow failed: " + e.message);
+  }
+}
+
+function WB_offsetPath() {
+  try {
+    var doc = _getDoc();
+    if (!doc) return _json(false, "Open a document first.");
+    var sel = _getSel(doc, 1);
+    if (!sel) return _json(false, "Select at least one path first.");
+    var cmds = ["OffsetPath v23", "OffsetPath v22"];
+    for (var i = 0; i < cmds.length; i++) {
+      try {
+        app.executeMenuCommand(cmds[i]);
+        return _json(true, "Opened Offset Path.");
+      } catch (innerErr) {}
+    }
+    var xml = '<LiveEffect name="Adobe Offset Path"><Dict data="I jntp 0 R mlim 4 R ofst 10"/></LiveEffect>';
+    for (var j = 0; j < sel.length; j++) {
+      sel[j].applyEffect(xml);
+    }
+    return _json(true, "Applied Offset Path effect.");
+  } catch (e) {
+    return _json(false, "Offset Path failed: " + e.message);
+  }
+}
+
 /* ============================================================================
  * 2. ALIGN & SIZE
  * ========================================================================== */
