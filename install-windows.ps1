@@ -17,9 +17,6 @@ New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
 Copy-Item -Path (Join-Path $sourceDir "CSXS") -Destination $targetDir -Recurse -Force
 Copy-Item -Path (Join-Path $sourceDir "client") -Destination $targetDir -Recurse -Force
 Copy-Item -Path (Join-Path $sourceDir "host") -Destination $targetDir -Recurse -Force
-if (Test-Path (Join-Path $sourceDir ".debug")) {
-    Copy-Item -Path (Join-Path $sourceDir ".debug") -Destination $targetDir -Force
-}
 
 # Enable PlayerDebugMode across CSXS 5 through 12 so unsigned extensions load in any Illustrator CC version
 5..12 | ForEach-Object {

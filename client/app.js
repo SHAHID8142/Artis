@@ -368,8 +368,6 @@
       cs.hostEnvironment = null;
       applyTheme();
     });
-    window.addEventListener("focus", refreshDocumentUnits);
-    refreshDocumentUnits();
   } else {
     setStatus("Preview mode (install in Illustrator to run)", "idle");
   }
