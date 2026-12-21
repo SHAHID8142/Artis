@@ -621,6 +621,17 @@ body {
   z-index: 9997;
 }
 
+.artis-dropdown-menu.is-grid {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.artis-dropdown-menu.is-grid .artis-dropdown-option {
+  width: auto;
+  flex: 0 0 auto;
+}
+
 .artis-dropdown-option {
   appearance: none;
   display: flex;

@@ -553,14 +553,42 @@
     var pad = 4;
     var gap = 2;
 
+    menu.classList.remove("is-grid");
+    menu.style.maxHeight = "";
+    menu.style.width = "";
+    menu.style.minWidth = "";
+    menu.style.maxWidth = Math.max(80, vw - pad * 2) + "px";
+
     var spaceBelow = Math.max(0, vh - rect.bottom - pad - gap);
     var spaceAbove = Math.max(0, rect.top - pad - gap);
     var naturalH = menu.scrollHeight;
     var naturalW = Math.max(rect.width, menu.scrollWidth + 2);
+    var maxW = Math.max(80, vw - pad * 2);
 
     var openUp = (spaceBelow < naturalH) && (spaceAbove > spaceBelow);
     var availH = openUp ? spaceAbove : spaceBelow;
-    var maxH = Math.max(26, availH);
+
+    if (naturalH > availH) {
+      // Switch to compact multi-column grid so all items are visible inside short panels
+      menu.classList.add("is-grid");
+      var gridAvailH = Math.max(28, vh - pad * 2);
+      menu.style.maxHeight = gridAvailH + "px";
+
+      var gridW = Math.min(maxW, Math.max(rect.width, Math.min(460, vw - pad * 2)));
+      menu.style.width = "max-content";
+      menu.style.maxWidth = gridW + "px";
+
+      var renderedGridH = Math.min(menu.scrollHeight, gridAvailH);
+      var renderedGridW = Math.min(menu.scrollWidth, gridW);
+      var gridTop = Math.max(pad, Math.min(rect.bottom + gap, vh - pad - renderedGridH));
+      var gridLeft = Math.max(pad, Math.min(rect.left, vw - renderedGridW - pad));
+
+      menu.style.top = Math.round(gridTop) + "px";
+      menu.style.left = Math.round(gridLeft) + "px";
+      return;
+    }
+
+    var maxH = Math.max(28, availH);
     menu.style.maxHeight = maxH + "px";
 
     var renderedH = Math.min(naturalH, maxH);
@@ -568,9 +596,7 @@
       ? Math.max(pad, rect.top - gap - renderedH)
       : Math.min(vh - pad - renderedH, rect.bottom + gap);
 
-    var maxW = Math.max(60, vw - pad * 2);
     menu.style.minWidth = Math.min(rect.width, maxW) + "px";
-    menu.style.maxWidth = maxW + "px";
     var renderedW = Math.min(naturalW, maxW);
     var left = Math.max(pad, Math.min(rect.left, vw - renderedW - pad));
 
