@@ -424,6 +424,9 @@
       try {
         var res = JSON.parse(rawResult);
         setStatus(res.message || (res.ok ? "Done" : "Action failed"), res.ok ? "success" : "error");
+        if (res.ok && fnName !== "openFindAndReplace" && fnName !== "offsetPath" && cs.isInCEP()) {
+          cs.evalScript("try{if(app.documents.length>0)app.activeDocument.activate();}catch(e){}");
+        }
       } catch (e) {
         setStatus(String(rawResult), "idle");
       }
@@ -455,6 +458,14 @@
       runHostAction(exportBtn, "batchExportArtboards", [format, prefix, scale, activeOnly]);
     });
   }
+
+  /* Prevent tool/tab buttons from holding keyboard focus on click */
+  document.addEventListener("mousedown", function (e) {
+    var btn = e.target.closest("button");
+    if (btn && !btn.classList.contains("shortcut-record")) {
+      e.preventDefault();
+    }
+  });
 
   /* Release button focus when mouse leaves panel or Enter is pressed in inputs */
   document.addEventListener("mouseleave", function () {

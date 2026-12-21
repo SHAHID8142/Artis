@@ -17,6 +17,14 @@ function _json(ok, message) {
   return '{"ok":' + (ok ? "true" : "false") + ',"message":"' + _esc(message) + '"}';
 }
 
+function _refocusDoc(doc) {
+  try {
+    if (doc && typeof doc.activate === "function") {
+      doc.activate();
+    }
+  } catch (e) {}
+}
+
 function _getDoc() {
   if (app.documents.length === 0) {
     return null;
