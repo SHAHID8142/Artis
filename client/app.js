@@ -41,10 +41,7 @@
     if (savedLock === "false") lockProportions = false;
   } catch (e) {}
 
-  var DEFAULT_SHORTCUTS = {
-    openFindAndReplace: "Mod+F",
-    fitArtboardToArtwork: "Mod+Shift+A"
-  };
+  var DEFAULT_SHORTCUTS = {};
   var shortcuts = loadShortcuts();
 
   /* ========================================================================
