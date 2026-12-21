@@ -4,37 +4,34 @@ A compact, dockable CEP toolbar panel for **Adobe Illustrator** (CC 2014 / 18.0 
 
 ## Highlights
 
-- **Native-style strip UI:** Compact tab bar (`Quick`, `Align`, `Type`, `Prep`, `Color`) with quiet icon buttons, instant tooltips, toast notifications, and **Auto / Dark / Light** theme syncing with Illustrator.
-- **Zero shortcut capture:** Non-text controls release focus immediately so Illustrator's native shortcuts (including `Tab`) keep working uninterrupted.
-- **Photoshop BridgeTalk integration:** Send placed/raster images to Adobe Photoshop for indexed/adaptive color reduction and CMYK channel processing directly from the panel.
+- **Responsive Wrapping & Drag-and-Drop:** Tool groups wrap cleanly into available rows at any panel width (`220px`–`2400px`) and can be dragged to reorder across **Quick**, **Prep**, **Print**, and **Color** (persisted in `localStorage`).
+- **Header Toast Bar & Viewport-Aware Dropdowns:** Status toasts live in the top tab strip (never covering tools) with one-click **Open** folder reveal after exports, and custom dropdowns auto-flip or switch to a multi-column grid in short panels.
+- **Direct Canvas Numpad 1–9 Alignment:** Align selected objects on the Illustrator canvas using the right-side Numpad `1`–`9` without clicking the panel or stealing focus (`Tab` and native shortcuts stay untouched).
+- **Photoshop BridgeTalk Integration:** Send placed/raster images to Adobe Photoshop for high-res LZW TIFF CMYK channel processing or indexed/adaptive color reduction.
 
 ## Features
 
-### Quick
-- **Document & Selection:** Find & Replace, Fit artboard to artwork, Expand appearance, Select same fill, Select same stroke, Select same fill & stroke.
+### Quick (Daily, Align & Type)
+- **Document & Selection:** Find & Replace, Fit artboard to artwork, **Fit artwork to artboard (keep ratio)**, Expand appearance, Select same fill / stroke / fill & stroke.
 - **Layout & Effects:** Center on artboard, Remove all guides, Toggle page tiling, Apply drop shadow, Offset path.
-- **Batch Export:** Export all artboards or the active artboard only to **PNG** (24-bit transparent), **SVG**, **PDF**, or **JPG** with a custom filename prefix and scale percentage.
-
-### Align
-- **Artboard Anchor Grid (1–9):** Snap selection to any of the 9 artboard anchor positions (Bottom-Left through Top-Right), plus Center Horizontal and Center Vertical.
-- **Size Matching:** Match width or height to the topmost selected object, with a **Constrain Proportions** lock toggle.
-- **Spacing & Grid:** Distribute horizontally or vertically by exact gap, Swap positions of two objects, Grid duplicate (`Rows × Cols` with gap), and Add artboard margin guides.
-
-### Type
-- **Change Case:** `UPPERCASE`, `lowercase`, `Title Case`, and `Sentence case`.
-- **Text Utilities:** Split text by line, Merge text frames, Select same font, and Remove empty text frames.
+- **Batch Export:** Export all or active artboards to **PNG** (24-bit transparent), **SVG**, **PDF**, or **JPG** with prefix and `1x`–`12x` scale dropdown.
+- **Align & Grid:** **Numpad Align** toggle (with live status dot), Reset Quick order, Center H/V, Match width/height (with Constrain Proportions lock), Distribute H/V by gap, Swap positions, Grid duplicate (`Rows × Cols`), Add margin guides.
+- **Type:** `UPPERCASE`, `lowercase`, `Title Case`, `Sentence case`, Split text by line, Merge text frames, Select same font, Remove empty text frames.
 
 ### Prep
-- **Prepress & Cleanup:** Outline all text, Clean stray points & empty groups, Pre-flight check, and Toggle Scale Strokes & Effects.
-- **Artboards & Layers:** Create artboard from selection, Batch rename all artboards with a custom prefix, Delete empty layers, Sort layers A–Z, and Group selection.
+- **Prepress & Cleanup:** Outline all text, Clean stray points & empty groups, Pre-flight check, Toggle Scale Strokes & Effects.
+- **Artboards & Layers:** Create artboard from selection, Batch rename artboards, Delete empty layers, Sort layers A–Z, Group selection.
+
+### Print (Modular Prepress Suite)
+- **Print Job Profile Switcher:** Presets (*Offset / Digital Sheet*, *Stickers & Packaging*, *Large Format / Banner*, *DTF / Sublimation*) auto-filling Bleed, Min PPI, and TAC % with manual overrides.
+- **Client Proof & Dimension Generator:** Draws dimension lines/arrows (`mm`, `cm`, `in`, `ft`) and job info bar on `ARTIS_PROOF`, exports JPG/PNG to `/Proofs`, and auto-cleans the temporary layer.
+- **Prepress Preflight + Auto-Fixer:** Single-pass scan for RGB doc mode, RGB/Spot colors, low-PPI images, broken links, live text, hairline strokes, and small dark text without overprint, with per-issue **Select** and **Fix** / **Fix All**.
+- **Safe Print-Copy Export:** Exports `<name>_PRINT.pdf` (**PDF/X-4** / **PDF/X-1a**) or `_PRINT.ai` from a non-destructive duplicate without modifying the editable master.
+- **Bleed+Marks & TAC/K=0% Audit:** Adds corner crop marks + bleed guide on `ARTIS_MARKS`, and audits max TAC % and `K=0%` compliance.
 
 ### Color
-- **CMYK Channel Removal (`Apply CMYK`):** Toggle C, M, Y, and K channels to losslessly strip unchecked channels across vectors, gradients, text, and CMYK raster images.
-- **Color Limiter:**
-  - `Scan` document or selection colors (including Spot/Pantone swatches) and auto-select `Top N` colors.
-  - `Apply` to remap vector & text colors to the kept palette, with options for `Black→CMY100`, `Expand` live effects, and `Trace` raster images.
-  - `Images→PS` to convert raster/placed images in Adobe Photoshop (supports optional `Dither`, 1-color + White, and 0-chip Local Adaptive N reduction).
-- **Swatches & Conversion:** `Spot→CMYK` (convert spot colors to process), Convert selection to grayscale, and Delete unused swatches.
+- **3-Color CMY & Channel Removal:** `3-Color CMY` preset + `K→CMY (Preserve Black)` mode (redistributes K into C/M/Y across vectors, text, gradients, spots, and high-res Photoshop LZW TIFFs) or `Strip / Zero` mode, with CMY mix %, Scope (`Auto`, `Selection`, `Full Doc`), and target filters (`Vec`, `Text`, `Grad`, `Link`, `Emb`).
+- **Color Limiter:** `Scan` colors & Spot/Pantone swatches, `Top N`, `Apply` (`Black→CMY100`, `Expand`, `Trace`), `Images→PS` (`Dither`, 1-color + White, 0-chip Local Adaptive N), `Spot→CMYK`, Grayscale, and Delete unused swatches.
 
 ## Installation
 
@@ -51,7 +48,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/SHAHID8142/Artis/main/update
 ```powershell
 irm https://raw.githubusercontent.com/SHAHID8142/Artis/main/update.ps1 | iex
 ```
-*(Or from inside the cloned repo: `.\update.ps1`)*
+*(Or from inside the repo: `.\update.ps1`)*
 
 ### Manual Install
 
@@ -60,23 +57,21 @@ irm https://raw.githubusercontent.com/SHAHID8142/Artis/main/update.ps1 | iex
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\install-windows.ps1
    ```
-2. Restart Adobe Illustrator.
-3. Open **Window > Extensions > Artis** (or **Window > Extensions (legacy) > Artis** in newer CC versions).
+2. Restart Adobe Illustrator and open **Window > Extensions > Artis** (or **Window > Extensions (legacy) > Artis**).
 
-### macOS
+#### macOS
 1. Open Terminal in this folder and run:
    ```bash
    chmod +x install-mac.sh && ./install-mac.sh
    ```
-2. Restart Adobe Illustrator.
-3. Open **Window > Extensions > Artis** (or **Window > Extensions (legacy) > Artis**).
+2. Restart Adobe Illustrator and open **Window > Extensions > Artis**.
 
-> Both install scripts automatically enable `PlayerDebugMode` for `CSXS.5` through `CSXS.12` so the unsigned panel loads across Illustrator CC versions.
+> Both install scripts enable `PlayerDebugMode` for `CSXS.5` through `CSXS.12`.
 
 ## Structure
 
-- `CSXS/manifest.xml` — Cross-version CEP manifest (`ILST [18.0,99.0]`, CSXS 5.0+)
-- `client/` — Panel UI (`index.html`, `styles.css`, `app.js`, `CSInterface.js`, `assets/artis-logo.png`)
-- `host/index.jsx` — ES3-compatible ExtendScript automation engine with unified JSON responses and Photoshop BridgeTalk support
-- `.debug` — CEP remote debugging configuration (port `8088`)
-- `install-mac.sh` / `install-windows.ps1` — Installer scripts for macOS and Windows
+- `CSXS/manifest.xml` — Cross-version CEP manifest (`ILST [18.0,99.0]`, CSXS 5.0+, `--enable-nodejs`)
+- `client/` — Panel UI (`index.html`, `styles.css`, `app.js`, `print-tools.js`, `CSInterface.js`, `numpad/numpad-mac.swift`, `numpad/numpad-win.ps1`)
+- `host/` — ES3 ExtendScript engine (`index.jsx` + modular `print-tools.jsx`)
+- `update.sh` / `update.ps1` — One-command pull + install/update scripts
+- `install-mac.sh` / `install-windows.ps1` — Platform installers

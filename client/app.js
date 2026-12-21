@@ -4,7 +4,9 @@
     printProfileSwitcher: true,
     clientProofGenerator: true,
     prepressPreflight: true,
-    safePrintCopyExport: true
+    safePrintCopyExport: true,
+    bleedCropMarks: true,
+    tacInkAudit: true
   };
 
   var cs = new CSInterface();
@@ -92,8 +94,14 @@
 
       try {
         var res = JSON.parse(rawResult);
+        var actionFolder = (res.data && res.data.folder) ? res.data.folder : "";
         if (!quiet && res.message) {
-          showToast(res.message, res.ok ? "success" : "error");
+          showToast(
+            res.message,
+            res.ok ? "success" : "error",
+            actionFolder ? "Open" : null,
+            actionFolder ? function () { revealFolder(actionFolder); } : null
+          );
         }
         if (res.warnings && res.warnings.length > 0) {
           showToast(res.warnings.join(" "), "warning");
@@ -110,13 +118,25 @@
   /* ========================================================================
    * 2. UI FEEDBACK (TOASTS & INSTANT TOOLTIPS)
    * ====================================================================== */
-  function showToast(message, state) {
+  function revealFolder(folderPath) {
+    if (!folderPath) return;
+    var nodeRequire = getCepRequire();
+    if (!nodeRequire) return;
+    try {
+      var cp = nodeRequire("child_process");
+      var os = nodeRequire("os");
+      var cmd = (os.platform() === "win32") ? "explorer" : "open";
+      cp.spawn(cmd, [folderPath], { detached: true, stdio: "ignore" }).unref();
+    } catch (e) {}
+  }
+
+  function showToast(message, state, actionLabel, onAction) {
     if (!toastStack || !message) return;
     var kind = state || "idle";
 
     for (var i = 0; i < toastStack.children.length; i++) {
       var existing = toastStack.children[i];
-      if (existing.getAttribute("data-msg") === message) {
+      if (existing.getAttribute("data-msg") === message && !actionLabel) {
         var cnt = parseInt(existing.getAttribute("data-count") || "1", 10) + 1;
         existing.setAttribute("data-count", String(cnt));
         var countEl = existing.querySelector(".toast-count");
@@ -153,6 +173,18 @@
 
     toast.appendChild(dot);
     toast.appendChild(text);
+
+    if (actionLabel && typeof onAction === "function") {
+      var actBtn = document.createElement("button");
+      actBtn.type = "button";
+      actBtn.className = "toast-action-btn";
+      actBtn.textContent = actionLabel;
+      actBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        onAction();
+      });
+      toast.appendChild(actBtn);
+    }
 
     toast.addEventListener("mouseenter", function () {
       if (toast._timer) clearTimeout(toast._timer);
@@ -728,7 +760,12 @@
    * 7. DIRECT CANVAS NUMPAD 1-9 ALIGNMENT (MACOS & WINDOWS)
    * ====================================================================== */
   var btnNumpadToggle = document.getElementById("btn-numpad-toggle");
+  var numpadStatusDot = document.getElementById("numpad-status-dot");
   var numpadEnabled = true;
+
+  function setNumpadDot(status) {
+    if (numpadStatusDot) numpadStatusDot.setAttribute("data-status", status || "off");
+  }
   var numpadChild = null;
   var numpadWarned = false;
   var NUMPAD_ANCHORS = {
@@ -759,6 +796,7 @@
   }
 
   function stopNumpadListener() {
+    setNumpadDot("off");
     if (!numpadChild) return;
     try { numpadChild.kill(); } catch (e) {}
     numpadChild = null;
@@ -800,11 +838,14 @@
               triggerNumpadAlign(line.substring(7));
             } else if (line === "READY") {
               numpadWarned = false;
+              setNumpadDot("ready");
             } else if (line === "ERR:ACCESSIBILITY" && !numpadWarned) {
               numpadWarned = true;
+              setNumpadDot("warn");
               showToast("Grant Accessibility permission to Adobe Illustrator in System Settings.", "warning");
             } else if ((line === "ERR:TAP_FAILED" || line === "ERR:HOOK_FAILED") && !numpadWarned) {
               numpadWarned = true;
+              setNumpadDot("warn");
               showToast("Numpad listener could not start.", "warning");
             }
           }
@@ -886,29 +927,28 @@
   window.addEventListener("beforeunload", stopNumpadListener);
 
   /* ========================================================================
-   * 8. QUICK TAB DRAG-AND-DROP GROUP REORDERING
+   * 8. DRAG-AND-DROP GROUP REORDERING (ALL TABS) & SETTINGS PERSISTENCE
    * ====================================================================== */
-  function initQuickDragReorder() {
-    var quickPanel = document.getElementById("panel-quick");
-    if (!quickPanel) return;
+  function initPanelDragReorder(panelId, storageKey) {
+    var panel = document.getElementById(panelId);
+    if (!panel) return;
 
-    var ORDER_KEY = "artis_quick_group_order";
-    var groups = Array.prototype.slice.call(quickPanel.querySelectorAll(".tool-group"));
+    var groups = Array.prototype.slice.call(panel.querySelectorAll(".tool-group"));
+    var defaultOrder = [];
     groups.forEach(function (g, idx) {
-      if (!g.getAttribute("data-group-id")) {
-        g.setAttribute("data-group-id", "qg-" + idx);
-      }
+      var gid = g.getAttribute("data-group-id") || (panelId + "-g-" + idx);
+      g.setAttribute("data-group-id", gid);
       g.setAttribute("draggable", "true");
+      defaultOrder.push(gid);
     });
 
-    // Restore saved order
     try {
-      var saved = JSON.parse(localStorage.getItem(ORDER_KEY) || "null");
+      var saved = JSON.parse(localStorage.getItem(storageKey) || "null");
       if (saved && saved.length) {
         var byId = {};
         groups.forEach(function (g) { byId[g.getAttribute("data-group-id")] = g; });
         saved.forEach(function (id) {
-          if (byId[id]) quickPanel.appendChild(byId[id]);
+          if (byId[id]) panel.appendChild(byId[id]);
         });
       }
     } catch (e) {}
@@ -916,7 +956,7 @@
     var draggedGroup = null;
 
     function clearDropMarkers() {
-      var all = quickPanel.querySelectorAll(".tool-group");
+      var all = panel.querySelectorAll(".tool-group");
       for (var i = 0; i < all.length; i++) {
         all[i].classList.remove("is-drop-before", "is-drop-after");
       }
@@ -924,20 +964,20 @@
 
     function saveOrder() {
       var order = [];
-      var current = quickPanel.querySelectorAll(".tool-group");
+      var current = panel.querySelectorAll(".tool-group");
       for (var i = 0; i < current.length; i++) {
         order.push(current[i].getAttribute("data-group-id"));
       }
-      try { localStorage.setItem(ORDER_KEY, JSON.stringify(order)); } catch (e) {}
+      try { localStorage.setItem(storageKey, JSON.stringify(order)); } catch (e) {}
     }
 
-    quickPanel.addEventListener("dragstart", function (e) {
+    panel.addEventListener("dragstart", function (e) {
       if (e.target && e.target.closest && e.target.closest("input, select, textarea")) {
         e.preventDefault();
         return;
       }
       var grp = e.target.closest ? e.target.closest(".tool-group") : null;
-      if (!grp || grp.parentNode !== quickPanel) return;
+      if (!grp || grp.parentNode !== panel) return;
       draggedGroup = grp;
       grp.classList.add("is-dragging");
       hideTooltip();
@@ -948,10 +988,10 @@
       }
     });
 
-    quickPanel.addEventListener("dragover", function (e) {
+    panel.addEventListener("dragover", function (e) {
       if (!draggedGroup) return;
       var target = e.target.closest ? e.target.closest(".tool-group") : null;
-      if (!target || target === draggedGroup || target.parentNode !== quickPanel) return;
+      if (!target || target === draggedGroup || target.parentNode !== panel) return;
       e.preventDefault();
       clearDropMarkers();
       var rect = target.getBoundingClientRect();
@@ -959,22 +999,55 @@
       target.classList.add(before ? "is-drop-before" : "is-drop-after");
     });
 
-    quickPanel.addEventListener("drop", function (e) {
+    panel.addEventListener("drop", function (e) {
       if (!draggedGroup) return;
       var target = e.target.closest ? e.target.closest(".tool-group") : null;
-      if (!target || target === draggedGroup || target.parentNode !== quickPanel) return;
+      if (!target || target === draggedGroup || target.parentNode !== panel) return;
       e.preventDefault();
       var rect = target.getBoundingClientRect();
       var before = e.clientX < (rect.left + rect.width / 2);
-      quickPanel.insertBefore(draggedGroup, before ? target : target.nextSibling);
+      panel.insertBefore(draggedGroup, before ? target : target.nextSibling);
       clearDropMarkers();
       saveOrder();
     });
 
-    quickPanel.addEventListener("dragend", function () {
+    panel.addEventListener("dragend", function () {
       if (draggedGroup) draggedGroup.classList.remove("is-dragging");
       draggedGroup = null;
       clearDropMarkers();
+    });
+
+    return function resetOrder() {
+      var byId = {};
+      var current = panel.querySelectorAll(".tool-group");
+      for (var i = 0; i < current.length; i++) {
+        byId[current[i].getAttribute("data-group-id")] = current[i];
+      }
+      defaultOrder.forEach(function (id) {
+        if (byId[id]) panel.appendChild(byId[id]);
+      });
+      try { localStorage.removeItem(storageKey); } catch (e) {}
+    };
+  }
+
+  function initPersistedControls(ids) {
+    ids.forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      var key = "artis_pref_" + id;
+      try {
+        var saved = localStorage.getItem(key);
+        if (saved !== null) {
+          if (el.type === "checkbox") el.checked = (saved === "true");
+          else el.value = saved;
+          if (el._syncCustomTrigger) el._syncCustomTrigger();
+        }
+      } catch (e) {}
+      el.addEventListener("change", function () {
+        try {
+          localStorage.setItem(key, el.type === "checkbox" ? String(el.checked) : String(el.value));
+        } catch (e) {}
+      });
     });
   }
 
@@ -989,12 +1062,29 @@
   window.ArtisBridge = {
     features: ARTIS_FEATURES,
     evalHost: evalHost,
-    showToast: showToast
+    showToast: showToast,
+    initPersistedControls: initPersistedControls
   };
 
   /* Init */
-  initQuickDragReorder();
+  var resetQuickOrder = initPanelDragReorder("panel-quick", "artis_quick_group_order");
+  initPanelDragReorder("panel-prep", "artis_prep_group_order");
+  initPanelDragReorder("panel-print", "artis_print_group_order");
+  initPanelDragReorder("panel-color", "artis_color_group_order");
+  var btnResetQuick = document.getElementById("btn-reset-quick-order");
+  if (btnResetQuick && resetQuickOrder) {
+    btnResetQuick.addEventListener("click", function () {
+      resetQuickOrder();
+      showToast("Quick tab order reset", "idle");
+    });
+  }
   initCustomDropdowns();
+  initPersistedControls([
+    "export-format", "export-prefix", "export-scale", "export-active-only",
+    "ch-c", "ch-m", "ch-y", "ch-k", "cmyk-mode", "cmyk-mix", "cmyk-scope",
+    "cmyk-tgt-vectors", "cmyk-tgt-text", "cmyk-tgt-gradients", "cmyk-tgt-linked", "cmyk-tgt-embedded"
+  ]);
+  syncCmykMixState();
   if (cs.isInCEP()) {
     cs.addEventListener(CSInterface.THEME_COLOR_CHANGED_EVENT, function () {
       cs.hostEnvironment = null;

@@ -2296,7 +2296,7 @@ function WB_batchExportArtboards(format, prefix, scalePct, activeOnly) {
     }
 
     _refocusDoc(doc);
-    return _ok("Exported " + exported + " " + fmt + " file(s).", [], { exported: exported, format: fmt });
+    return _ok("Exported " + exported + " " + fmt + " file(s).", [], { exported: exported, format: fmt, folder: folder.fsName });
   } catch (e) {
     return _err("Export failed: " + e.message);
   }

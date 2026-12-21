@@ -232,18 +232,32 @@ body {
   max-width: 100%;
 }
 
-#panel-quick .tool-group {
+.tab-panel .tool-group {
   cursor: grab;
 }
-#panel-quick .tool-group.is-dragging {
+.tab-panel .tool-group.is-dragging {
   opacity: 0.45;
   cursor: grabbing;
 }
-#panel-quick .tool-group.is-drop-before {
+.tab-panel .tool-group.is-drop-before {
   box-shadow: -2px 0 0 0 var(--accent);
 }
-#panel-quick .tool-group.is-drop-after {
+.tab-panel .tool-group.is-drop-after {
   box-shadow: 2px 0 0 0 var(--accent);
+}
+
+.numpad-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex-shrink: 0;
+}
+.numpad-dot[data-status="ready"] {
+  background: var(--success);
+}
+.numpad-dot[data-status="warn"] {
+  background: #d9a04b;
 }
 
 /* Native Illustrator Icon Buttons (26x26 quiet style) */
@@ -555,6 +569,23 @@ body {
   font-size: 9px;
   color: var(--text-muted);
   flex-shrink: 0;
+}
+.toast-action-btn {
+  appearance: none;
+  border: 1px solid var(--border-btn);
+  background: var(--surface-input);
+  color: var(--text-primary);
+  border-radius: 2px;
+  font-family: inherit;
+  font-size: 9px;
+  font-weight: 600;
+  padding: 1px 5px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.toast-action-btn:hover {
+  background: var(--accent-tint);
+  border-color: var(--accent);
 }
 
 .select.is-enhanced {

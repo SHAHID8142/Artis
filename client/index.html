@@ -118,7 +118,13 @@
 
         <!-- ALIGN & GRID -->
         <div class="tool-group">
-          <button type="button" class="btn btn-outline btn-toggle" id="btn-numpad-toggle" aria-pressed="true" data-tip="Numpad 1–9 Align on Canvas (On)">Numpad Align</button>
+          <button type="button" class="btn btn-outline btn-toggle" id="btn-numpad-toggle" aria-pressed="true" data-tip="Numpad 1–9 Align on Canvas (On)">
+            <span class="numpad-dot" id="numpad-status-dot" aria-hidden="true"></span>
+            <span>Numpad Align</span>
+          </button>
+          <button type="button" class="btn btn-icon-only" id="btn-reset-quick-order" data-label="Reset Quick tab order" aria-label="Reset Quick tab order">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          </button>
         </div>
 
         <div class="tool-group">
@@ -305,6 +311,14 @@
             <span>Trim</span>
           </label>
           <button type="button" class="btn btn-outline btn-accent" id="btn-export-printcopy" data-tip="Export safe _PRINT copy without modifying master">Print Copy</button>
+        </div>
+
+        <!-- 3.5 Bleed & Crop Marks + TAC / K=0% Audit -->
+        <div class="tool-group" data-feature="bleedCropMarks">
+          <button type="button" class="btn btn-outline" id="btn-bleed-marks" data-tip="Add vector crop marks &amp; bleed guide on ARTIS_MARKS">Bleed+Marks</button>
+        </div>
+        <div class="tool-group" data-feature="tacInkAudit">
+          <button type="button" class="btn btn-outline" id="btn-tac-audit" data-tip="Audit max TAC ink % and verify K=0%">TAC / K=0%</button>
         </div>
       </section>
 

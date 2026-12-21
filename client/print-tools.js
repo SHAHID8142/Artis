@@ -213,9 +213,46 @@
     return { init: init };
   })();
 
+  /* ========================================================================
+   * 5. BLEED & CROP MARKS + TAC / K=0% AUDIT
+   * ====================================================================== */
+  var ArtisBleedMarks = (function () {
+    var btnMarks = document.getElementById("btn-bleed-marks");
+    function init() {
+      if (!features.bleedCropMarks || !btnMarks) return;
+      btnMarks.addEventListener("click", function () {
+        var prof = ArtisPrintProfile.getValues();
+        evalHost("Artis_BleedMarks_add", [{ bleedMm: prof.bleed }], btnMarks);
+      });
+    }
+    return { init: init };
+  })();
+
+  var ArtisTacAudit = (function () {
+    var btnAudit = document.getElementById("btn-tac-audit");
+    function init() {
+      if (!features.tacInkAudit || !btnAudit) return;
+      btnAudit.addEventListener("click", function () {
+        var prof = ArtisPrintProfile.getValues();
+        evalHost("Artis_TacAudit_check", [{ tacLimit: prof.tacLimit }], btnAudit);
+      });
+    }
+    return { init: init };
+  })();
+
   /* Init all enabled Print tools */
   ArtisPrintProfile.init();
   ArtisClientProof.init();
   ArtisPreflight.init();
   ArtisPrintCopy.init();
+  ArtisBleedMarks.init();
+  ArtisTacAudit.init();
+  if (typeof bridge.initPersistedControls === "function") {
+    bridge.initPersistedControls([
+      "print-profile", "print-bleed", "print-min-ppi", "print-tac",
+      "proof-unit", "proof-format", "proof-scope", "proof-autoclean",
+      "preflight-hairline",
+      "printcopy-format", "printcopy-outline", "printcopy-expand", "printcopy-clean", "printcopy-trim"
+    ]);
+  }
 })();

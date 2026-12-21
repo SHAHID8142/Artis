@@ -214,7 +214,8 @@ function Artis_ClientProof_generate(opts) {
 
     _refocusDoc(doc);
     return _ok("Exported client proof: " + outFile.name + (autoClean ? " (ARTIS_PROOF cleaned)." : " (ARTIS_PROOF kept)."), [], {
-      path: outFile.fsName
+      path: outFile.fsName,
+      folder: exportFolder.fsName
     });
   } catch (e) {
     return _err("Client proof failed: " + e.message);
@@ -611,7 +612,8 @@ function Artis_PrintCopy_export(opts) {
     _refocusDoc(doc);
 
     return _ok("Saved print copy: " + outFile.name + " (master untouched).", [], {
-      path: outFile.fsName
+      path: outFile.fsName,
+      folder: outFile.parent ? outFile.parent.fsName : ""
     });
   } catch (e) {
     if (copyDoc) {
@@ -619,5 +621,148 @@ function Artis_PrintCopy_export(opts) {
     }
     try { if (app.documents.length > 0) _refocusDoc(app.activeDocument); } catch (re) {}
     return _err("Print-copy export failed: " + e.message);
+  }
+}
+
+/* ----------------------------------------------------------------------------
+ * 4. BLEED & CROP MARKS GENERATOR (Artis_BleedMarks_*)
+ * -------------------------------------------------------------------------- */
+
+function _artisAddRegCropMark(layer, x1, y1, x2, y2, regColor) {
+  var p = layer.pathItems.add();
+  p.setEntirePath([[x1, y1], [x2, y2]]);
+  p.filled = false;
+  p.stroked = true;
+  p.strokeColor = regColor;
+  p.strokeWidth = 0.35;
+  return p;
+}
+
+function Artis_BleedMarks_add(opts) {
+  try {
+    var doc = _requireDoc();
+    if (!doc) return _err("Open a document first.");
+
+    var o = opts || {};
+    var bleedMm = Math.max(0, Number(o.bleedMm) || 0);
+    var bleedPt = (bleedMm * 72) / 25.4;
+    var markLen = 14;
+    var markGap = Math.max(4, bleedPt + 2);
+
+    for (var li = doc.layers.length - 1; li >= 0; li--) {
+      if (doc.layers[li].name === "ARTIS_MARKS") {
+        doc.layers[li].locked = false;
+        doc.layers[li].remove();
+      }
+    }
+
+    var marksLayer = doc.layers.add();
+    marksLayer.name = "ARTIS_MARKS";
+
+    var regColor = null;
+    try {
+      var regSpot = doc.spots.getByName("[Registration]");
+      regColor = new SpotColor();
+      regColor.spot = regSpot;
+      regColor.tint = 100;
+    } catch (eReg) {
+      regColor = _makeCmyk(100, 100, 100, 100);
+    }
+
+    var ab = doc.artboards[doc.artboards.getActiveArtboardIndex()].artboardRect;
+    var L = ab[0], T = ab[1], R = ab[2], B = ab[3];
+
+    // 8 Trim/Crop Marks at artboard corners
+    _artisAddRegCropMark(marksLayer, L - markGap - markLen, T, L - markGap, T, regColor);
+    _artisAddRegCropMark(marksLayer, L, T + markGap, L, T + markGap + markLen, regColor);
+
+    _artisAddRegCropMark(marksLayer, R + markGap, T, R + markGap + markLen, T, regColor);
+    _artisAddRegCropMark(marksLayer, R, T + markGap, R, T + markGap + markLen, regColor);
+
+    _artisAddRegCropMark(marksLayer, L - markGap - markLen, B, L - markGap, B, regColor);
+    _artisAddRegCropMark(marksLayer, L, B - markGap, L, B - markGap - markLen, regColor);
+
+    _artisAddRegCropMark(marksLayer, R + markGap, B, R + markGap + markLen, B, regColor);
+    _artisAddRegCropMark(marksLayer, R, B - markGap, R, B - markGap - markLen, regColor);
+
+    if (bleedPt > 0) {
+      var bleedBox = marksLayer.pathItems.rectangle(T + bleedPt, L - bleedPt, (R - L) + bleedPt * 2, (T - B) + bleedPt * 2);
+      bleedBox.filled = false;
+      bleedBox.stroked = false;
+      bleedBox.guides = true;
+    }
+
+    _refocusDoc(doc);
+    return _ok("Added crop marks" + (bleedMm > 0 ? " + " + bleedMm + "mm bleed guide" : "") + " on ARTIS_MARKS.");
+  } catch (e) {
+    return _err("Bleed & crop marks failed: " + e.message);
+  }
+}
+
+/* ----------------------------------------------------------------------------
+ * 5. TAC INK & K=0% PLATE AUDIT (Artis_TacAudit_*)
+ * -------------------------------------------------------------------------- */
+
+function _artisMeasureColorTac(c, res) {
+  if (!c || c.typename === "NoColor") return;
+  if (c.typename === "GradientColor" && c.gradient) {
+    var gs = c.gradient.gradientStops;
+    for (var i = 0; i < gs.length; i++) _artisMeasureColorTac(gs[i].color, res);
+    return;
+  }
+  var cm = _toCmykColor(c);
+  if (!cm) return;
+  var tac = cm.cyan + cm.magenta + cm.yellow + cm.black;
+  if (tac > res.maxTac) res.maxTac = tac;
+  if (cm.black > res.maxK) res.maxK = cm.black;
+  if (tac > res.limit) res.overTac++;
+}
+
+function _artisAuditItem(item, res) {
+  if (!item || item.locked || item.hidden) return;
+  var t = item.typename;
+  if (t === "GroupItem") {
+    for (var i = 0; i < item.pageItems.length; i++) _artisAuditItem(item.pageItems[i], res);
+  } else if (t === "CompoundPathItem") {
+    for (var j = 0; j < item.pathItems.length; j++) _artisAuditItem(item.pathItems[j], res);
+  } else if (t === "PathItem") {
+    if (item.filled) _artisMeasureColorTac(item.fillColor, res);
+    if (item.stroked) _artisMeasureColorTac(item.strokeColor, res);
+  } else if (t === "TextFrame") {
+    try {
+      var chars = item.textRange.characters;
+      for (var c = 0; c < chars.length; c++) {
+        _artisMeasureColorTac(chars[c].characterAttributes.fillColor, res);
+        _artisMeasureColorTac(chars[c].characterAttributes.strokeColor, res);
+      }
+    } catch (e1) {}
+  }
+}
+
+function Artis_TacAudit_check(opts) {
+  try {
+    var doc = _requireDoc();
+    if (!doc) return _err("Open a document first.");
+    var o = opts || {};
+    var limit = Math.max(100, Number(o.tacLimit) || 300);
+    var warnings = [];
+    var target = _collectEditableRoots(doc, warnings, "auto");
+    var res = { maxTac: 0, maxK: 0, overTac: 0, limit: limit };
+
+    for (var i = 0; i < target.roots.length; i++) {
+      _artisAuditItem(target.roots[i], res);
+    }
+
+    var maxTacRound = Math.round(res.maxTac);
+    var maxKRound = Math.round(res.maxK * 10) / 10;
+    var kStatus = (maxKRound === 0) ? "K=0% OK" : ("Max K=" + maxKRound + "%");
+    if (res.overTac > 0) {
+      warnings.push(res.overTac + " color(s) exceed " + limit + "% TAC.");
+    }
+
+    _refocusDoc(doc);
+    return _ok("Ink Audit: Max TAC " + maxTacRound + "% (limit " + limit + "%), " + kStatus + ".", warnings, res);
+  } catch (e) {
+    return _err("Ink audit failed: " + e.message);
   }
 }
