@@ -6,7 +6,8 @@
     prepressPreflight: true,
     safePrintCopyExport: true,
     bleedCropMarks: true,
-    tacInkAudit: true
+    tacInkAudit: true,
+    formaImposition: true
   };
 
   var cs = new CSInterface();
@@ -1084,6 +1085,7 @@
   var resetQuickOrder = initPanelDragReorder("panel-quick", "artis_quick_group_order");
   initPanelDragReorder("panel-prep", "artis_prep_group_order");
   initPanelDragReorder("panel-print", "artis_print_group_order");
+  initPanelDragReorder("panel-forma", "artis_forma_group_order");
   initPanelDragReorder("panel-color", "artis_color_group_order");
   var btnResetQuick = document.getElementById("btn-reset-quick-order");
   if (btnResetQuick && resetQuickOrder) {

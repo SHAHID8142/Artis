@@ -1,5 +1,6 @@
 // Artis ES3 ExtendScript Engine
 //@include "print-tools.jsx"
+//@include "forma-tools.jsx"
 
 /* ============================================================================
  * ARTIS — Adobe Illustrator ExtendScript Engine (Strict ES3)

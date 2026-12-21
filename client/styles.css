@@ -753,6 +753,41 @@ body {
   background: var(--accent-tint);
 }
 
+/* Forma Imposition Preview & Fit Badge */
+.forma-fit-badge {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  padding: 2px 5px;
+  border-radius: 2px;
+  background: rgba(84, 184, 126, 0.2);
+  color: var(--success);
+}
+.forma-fit-badge[data-fit="err"] {
+  background: rgba(228, 108, 117, 0.2);
+  color: var(--danger);
+}
+.forma-preview-wrap {
+  gap: 6px;
+}
+.forma-preview-box {
+  width: 240px;
+  height: 140px;
+  background: var(--surface-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: 3px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+}
+.forma-preview-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
