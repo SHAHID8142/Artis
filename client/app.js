@@ -206,7 +206,7 @@
   function getAllActionMeta() {
     var btns = Array.prototype.slice.call(document.querySelectorAll("[data-action], [data-shortcut-id]"));
     return btns.map(function (btn) {
-      var id = btn.getAttribute("data-action") || btn.getAttribute("data-shortcut-id");
+      var id = btn.getAttribute("data-shortcut-id") || btn.getAttribute("data-action");
       var label = btn.getAttribute("data-label") || id;
       return { id: id, label: label, button: btn };
     });
@@ -386,7 +386,7 @@
     for (var actionId in shortcuts) {
       if (shortcuts.hasOwnProperty(actionId) && shortcuts[actionId] === pressed) {
         e.preventDefault();
-        var targetBtn = document.querySelector('[data-action="' + actionId + '"], [data-shortcut-id="' + actionId + '"]');
+        var targetBtn = document.querySelector('[data-shortcut-id="' + actionId + '"], [data-action="' + actionId + '"]');
         if (targetBtn) {
           targetBtn.click();
         }
@@ -437,9 +437,18 @@
     var btn = e.target.closest("[data-action]");
     if (!btn) return;
     var fnName = btn.getAttribute("data-action");
+    var argStatic = btn.getAttribute("data-arg");
     var argSelector = btn.getAttribute("data-arg-from");
+    var argMulti = btn.getAttribute("data-args");
     var args = [];
-    if (argSelector) {
+    if (argStatic !== null) {
+      args.push(argStatic);
+    } else if (argMulti) {
+      argMulti.split(",").forEach(function (sel) {
+        var el = document.querySelector(sel.trim());
+        if (el) args.push(el.value);
+      });
+    } else if (argSelector) {
       var input = document.querySelector(argSelector);
       if (input) args.push(input.value);
     } else if (fnName === "matchWidthToFirst" || fnName === "matchHeightToFirst") {

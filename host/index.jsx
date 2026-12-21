@@ -721,3 +721,321 @@ function WB_batchExportArtboards(format, prefix, scalePct, activeOnly) {
     return _json(false, "Export failed: " + e.message);
   }
 }
+
+
+/* ============================================================================
+ * 6. LAYOUT & PRODUCTION GRID
+ * ========================================================================== */
+
+function WB_swapPositions() {
+  try {
+    var doc = _getDoc();
+    if (!doc) return _json(false, "Open a document first.");
+    var sel = _getSel(doc, 2);
+    if (!sel || sel.length !== 2) return _json(false, "Select exactly 2 objects to swap.");
+
+    var a = sel[0], b = sel[1];
+    var aCx = a.left + a.width / 2;
+    var aCy = a.top - a.height / 2;
+    var bCx = b.left + b.width / 2;
+    var bCy = b.top - b.height / 2;
+
+    a.translate(bCx - aCx, bCy - aCy);
+    b.translate(aCx - bCx, aCy - bCy);
+    return _json(true, "Swapped positions.");
+  } catch (e) {
+    return _json(false, "Swap positions failed: " + e.message);
+  }
+}
+
+function WB_gridDuplicate(rowsStr, colsStr, gapStr) {
+  try {
+    var doc = _getDoc();
+    if (!doc) return _json(false, "Open a document first.");
+    var sel = _getSel(doc, 1);
+    if (!sel) return _json(false, "Select at least one object first.");
+
+    var rows = Math.max(1, Math.min(50, parseInt(rowsStr, 10) || 2));
+    var cols = Math.max(1, Math.min(50, parseInt(colsStr, 10) || 2));
+    var info = _getRulerUnitInfo(doc);
+    var gapVal = parseFloat(gapStr);
+    if (isNaN(gapVal)) gapVal = 0;
+    var gapPt = gapVal * info.ptFactor;
+
+    var sb = _getSelectionBounds(sel);
+    var stepX = (sb[2] - sb[0]) + gapPt;
+    var stepY = (sb[1] - sb[3]) + gapPt;
+
+    var items = [];
+    for (var i = 0; i < sel.length; i++) items.push(sel[i]);
+
+    var created = 0;
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        if (r === 0 && c === 0) continue;
+        for (var k = 0; k < items.length; k++) {
+          var dup = items[k].duplicate();
+          dup.translate(c * stepX, -r * stepY);
+        }
+        created++;
+      }
+    }
+    return _json(true, "Created " + created + " grid copy(s) (" + rows + "x" + cols + ").");
+  } catch (e) {
+    return _json(false, "Grid duplicate failed: " + e.message);
+  }
+}
+
+function WB_addMarginGuides(marginStr) {
+  try {
+    var doc = _getDoc();
+    if (!doc) return _json(false, "Open a document first.");
+    var info = _getRulerUnitInfo(doc);
+    var marginVal = parseFloat(marginStr);
+    if (isNaN(marginVal) || marginVal <= 0) {
+      marginVal = info.label === "in" ? 0.25 : (info.label === "mm" ? 5 : 18);
+    }
+    var mPt = marginVal * info.ptFactor;
+    var ab = doc.artboards[doc.artboards.getActiveArtboardIndex()].artboardRect;
+    var L = ab[0], T = ab[1], R = ab[2], B = ab[3];
+
+    if (R - L <= mPt * 2 || T - B <= mPt * 2) {
+      return _json(false, "Margin is larger than the artboard.");
+    }
+
+    var rect = doc.activeLayer.pathItems.rectangle(T - mPt, L + mPt, (R - L) - mPt * 2, (T - B) - mPt * 2);
+    rect.filled = false;
+    rect.stroked = false;
+    rect.guides = true;
+    return _json(true, "Added " + marginVal + " " + info.label + " margin guide.");
+  } catch (e) {
+    return _json(false, "Add margin guides failed: " + e.message);
+  }
+}
+
+/* ============================================================================
+ * 7. TYPOGRAPHY & TEXT (Type > Change Case + Cleanup)
+ * ========================================================================== */
+
+function WB_changeCase(mode) {
+  try {
+    var doc = _getDoc();
+    if (!doc) return _json(false, "Open a document first.");
+    var sel = _getSel(doc, 1);
+    if (!sel) return _json(false, "Select text first.");
+
+    var cmdMap = {
+      upper: "UpperCase Change Case Item",
+      lower: "LowerCase Change Case Item",
+      title: "Title Case Change Case Item",
+      sentence: "Sentence case Change Case Item"
+    };
+    var cmd = cmdMap[mode];
+    if (!cmd) return _json(false, "Unknown case mode.");
+
+    app.executeMenuCommand(cmd);
+    return _json(true, "Applied Type > Change Case (" + mode + ").");
+  } catch (e) {
+    return _json(false, "Change Case failed: " + e.message);
+  }
+}
+
+function WB_splitTextByLine() {
+  try {
+    var doc = _getDoc();
+    if (!doc) return _json(false, "Open a document first.");
+    var sel = _getSel(doc, 1);
+    if (!sel) return _json(false, "Select a text frame first.");
+
+    var frames = [];
+    for (var i = 0; i < sel.length; i++) {
+      if (sel[i].typename === "TextFrame") frames.push(sel[i]);
+    }
+    if (frames.length === 0) return _json(false, "Select at least one text frame.");
+
+    var created = 0;
+    for (var f = 0; f < frames.length; f++) {
+      var tf = frames[f];
+      var lines = String(tf.contents).split(/\r\n|\r|\n/);
+      if (lines.length <= 1) continue;
+
+      var attr = tf.textRange.characterAttributes;
+      var lineStep = attr.autoLeading ? (attr.size * 1.2) : attr.leading;
+      var startX = tf.left;
+      var startY = tf.top;
+
+      for (var l = 0; l < lines.length; l++) {
+        if (lines[l] === "") continue;
+        var copy = tf.duplicate();
+        copy.contents = lines[l];
+        copy.left = startX;
+        copy.top = startY - (l * lineStep);
+        created++;
+      }
+      tf.remove();
+    }
+    if (created === 0) return _json(false, "Selected text has only one line.");
+    return _json(true, "Split into " + created + " text line(s).");
+  } catch (e) {
+    return _json(false, "Split text failed: " + e.message);
+  }
+}
+
+function WB_mergeTextFrames() {
+  try {
+    var doc = _getDoc();
+    if (!doc) return _json(false, "Open a document first.");
+    var sel = _getSel(doc, 2);
+    if (!sel) return _json(false, "Select at least 2 text frames.");
+
+    var frames = [];
+    for (var i = 0; i < sel.length; i++) {
+      if (sel[i].typename === "TextFrame") frames.push(sel[i]);
+    }
+    if (frames.length < 2) return _json(false, "Select at least 2 text frames.");
+
+    frames.sort(function (a, b) { return b.top - a.top; });
+    var merged = [];
+    for (var j = 0; j < frames.length; j++) {
+      merged.push(frames[j].contents);
+    }
+    frames[0].contents = merged.join("\r");
+    for (var k = 1; k < frames.length; k++) {
+      frames[k].remove();
+    }
+    doc.selection = [frames[0]];
+    return _json(true, "Merged " + frames.length + " text frames.");
+  } catch (e) {
+    return _json(false, "Merge text failed: " + e.message);
+  }
+}
+
+function WB_selectSameFont() {
+  try {
+    var doc = _getDoc();
+    if (!doc) return _json(false, "Open a document first.");
+    var sel = _getSel(doc, 1);
+    if (!sel) return _json(false, "Select a text frame first.");
+
+    var targetTf = null;
+    for (var i = 0; i < sel.length; i++) {
+      if (sel[i].typename === "TextFrame") { targetTf = sel[i]; break; }
+    }
+    if (!targetTf) return _json(false, "Select a text frame first.");
+
+    var targetFont = targetTf.textRange.characterAttributes.textFont.name;
+    var matches = [];
+    for (var j = 0; j < doc.textFrames.length; j++) {
+      var tf = doc.textFrames[j];
+      if (!tf.locked && !tf.hidden) {
+        try {
+          if (tf.textRange.characterAttributes.textFont.name === targetFont) {
+            matches.push(tf);
+          }
+        } catch (innerErr) {}
+      }
+    }
+    doc.selection = matches;
+    return _json(true, "Selected " + matches.length + " text frame(s) with " + targetFont + ".");
+  } catch (e) {
+    return _json(false, "Select same font failed: " + e.message);
+  }
+}
+
+/* ============================================================================
+ * 8. PRE-PRESS & FILE CLEANUP
+ * ========================================================================== */
+
+function WB_outlineAllText() {
+  try {
+    var doc = _getDoc();
+    if (!doc) return _json(false, "Open a document first.");
+    var count = 0;
+    for (var i = doc.textFrames.length - 1; i >= 0; i--) {
+      var tf = doc.textFrames[i];
+      if (!tf.locked && !tf.hidden) {
+        tf.createOutline();
+        count++;
+      }
+    }
+    return _json(true, "Outlined " + count + " text frame(s).");
+  } catch (e) {
+    return _json(false, "Outline all text failed: " + e.message);
+  }
+}
+
+function _removeEmptyGroupsIn(container) {
+  var removed = 0;
+  for (var i = container.groupItems.length - 1; i >= 0; i--) {
+    var grp = container.groupItems[i];
+    if (grp.locked || grp.hidden) continue;
+    removed += _removeEmptyGroupsIn(grp);
+    if (grp.pageItems.length === 0) {
+      grp.remove();
+      removed++;
+    }
+  }
+  return removed;
+}
+
+function WB_cleanMessyImports() {
+  try {
+    var doc = _getDoc();
+    if (!doc) return _json(false, "Open a document first.");
+    var stray = 0;
+    for (var i = doc.pathItems.length - 1; i >= 0; i--) {
+      var p = doc.pathItems[i];
+      if (!p.locked && !p.hidden && !p.guides && p.pathPoints.length <= 1) {
+        p.remove();
+        stray++;
+      }
+    }
+    var emptyGrps = 0;
+    for (var l = 0; l < doc.layers.length; l++) {
+      if (!doc.layers[l].locked && doc.layers[l].visible) {
+        emptyGrps += _removeEmptyGroupsIn(doc.layers[l]);
+      }
+    }
+    return _json(true, "Removed " + stray + " stray point(s) and " + emptyGrps + " empty group(s).");
+  } catch (e) {
+    return _json(false, "Clean imports failed: " + e.message);
+  }
+}
+
+function WB_preflightCheck() {
+  try {
+    var doc = _getDoc();
+    if (!doc) return _json(false, "Open a document first.");
+    var liveText = doc.textFrames.length;
+    var mode = doc.documentColorSpace === DocumentColorSpace.CMYK ? "CMYK" : "RGB";
+    var issues = [];
+    if (liveText > 0) issues.push(liveText + " live text");
+
+    var lowPpi = 0;
+    for (var i = 0; i < doc.rasterItems.length; i++) {
+      try {
+        var r = doc.rasterItems[i];
+        var ppi = 72 / Math.abs(r.matrix.mValueA || 1);
+        if (ppi < 290) lowPpi++;
+      } catch (e1) {}
+    }
+    if (lowPpi > 0) issues.push(lowPpi + " low-PPI raster");
+
+    if (issues.length === 0) {
+      return _json(true, "Pre-flight OK (" + mode + ", 0 live text, 0 low-PPI).");
+    }
+    return _json(true, mode + " check: " + issues.join(", ") + ".");
+  } catch (e) {
+    return _json(false, "Pre-flight failed: " + e.message);
+  }
+}
+
+function WB_toggleScaleStrokes() {
+  try {
+    var cur = app.preferences.getBooleanPreference("scaleLineWeight");
+    app.preferences.setBooleanPreference("scaleLineWeight", !cur);
+    return _json(true, "Scale Strokes & Effects: " + (!cur ? "On" : "Off") + ".");
+  } catch (e) {
+    return _json(false, "Toggle Scale Strokes failed: " + e.message);
+  }
+}
