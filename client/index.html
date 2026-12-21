@@ -151,7 +151,10 @@
         </div>
 
         <div class="tool-group">
-          <input class="input input-num-xs" id="spacing-gap" type="number" value="16" min="0" step="any" aria-label="Gap" data-tip="Gap (pt)" />
+          <label class="num-field">
+            <span class="num-field-label">Gap</span>
+            <input class="input input-num-xs" id="spacing-gap" type="number" value="16" min="0" step="any" aria-label="Gap" data-tip="Gap (pt)" />
+          </label>
           <button class="btn btn-icon-only" data-action="distributeHorizontal" data-arg-from="#spacing-gap" data-label="Distribute horizontal gap" aria-label="Distribute horizontal gap">
             <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="6" height="14" x="4" y="5" rx="2"/><rect width="6" height="10" x="14" y="7" rx="2"/><path d="M17 22v-5"/><path d="M17 7V2"/><path d="M7 22v-3"/><path d="M7 5V2"/></svg>
           </button>
@@ -161,8 +164,14 @@
           <button class="btn btn-icon-only" data-action="swapPositions" data-label="Swap positions" aria-label="Swap positions">
             <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.972a4 4 0 0 1 3.6 2.2"/><path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45"/></svg>
           </button>
-          <input class="input input-num-xs" id="grid-rows" type="number" value="2" min="1" max="50" aria-label="Grid rows" data-tip="Grid rows" />
-          <input class="input input-num-xs" id="grid-cols" type="number" value="2" min="1" max="50" aria-label="Grid columns" data-tip="Grid columns" />
+          <label class="num-field">
+            <span class="num-field-label">Rows</span>
+            <input class="input input-num-xs" id="grid-rows" type="number" value="2" min="1" max="50" aria-label="Grid rows" data-tip="Grid rows" />
+          </label>
+          <label class="num-field">
+            <span class="num-field-label">Cols</span>
+            <input class="input input-num-xs" id="grid-cols" type="number" value="2" min="1" max="50" aria-label="Grid columns" data-tip="Grid columns" />
+          </label>
           <button class="btn btn-icon-only" data-action="gridDuplicate" data-args="#grid-rows,#grid-cols,#spacing-gap" data-label="Grid duplicate (Rows × Cols)" aria-label="Grid duplicate">
             <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/></svg>
           </button>
@@ -250,9 +259,18 @@
             <option value="largeformat">Large Format / Banner</option>
             <option value="dtf">DTF / Sublimation</option>
           </select>
-          <input class="input input-num-xs" id="print-bleed" type="number" value="3" min="0" step="0.5" aria-label="Bleed (mm)" data-tip="Bleed (mm)" />
-          <input class="input input-num-xs" id="print-min-ppi" type="number" value="300" min="72" max="1200" step="10" aria-label="Min PPI" data-tip="Target Min PPI" />
-          <input class="input input-num-xs" id="print-tac" type="number" value="300" min="100" max="400" step="10" aria-label="TAC Ink Limit %" data-tip="TAC Ink Limit (%)" />
+          <label class="num-field">
+            <span class="num-field-label">Bleed mm</span>
+            <input class="input input-num-xs" id="print-bleed" type="number" value="3" min="0" step="0.5" aria-label="Bleed (mm)" data-tip="Bleed (mm)" />
+          </label>
+          <label class="num-field">
+            <span class="num-field-label">Min PPI</span>
+            <input class="input input-num-xs" id="print-min-ppi" type="number" value="300" min="72" max="1200" step="10" aria-label="Min PPI" data-tip="Target Min PPI" />
+          </label>
+          <label class="num-field">
+            <span class="num-field-label">TAC %</span>
+            <input class="input input-num-xs" id="print-tac" type="number" value="300" min="100" max="400" step="10" aria-label="TAC Ink Limit %" data-tip="TAC Ink Limit (%)" />
+          </label>
         </div>
 
         <!-- 3.2 One-Click Client Proof & Dimension Generator -->
@@ -280,7 +298,10 @@
 
         <!-- 3.3 Prepress Preflight + Auto-Fixer -->
         <div class="tool-group" data-feature="prepressPreflight">
-          <input class="input input-num-xs" id="preflight-hairline" type="number" value="0.25" min="0.05" max="5" step="0.05" aria-label="Hairline threshold (pt)" data-tip="Hairline threshold (pt)" />
+          <label class="num-field">
+            <span class="num-field-label">Hairline pt</span>
+            <input class="input input-num-xs" id="preflight-hairline" type="number" value="0.25" min="0.05" max="5" step="0.05" aria-label="Hairline threshold (pt)" data-tip="Hairline threshold (pt)" />
+          </label>
           <button type="button" class="btn btn-outline" id="btn-preflight-scan" data-tip="Scan document for prepress issues">Scan</button>
           <button type="button" class="btn btn-outline" id="btn-preflight-fix-all" data-tip="Auto-fix all safe issues (CMYK, Hairlines, Small Dark Text)">Fix All</button>
           <div class="preflight-chips" id="preflight-issues-list">
@@ -354,8 +375,14 @@
             <option value="mm">mm</option>
             <option value="in">in</option>
           </select>
-          <input class="input input-num-xs" id="forma-sheet-w" type="number" value="914.4" step="any" aria-label="Sheet width" data-tip="Sheet Width" />
-          <input class="input input-num-xs" id="forma-sheet-h" type="number" value="584.2" step="any" aria-label="Sheet height" data-tip="Sheet Height" />
+          <label class="num-field is-wide">
+            <span class="num-field-label">Sheet W</span>
+            <input class="input input-num-xs" id="forma-sheet-w" type="number" value="914.4" step="any" aria-label="Sheet width" data-tip="Sheet Width" />
+          </label>
+          <label class="num-field is-wide">
+            <span class="num-field-label">Sheet H</span>
+            <input class="input input-num-xs" id="forma-sheet-h" type="number" value="584.2" step="any" aria-label="Sheet height" data-tip="Sheet Height" />
+          </label>
           <select class="select" id="forma-plate-preset" aria-label="CTP Plate preset" data-tip="Optional CTP Plate Wrapper"></select>
         </div>
 
@@ -393,14 +420,35 @@
           </select>
         </div>
 
-        <div class="tool-group">
-          <input class="input input-num-xs" id="forma-page-count" type="number" value="16" min="1" aria-label="Pages" data-tip="Total pages" />
-          <input class="input input-num-xs" id="forma-trim-w" type="number" value="140" step="any" aria-label="Trim W (mm)" data-tip="Trim Width (mm)" />
-          <input class="input input-num-xs" id="forma-trim-h" type="number" value="216" step="any" aria-label="Trim H (mm)" data-tip="Trim Height (mm)" />
-          <input class="input input-num-xs" id="forma-gripper" type="number" value="12" step="any" aria-label="Gripper (mm)" data-tip="Gripper Margin (mm)" />
-          <input class="input input-num-xs" id="forma-bleed" type="number" value="3" step="any" aria-label="Bleed (mm)" data-tip="Bleed (mm)" />
-          <input class="input input-num-xs" id="forma-grind" type="number" value="0" step="any" aria-label="Grind (mm)" data-tip="Spine Milling / Grind (mm)" />
-          <input class="input input-num-xs" id="forma-gsm" type="number" value="80" step="10" aria-label="Paper GSM" data-tip="Paper GSM" />
+        <div class="tool-group tool-group-grid">
+          <label class="num-field">
+            <span class="num-field-label">Pages</span>
+            <input class="input input-num-xs" id="forma-page-count" type="number" value="16" min="1" aria-label="Pages" data-tip="Total pages" />
+          </label>
+          <label class="num-field is-wide">
+            <span class="num-field-label">Trim W mm</span>
+            <input class="input input-num-xs" id="forma-trim-w" type="number" value="140" step="any" aria-label="Trim W (mm)" data-tip="Trim Width (mm)" />
+          </label>
+          <label class="num-field is-wide">
+            <span class="num-field-label">Trim H mm</span>
+            <input class="input input-num-xs" id="forma-trim-h" type="number" value="216" step="any" aria-label="Trim H (mm)" data-tip="Trim Height (mm)" />
+          </label>
+          <label class="num-field">
+            <span class="num-field-label">Gripper</span>
+            <input class="input input-num-xs" id="forma-gripper" type="number" value="12" step="any" aria-label="Gripper (mm)" data-tip="Gripper Margin (mm)" />
+          </label>
+          <label class="num-field">
+            <span class="num-field-label">Bleed</span>
+            <input class="input input-num-xs" id="forma-bleed" type="number" value="3" step="any" aria-label="Bleed (mm)" data-tip="Bleed (mm)" />
+          </label>
+          <label class="num-field">
+            <span class="num-field-label">Grind</span>
+            <input class="input input-num-xs" id="forma-grind" type="number" value="0" step="any" aria-label="Grind (mm)" data-tip="Spine Milling / Grind (mm)" />
+          </label>
+          <label class="num-field">
+            <span class="num-field-label">GSM</span>
+            <input class="input input-num-xs" id="forma-gsm" type="number" value="80" step="10" aria-label="Paper GSM" data-tip="Paper GSM" />
+          </label>
         </div>
 
         <div class="tool-group">
@@ -460,7 +508,10 @@
             <option value="composite">K→CMY (Preserve Black)</option>
             <option value="strip">Strip / Zero</option>
           </select>
-          <input class="input input-num-xs" id="cmyk-mix" type="number" value="100" min="0" max="100" step="5" aria-label="Composite CMY mix %" data-tip="Composite Black CMY mix (%)" />
+          <label class="num-field">
+            <span class="num-field-label">Mix %</span>
+            <input class="input input-num-xs" id="cmyk-mix" type="number" value="100" min="0" max="100" step="5" aria-label="Composite CMY mix %" data-tip="Composite Black CMY mix (%)" />
+          </label>
           <select class="select" id="cmyk-scope" aria-label="CMYK processing scope" data-tip="Target scope">
             <option value="auto">Auto Scope</option>
             <option value="selection">Selection</option>
@@ -490,7 +541,10 @@
         </div>
 
         <div class="tool-group">
-          <input class="input input-num-xs" id="color-limit-count" type="number" value="3" min="1" max="32" aria-label="Target color count" data-tip="Target colors (1, 2, 3, 4...)" />
+          <label class="num-field">
+            <span class="num-field-label">Colors</span>
+            <input class="input input-num-xs" id="color-limit-count" type="number" value="3" min="1" max="32" aria-label="Target color count" data-tip="Target colors (1, 2, 3, 4...)" />
+          </label>
           <button type="button" class="btn btn-outline" id="btn-autopick-colors" data-tip="Auto-select top N colors">Top N</button>
           <button type="button" class="btn btn-outline" id="btn-scan-colors" data-tip="Scan colors &amp; Pantone/Spot swatches">Scan</button>
           <span id="color-scan-scope" class="swatch-tag"></span>
