@@ -1,0 +1,635 @@
+/* ============================================================================
+ * ARTIS FORMA SETTING (SIGNATURE IMPOSITION) — PURE JS MATH ENGINE
+ * Zero DOM / Illustrator dependencies. Works in Browser (CEP) and Node.js.
+ * ========================================================================== */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) {
+    module.exports = factory();
+  } else {
+    root.ArtisFormaMath = factory();
+  }
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  var PT_PER_INCH = 72;
+  var PT_PER_MM = 72 / 25.4;
+  var MAX_AI_CANVAS_PT = 16000; // Safe margin inside Illustrator's 16,383 pt limit
+
+  function mmToPt(mm) { return (Number(mm) || 0) * PT_PER_MM; }
+  function inToPt(inches) { return (Number(inches) || 0) * PT_PER_INCH; }
+  function ptToMm(pt) { return (Number(pt) || 0) / PT_PER_MM; }
+  function ptToIn(pt) { return (Number(pt) || 0) / PT_PER_INCH; }
+  function round2(v) { return Math.round(v * 100) / 100; }
+
+  /* --------------------------------------------------------------------------
+   * 1. CIP4-STYLE REVERSE UNFOLDING ENGINE
+   * ------------------------------------------------------------------------ */
+
+  function cloneFace(f) {
+    return { p: f.p, r: f.r };
+  }
+
+  function unfoldHorizontal2(grid, dir) {
+    var R = grid.length;
+    var C = grid[0].length;
+    var out = [];
+    for (var r = 0; r < R; r++) {
+      var row = new Array(C * 2);
+      for (var c = 0; c < C; c++) {
+        var stack = grid[r][c];
+        var half = stack.length / 2;
+        var topHalf = stack.slice(0, half);
+        var botHalf = stack.slice(half);
+        var flipped = [];
+        for (var i = topHalf.length - 1; i >= 0; i--) {
+          flipped.push({ top: cloneFace(topHalf[i].bot), bot: cloneFace(topHalf[i].top) });
+        }
+        if (dir === "L") {
+          row[C - 1 - c] = flipped;
+          row[C + c] = botHalf;
+        } else {
+          row[c] = botHalf;
+          row[C * 2 - 1 - c] = flipped;
+        }
+      }
+      out.push(row);
+    }
+    return out;
+  }
+
+  function unfoldVertical2(grid, dir) {
+    var R = grid.length;
+    var C = grid[0].length;
+    var out = [];
+    for (var i = 0; i < R * 2; i++) out.push(new Array(C));
+    for (var r = 0; r < R; r++) {
+      for (var c = 0; c < C; c++) {
+        var stack = grid[r][c];
+        var half = stack.length / 2;
+        var topHalf = stack.slice(0, half);
+        var botHalf = stack.slice(half);
+        var flipped = [];
+        for (var k = topHalf.length - 1; k >= 0; k--) {
+          flipped.push({
+            top: { p: topHalf[k].bot.p, r: (topHalf[k].bot.r + 180) % 360 },
+            bot: { p: topHalf[k].top.p, r: (topHalf[k].top.r + 180) % 360 }
+          });
+        }
+        if (dir === "U") {
+          out[R - 1 - r][c] = flipped;
+          out[R + r][c] = botHalf;
+        } else {
+          out[r][c] = botHalf;
+          out[R * 2 - 1 - r][c] = flipped;
+        }
+      }
+    }
+    return out;
+  }
+
+  // 3-panel accordion/zig-zag unfold along X (used for 12p 2x3 and 24p 4x3)
+  function unfoldHorizontal3(grid, dir) {
+    var R = grid.length;
+    var C = grid[0].length; // C = 1
+    var out = [];
+    for (var r = 0; r < R; r++) {
+      var row = new Array(C * 3);
+      for (var c = 0; c < C; c++) {
+        var stack = grid[r][c];
+        var third = stack.length / 3;
+        var p0 = stack.slice(0, third);
+        var p1 = stack.slice(third, third * 2);
+        var p2 = stack.slice(third * 2);
+
+        // Accordion Z-fold:
+        // Top third (p0) flips once onto outer wing; middle third (p1) stays upright;
+        // bottom third (p2) unfolds to opposite wing (flipped twice -> upright, or flipped once).
+        var p0Flipped = [];
+        for (var i = p0.length - 1; i >= 0; i--) {
+          p0Flipped.push({ top: cloneFace(p0[i].bot), bot: cloneFace(p0[i].top) });
+        }
+        var p2Flipped = [];
+        for (var j = p2.length - 1; j >= 0; j--) {
+          p2Flipped.push({ top: cloneFace(p2[j].bot), bot: cloneFace(p2[j].top) });
+        }
+
+        if (dir === "L") {
+          row[0] = p0Flipped;
+          row[1] = p1;
+          row[2] = p2Flipped;
+        } else {
+          row[2] = p0Flipped;
+          row[1] = p1;
+          row[0] = p2Flipped;
+        }
+      }
+      out.push(row);
+    }
+    return out;
+  }
+
+  function getFoldSequence(formaSize, direction, foldVariant) {
+    var rtl = (direction === "rtl");
+    var spineDir = rtl ? "R" : "L";
+    var outerDir = rtl ? "R" : "L";
+    var vDir = (foldVariant === "foot_to_foot") ? "D" : "U";
+
+    if (formaSize === 4)  return [{ axis: "H2", dir: spineDir }];
+    if (formaSize === 8)  return [{ axis: "H2", dir: spineDir }, { axis: "V2", dir: vDir }];
+    if (formaSize === 12) return [{ axis: "H3", dir: spineDir }, { axis: "V2", dir: vDir }];
+    if (formaSize === 16) return [{ axis: "H2", dir: spineDir }, { axis: "V2", dir: vDir }, { axis: "H2", dir: outerDir }];
+    if (formaSize === 24) return [{ axis: "H3", dir: spineDir }, { axis: "V2", dir: vDir }, { axis: "V2", dir: vDir }];
+    if (formaSize === 32) return [{ axis: "H2", dir: spineDir }, { axis: "V2", dir: vDir }, { axis: "H2", dir: outerDir }, { axis: "V2", dir: vDir }];
+    throw new Error("Unsupported forma size: " + formaSize);
+  }
+
+  function unfoldSignature(formaSize, direction, foldVariant) {
+    var leaves = [];
+    for (var k = 0; k < formaSize / 2; k++) {
+      leaves.push({ top: { p: 2 * k + 1, r: 0 }, bot: { p: 2 * k + 2, r: 0 } });
+    }
+    var grid = [[leaves]];
+    var seq = getFoldSequence(formaSize, direction || "ltr", foldVariant || "head_to_head");
+
+    for (var s = 0; s < seq.length; s++) {
+      var step = seq[s];
+      if (step.axis === "H2") grid = unfoldHorizontal2(grid, step.dir);
+      else if (step.axis === "H3") grid = unfoldHorizontal3(grid, step.dir);
+      else if (step.axis === "V2") grid = unfoldVertical2(grid, step.dir);
+    }
+
+    var R = grid.length;
+    var C = grid[0].length;
+    var back = [];
+    var front = [];
+    for (var r = 0; r < R; r++) {
+      var bRow = [];
+      var fRow = [];
+      for (var c = 0; c < C; c++) {
+        bRow.push(cloneFace(grid[r][c][0].top));
+        fRow.push(cloneFace(grid[r][C - 1 - c][0].bot));
+      }
+      back.push(bRow);
+      front.push(fRow);
+    }
+
+    if (foldVariant === "high_folio_gripper") {
+      // Rotate entire sheet 180 deg so high folios sit on gripper
+      var rotMatrix = function (m) {
+        var outM = [];
+        for (var rr = R - 1; rr >= 0; rr--) {
+          var nr = [];
+          for (var cc = C - 1; cc >= 0; cc--) {
+            nr.push({ p: m[rr][cc].p, r: (m[rr][cc].r + 180) % 360 });
+          }
+          outM.push(nr);
+        }
+        return outM;
+      };
+      front = rotMatrix(front);
+      back = rotMatrix(back);
+    }
+
+    return { rows: R, cols: C, front: front, back: back, seq: seq };
+  }
+
+  /* --------------------------------------------------------------------------
+   * 2. SMART PAGINATION, REMAINDERS & BINDING ORDER
+   * ------------------------------------------------------------------------ */
+
+  function buildSourcePageList(opts) {
+    var totalSrc = Math.max(1, parseInt(opts.totalSourcePages, 10) || 16);
+    var startP = Math.max(1, parseInt(opts.startPage, 10) || 1);
+    var endP = Math.min(totalSrc, parseInt(opts.endPage, 10) || totalSrc);
+    if (endP < startP) endP = startP;
+
+    var skipSet = {};
+    if (opts.skipPages && opts.skipPages.length) {
+      for (var i = 0; i < opts.skipPages.length; i++) {
+        skipSet[parseInt(opts.skipPages[i], 10)] = true;
+      }
+    }
+
+    var pages = [];
+    for (var p = startP; p <= endP; p++) {
+      if (!skipSet[p]) pages.push(p);
+    }
+
+    // Optional manual blank insertions (array of 1-based positions)
+    if (opts.manualBlanks && opts.manualBlanks.length) {
+      var sorted = opts.manualBlanks.slice().sort(function (a, b) { return b - a; });
+      for (var b = 0; b < sorted.length; b++) {
+        var idx = Math.max(0, Math.min(pages.length, parseInt(sorted[b], 10) - 1));
+        pages.splice(idx, 0, null);
+      }
+    }
+    return pages;
+  }
+
+  function planSignatures(pageCount, formaSize, binding, remainderMode) {
+    if (binding === "saddle") {
+      var mult = Math.max(4, formaSize);
+      var padded = Math.ceil(pageCount / 4) * 4;
+      if (remainderMode !== "mixed") {
+        padded = Math.ceil(pageCount / mult) * mult;
+      }
+      var sigs = [];
+      var rem = padded;
+      while (rem > 0) {
+        var sz = (rem >= formaSize) ? formaSize : (rem >= 8 ? 8 : 4);
+        if (remainderMode !== "mixed") sz = formaSize;
+        sigs.push({ size: sz, pressModeOverride: (sz < formaSize && sz <= 8) ? "workturn" : null });
+        rem -= sz;
+      }
+      return { totalPadded: padded, signatures: sigs };
+    }
+
+    if (binding === "cutstack") {
+      var csMult = formaSize;
+      var csPadded = Math.ceil(pageCount / csMult) * csMult;
+      var csSigs = [];
+      for (var c = 0; c < csPadded / csMult; c++) {
+        csSigs.push({ size: csMult, pressModeOverride: null });
+      }
+      return { totalPadded: csPadded, signatures: csSigs };
+    }
+
+    // Perfect binding / section sewing
+    if (remainderMode === "mixed") {
+      var fullCount = Math.floor(pageCount / formaSize);
+      var left = pageCount - fullCount * formaSize;
+      var mSigs = [];
+      for (var i = 0; i < fullCount; i++) {
+        mSigs.push({ size: formaSize, pressModeOverride: null });
+      }
+      if (left > 0) {
+        var candidates = [16, 8, 4];
+        while (left > 0) {
+          var picked = 4;
+          for (var ci = 0; ci < candidates.length; ci++) {
+            if (candidates[ci] < formaSize && left >= candidates[ci]) {
+              picked = candidates[ci];
+              break;
+            }
+          }
+          mSigs.push({ size: picked, pressModeOverride: (picked <= 8) ? "workturn" : null });
+          left -= picked;
+        }
+      }
+      var tot = 0;
+      for (var t = 0; t < mSigs.length; t++) tot += mSigs[t].size;
+      return { totalPadded: tot, signatures: mSigs };
+    }
+
+    var pTotal = Math.ceil(pageCount / formaSize) * formaSize;
+    var pSigs = [];
+    for (var k = 0; k < pTotal / formaSize; k++) {
+      pSigs.push({ size: formaSize, pressModeOverride: null });
+    }
+    return { totalPadded: pTotal, signatures: pSigs };
+  }
+
+  function padPages(pages, targetCount, blankPlacement) {
+    var out = pages.slice();
+    var blanksNeeded = targetCount - out.length;
+    if (blanksNeeded <= 0) return out;
+    if (blankPlacement === "before_inside_back" && out.length >= 2) {
+      var insertAt = out.length - 1;
+      for (var i = 0; i < blanksNeeded; i++) {
+        out.splice(insertAt, 0, null);
+      }
+      return out;
+    }
+    for (var j = 0; j < blanksNeeded; j++) out.push(null);
+    return out;
+  }
+
+  /* --------------------------------------------------------------------------
+   * 3. CREEP, PER-EDGE BLEED, & DYNAMIC SPINE COLLATION MARK
+   * ------------------------------------------------------------------------ */
+
+  function computeSpineCollation(slots, firstLocalPage, lastLocalPage, formaIdx, totalFormas) {
+    var sFirst = null;
+    var sLast = null;
+    for (var i = 0; i < slots.length; i++) {
+      if (slots[i].localPage === firstLocalPage) sFirst = slots[i];
+      if (slots[i].localPage === lastLocalPage) sLast = slots[i];
+    }
+    if (!sFirst || !sLast) return null;
+
+    // Outer spine is the vertical boundary shared by (lastPage | firstPage)
+    var spineX = (sFirst.xPt < sLast.xPt) ? (sFirst.xPt + sFirst.wPt) : sFirst.xPt;
+    if (Math.abs((sFirst.xPt + sFirst.wPt) - sLast.xPt) < 1) {
+      spineX = sLast.xPt;
+    } else if (Math.abs((sLast.xPt + sLast.wPt) - sFirst.xPt) < 1) {
+      spineX = sFirst.xPt;
+    } else {
+      spineX = (sFirst.xPt + sLast.xPt + sFirst.wPt) / 2;
+    }
+
+    var yBot = Math.min(sFirst.yPt, sLast.yPt);
+    var yTop = Math.max(sFirst.yPt + sFirst.hPt, sLast.yPt + sLast.hPt);
+    var spineH = yTop - yBot;
+    var usableH = Math.max(12, spineH - 24);
+    var stepH = Math.max(4, Math.min(18, usableH / Math.max(1, totalFormas + 1)));
+    var tickTop = yTop - 12 - (formaIdx * stepH);
+    var tickBot = Math.max(yBot + 4, tickTop - stepH);
+
+    return {
+      xPt: round2(spineX),
+      yStartPt: round2(yBot),
+      yEndPt: round2(yTop),
+      masterBarYTopPt: round2(yTop - 2),
+      masterBarYBotPt: round2(yTop - 10),
+      tickYTopPt: round2(tickTop),
+      tickYBotPt: round2(tickBot),
+      stepIndex: formaIdx + 1,
+      totalFormas: totalFormas
+    };
+  }
+
+  /* --------------------------------------------------------------------------
+   * 4. FULL IMPOSITION PLANNER
+   * ------------------------------------------------------------------------ */
+
+  function computeImpositionPlan(cfg) {
+    var formaSize = parseInt(cfg.formaSize, 10) || 16;
+    var binding = cfg.binding || "perfect";
+    var pressMode = cfg.pressMode || "sheetwise";
+    var direction = cfg.direction || "ltr";
+    var foldVariant = cfg.foldVariant || "head_to_head";
+    var remainderMode = cfg.remainderMode || "pad";
+    var blankPlacement = cfg.blankPlacement || "end";
+
+    var trimWPt = mmToPt(cfg.trimWMm || 140);
+    var trimHPt = mmToPt(cfg.trimHMm || 216);
+    var sheetWPt = mmToPt(cfg.sheetWMm || (23 * 25.4));
+    var sheetHPt = mmToPt(cfg.sheetHMm || (36 * 25.4));
+    var gripperBotPt = mmToPt(cfg.gripperMm != null ? cfg.gripperMm : 12);
+    var gripperTopPt = (pressMode === "worktumble") ? gripperBotPt : 0;
+    var bleedPt = mmToPt(cfg.bleedMm != null ? cfg.bleedMm : 3);
+    var spineGutterPt = mmToPt(cfg.spineGutterMm || 0);
+    var grindPt = (binding === "perfect") ? mmToPt(cfg.grindMm || 0) : 0;
+    var effectiveSpinePt = spineGutterPt + grindPt;
+    var headTrimPt = mmToPt(cfg.headTrimMm != null ? cfg.headTrimMm : 6);
+    var footTrimPt = mmToPt(cfg.footTrimMm != null ? cfg.footTrimMm : 6);
+    var outerTrimPt = mmToPt(cfg.outerTrimMm != null ? cfg.outerTrimMm : 6);
+    var gsm = Number(cfg.gsm) || 80;
+    var caliperMm = Number(cfg.caliperMm) || (gsm * 0.0012);
+    var bottlingDeg = Math.max(0, Math.min(0.5, Number(cfg.bottlingDeg) || 0));
+
+    var warnings = [];
+    if (formaSize === 32 && gsm >= 120) {
+      warnings.push("32-Page forma on " + gsm + " GSM stock risks spine gusseting; consider 16-Page or Bottling.");
+    }
+    if (pressMode === "worktumble") {
+      warnings.push("Work & Tumble active: double gripper enforced (top & bottom " + round2(ptToMm(gripperBotPt)) + " mm).");
+    }
+
+    var rawPages = buildSourcePageList(cfg);
+    var sigPlan = planSignatures(rawPages.length, formaSize, binding, remainderMode);
+    var paddedPages = padPages(rawPages, sigPlan.totalPadded, blankPlacement);
+    var totalPages = paddedPages.length;
+
+    // Creep calculation for Saddle Stitch
+    var maxCreepMm = (binding === "saddle" && totalPages > 4)
+      ? ((totalPages / 4) - 1) * caliperMm
+      : 0;
+    var maxCreepPt = mmToPt(maxCreepMm);
+    var creepMode = cfg.creepMode || "shift";
+
+    var formas = [];
+    var pageCursor = 0;
+    var totalFormas = sigPlan.signatures.length;
+
+    for (var fi = 0; fi < totalFormas; fi++) {
+      var sig = sigPlan.signatures[fi];
+      var sSize = sig.size;
+      var sPress = sig.pressModeOverride || pressMode;
+      var mat = unfoldSignature(sSize, direction, foldVariant);
+      var R = mat.rows;
+      var C = mat.cols;
+
+      // Map local 1..sSize to actual source page numbers (or null for blank)
+      var localToGlobal = {};
+      if (binding === "saddle") {
+        // Nested booklet pairs from outside in (4 pages per leaf pair)
+        var quarterLeaves = sSize / 4;
+        var outerIdx = fi * quarterLeaves;
+        for (var l = 0; l < quarterLeaves; l++) {
+          var frontLeaf = outerIdx + l;
+          var pLow = frontLeaf * 2 + 1;
+          var pHigh = totalPages - frontLeaf * 2;
+          localToGlobal[l * 2 + 1] = paddedPages[pLow - 1];
+          localToGlobal[l * 2 + 2] = paddedPages[pLow];
+          localToGlobal[sSize - l * 2] = paddedPages[pHigh - 1];
+          localToGlobal[sSize - l * 2 - 1] = paddedPages[pHigh - 2];
+        }
+      } else if (binding === "cutstack") {
+        var step = totalPages / sSize;
+        for (var cs = 0; cs < sSize; cs++) {
+          var stackPos = Math.floor(cs / 2) * step * 2 + fi * 2 + (cs % 2);
+          localToGlobal[cs + 1] = (stackPos < totalPages) ? paddedPages[stackPos] : null;
+        }
+      } else {
+        for (var lp = 1; lp <= sSize; lp++) {
+          localToGlobal[lp] = paddedPages[pageCursor + lp - 1];
+        }
+        pageCursor += sSize;
+      }
+
+      // Compute footprint of one side (R rows x C cols)
+      // Columns alternate spine / outer gutters
+      var colGaps = [];
+      for (var c = 0; c < C - 1; c++) {
+        colGaps.push((c % 2 === 0) ? effectiveSpinePt : (outerTrimPt * 2));
+      }
+      var rowGaps = [];
+      for (var r = 0; r < R - 1; r++) {
+        rowGaps.push((r % 2 === 0) ? (headTrimPt * 2) : (footTrimPt * 2));
+      }
+
+      var sideW = C * trimWPt;
+      for (var cg = 0; cg < colGaps.length; cg++) sideW += colGaps[cg];
+      var sideH = R * trimHPt;
+      for (var rg = 0; rg < rowGaps.length; rg++) sideH += rowGaps[rg];
+
+      // For Work & Turn, Front and Back share one sheet horizontally
+      var isWT = (sPress === "workturn");
+      var isWTumble = (sPress === "worktumble");
+      var centerCutGapPt = isWT ? (outerTrimPt * 2) : 0;
+      var totalFootprintW = isWT ? (sideW * 2 + centerCutGapPt) : sideW;
+      var totalFootprintH = isWTumble ? (sideH * 2 + headTrimPt * 2) : sideH;
+
+      var usableW = sheetWPt;
+      var usableH = sheetHPt - gripperBotPt - gripperTopPt;
+      var fits = (totalFootprintW <= usableW + 0.1) && (totalFootprintH <= usableH + 0.1);
+
+      var originX = (sheetWPt - totalFootprintW) / 2;
+      var originY = gripperBotPt + Math.max(0, (usableH - totalFootprintH) / 2);
+
+      var buildSlotsForSide = function (matrix, baseX, baseY, sideName) {
+        var slots = [];
+        for (var rr = 0; rr < R; rr++) {
+          // Row 0 is top row in matrix; in Illustrator Y-up coordinates, row 0 has highest Y
+          var yFromBottom = 0;
+          for (var rb = R - 1; rb > rr; rb--) {
+            yFromBottom += trimHPt + rowGaps[rb - 1];
+          }
+          var yPt = baseY + yFromBottom;
+
+          for (var cc = 0; cc < C; cc++) {
+            var xFromLeft = 0;
+            for (var cl = 0; cl < cc; cl++) {
+              xFromLeft += trimWPt + colGaps[cl];
+            }
+            var xPt = baseX + xFromLeft;
+            var cell = matrix[rr][cc];
+            var globalPage = localToGlobal[cell.p];
+
+            // Creep shift toward spine
+            var creepShiftPt = 0;
+            if (binding === "saddle" && totalFormas > 1) {
+              var depthRatio = fi / Math.max(1, totalFormas - 1);
+              creepShiftPt = depthRatio * maxCreepPt;
+            }
+            var spineOnLeft = (cc % 2 === 1);
+            var actualX = xPt + (spineOnLeft ? -creepShiftPt : creepShiftPt);
+
+            // Per-edge local bleed (before rotation)
+            var leftGutter = (cc > 0) ? colGaps[cc - 1] : outerTrimPt * 2;
+            var rightGutter = (cc < C - 1) ? colGaps[cc] : outerTrimPt * 2;
+            var topGutter = (rr > 0) ? rowGaps[rr - 1] : headTrimPt * 2;
+            var botGutter = (rr < R - 1) ? rowGaps[rr] : Math.max(0, yPt - gripperBotPt) * 2;
+
+            var bSpine = 0; // Always clip spine to 0 mm
+            var bOuter = Math.min(bleedPt, (spineOnLeft ? rightGutter : leftGutter) / 2);
+            var bHead = Math.min(bleedPt, ((cell.r === 180) ? botGutter : topGutter) / 2);
+            var bFoot = Math.min(bleedPt, ((cell.r === 180) ? topGutter : botGutter) / 2);
+
+            // Bottling counter-rotation for thick 32p
+            var bottle = 0;
+            if (bottlingDeg > 0 && formaSize === 32) {
+              bottle = (rr < R / 2) ? (spineOnLeft ? -bottlingDeg : bottlingDeg) : (spineOnLeft ? bottlingDeg : -bottlingDeg);
+            }
+
+            slots.push({
+              side: sideName,
+              row: rr,
+              col: cc,
+              localPage: cell.p,
+              page: globalPage, // null = Blank
+              rotation: cell.r,
+              bottlingDeg: bottle,
+              xPt: round2(actualX),
+              yPt: round2(yPt),
+              wPt: round2(trimWPt),
+              hPt: round2(trimHPt),
+              creepShiftPt: round2(creepShiftPt),
+              creepMode: creepMode,
+              spineEdge: spineOnLeft ? "left" : "right",
+              bleedPt: {
+                spine: round2(bSpine),
+                outer: round2(bOuter),
+                head: round2(bHead),
+                foot: round2(bFoot)
+              }
+            });
+          }
+        }
+        return slots;
+      };
+
+      var frontSlots = buildSlotsForSide(mat.front, originX, originY, "front");
+      var backBaseX = isWT ? (originX + sideW + centerCutGapPt) : originX;
+      var backBaseY = isWTumble ? (originY + sideH + headTrimPt * 2) : originY;
+      var backSlots = buildSlotsForSide(mat.back, backBaseX, backBaseY, "back");
+
+      var collation = computeSpineCollation(frontSlots, 1, sSize, fi, totalFormas);
+
+      formas.push({
+        formaNumber: fi + 1,
+        signatureSize: sSize,
+        pressMode: sPress,
+        rows: R,
+        cols: C,
+        fits: fits,
+        sheetWPt: round2(sheetWPt),
+        sheetHPt: round2(sheetHPt),
+        gripperBotPt: round2(gripperBotPt),
+        gripperTopPt: round2(gripperTopPt),
+        footprintWPt: round2(totalFootprintW),
+        footprintHPt: round2(totalFootprintH),
+        usableWPt: round2(usableW),
+        usableHPt: round2(usableH),
+        centerCutXPt: isWT ? round2(originX + sideW + centerCutGapPt / 2) : null,
+        frontSlots: frontSlots,
+        backSlots: backSlots,
+        collationMark: collation
+      });
+    }
+
+    // 2D Artboard Grid Planner (stays inside 16,383 x 16,383 pt Illustrator canvas)
+    var artboards = [];
+    for (var f = 0; f < formas.length; f++) {
+      var fm = formas[f];
+      if (fm.pressMode === "workturn" || fm.pressMode === "worktumble") {
+        artboards.push({ formaNumber: fm.formaNumber, side: "combined", wPt: fm.sheetWPt, hPt: fm.sheetHPt });
+      } else {
+        artboards.push({ formaNumber: fm.formaNumber, side: "front", wPt: fm.sheetWPt, hPt: fm.sheetHPt });
+        artboards.push({ formaNumber: fm.formaNumber, side: "back", wPt: fm.sheetWPt, hPt: fm.sheetHPt });
+      }
+    }
+
+    var abGap = 72;
+    var colsCount = Math.max(1, Math.floor((MAX_AI_CANVAS_PT + abGap) / (sheetWPt + abGap)));
+    var rowsPerBatch = Math.max(1, Math.floor((MAX_AI_CANVAS_PT + abGap) / (sheetHPt + abGap)));
+    var perBatch = colsCount * rowsPerBatch;
+    var batches = [];
+    for (var bIdx = 0; bIdx < artboards.length; bIdx++) {
+      var batchNum = Math.floor(bIdx / perBatch);
+      var localIdx = bIdx % perBatch;
+      var gc = localIdx % colsCount;
+      var gr = Math.floor(localIdx / colsCount);
+      if (!batches[batchNum]) batches[batchNum] = [];
+      var abItem = artboards[bIdx];
+      batches[batchNum].push({
+        formaNumber: abItem.formaNumber,
+        side: abItem.side,
+        xPt: round2(gc * (abItem.wPt + abGap)),
+        yPt: round2(-gr * (abItem.hPt + abGap)),
+        wPt: abItem.wPt,
+        hPt: abItem.hPt
+      });
+    }
+
+    var plateSets = 0;
+    for (var ps = 0; ps < formas.length; ps++) {
+      plateSets += (formas[ps].pressMode === "sheetwise") ? 2 : 1;
+    }
+
+    return {
+      totalSourcePages: rawPages.length,
+      totalPaddedPages: totalPages,
+      totalFormas: formas.length,
+      plateSets: plateSets,
+      pressSheets: formas.length,
+      maxCreepMm: round2(maxCreepMm),
+      warnings: warnings,
+      formas: formas,
+      batches: batches
+    };
+  }
+
+  return {
+    PT_PER_INCH: PT_PER_INCH,
+    PT_PER_MM: PT_PER_MM,
+    MAX_AI_CANVAS_PT: MAX_AI_CANVAS_PT,
+    mmToPt: mmToPt,
+    inToPt: inToPt,
+    ptToMm: ptToMm,
+    ptToIn: ptToIn,
+    unfoldSignature: unfoldSignature,
+    computeImpositionPlan: computeImpositionPlan
+  };
+});

@@ -1,0 +1,259 @@
+"use strict";
+
+var assert = require("assert");
+var path = require("path");
+var fs = require("fs");
+var MathEngine = require(path.join(__dirname, "..", "client", "forma-math.js"));
+var Preview = require(path.join(__dirname, "..", "client", "forma-preview.js"));
+
+var passed = 0;
+function test(name, fn) {
+  fn();
+  passed++;
+  console.log("PASS:", name);
+}
+
+/* Helper: Verify digital re-fold & physical Front<->Back leaf backup */
+function assertSignatureBackupAndOrder(formaSize, direction, foldVariant) {
+  var u = MathEngine.unfoldSignature(formaSize, direction, foldVariant);
+  var R = u.rows;
+  var C = u.cols;
+  assert.strictEqual(R * C * 2, formaSize, "Total faces must equal " + formaSize);
+
+  // 1. Zero missing or duplicate pages
+  var seenFront = {};
+  var seenBack = {};
+  for (var r = 0; r < R; r++) {
+    for (var c = 0; c < C; c++) {
+      var fp = u.front[r][c].p;
+      var bp = u.back[r][c].p;
+      assert(!seenFront[fp], "Duplicate front page " + fp);
+      assert(!seenBack[bp], "Duplicate back page " + bp);
+      seenFront[fp] = true;
+      seenBack[bp] = true;
+    }
+  }
+  for (var p = 1; p <= formaSize; p++) {
+    assert(seenFront[p] || seenBack[p], "Missing page " + p);
+    assert(!(seenFront[p] && seenBack[p]), "Page " + p + " on both sides");
+  }
+
+  // 2. Physical Front <-> Back leaf backup (1<->2, 3<->4, ..., (N-1)<->N)
+  // When turning sheet left-to-right, Front(r, c) backs up Back(r, C - 1 - c)
+  for (var rr = 0; rr < R; rr++) {
+    for (var cc = 0; cc < C; cc++) {
+      var fCell = u.front[rr][cc];
+      var bCell = u.back[rr][C - 1 - cc];
+      var expectedPartner = (fCell.p % 2 === 1) ? (fCell.p + 1) : (fCell.p - 1);
+      assert.strictEqual(
+        bCell.p,
+        expectedPartner,
+        formaSize + "p " + direction + " backup mismatch at (" + rr + "," + cc + "): " + fCell.p + " vs " + bCell.p
+      );
+      assert.strictEqual(
+        fCell.r,
+        bCell.r,
+        formaSize + "p " + direction + " rotation mismatch at (" + rr + "," + cc + ")"
+      );
+    }
+  }
+
+  // 3. Digital re-fold upright proof: bottom row (or head-to-head opposite) folds upright (0 deg)
+  var uprightCount = 0;
+  for (var r2 = 0; r2 < R; r2++) {
+    for (var c2 = 0; c2 < C; c2++) {
+      if (u.front[r2][c2].r === 0) uprightCount++;
+    }
+  }
+  if (R === 1) {
+    assert.strictEqual(uprightCount, C, "4p must have all upright faces");
+  } else {
+    assert.strictEqual(uprightCount, (R * C) / 2, "Half of faces upright before head fold");
+  }
+}
+
+/* 1. Test all signature sizes (4, 8, 12, 16, 24, 32) across LTR & RTL */
+[4, 8, 12, 16, 24, 32].forEach(function (sz) {
+  ["ltr", "rtl"].forEach(function (dir) {
+    test("Unfolding backup & upright proof: " + sz + "p " + dir.toUpperCase(), function () {
+      assertSignatureBackupAndOrder(sz, dir, "head_to_head");
+      assertSignatureBackupAndOrder(sz, dir, "foot_to_foot");
+    });
+  });
+});
+
+/* 2. Test Perfect Binding + Spine Milling + Dynamic Collation Mark + Bleed Clipping */
+test("16p Perfect Bound Double Demy: bleed clipping, gripper, dynamic collation", function () {
+  var plan = MathEngine.computeImpositionPlan({
+    totalSourcePages: 64,
+    formaSize: 16,
+    binding: "perfect",
+    pressMode: "sheetwise",
+    direction: "ltr",
+    trimWMm: 140,
+    trimHMm: 216,
+    sheetWMm: 36 * 25.4,
+    sheetHMm: 23 * 25.4,
+    gripperMm: 12,
+    bleedMm: 3,
+    grindMm: 2,
+    headTrimMm: 6,
+    footTrimMm: 6,
+    outerTrimMm: 6
+  });
+
+  assert.strictEqual(plan.totalFormas, 4);
+  assert.strictEqual(plan.plateSets, 8);
+  plan.formas.forEach(function (fm, idx) {
+    assert(fm.fits, "Forma " + fm.formaNumber + " must fit Double Demy");
+    assert(fm.collationMark, "Collation mark must be computed");
+    assert.strictEqual(fm.collationMark.stepIndex, idx + 1);
+    fm.frontSlots.concat(fm.backSlots).forEach(function (s) {
+      assert.strictEqual(s.bleedPt.spine, 0, "Spine bleed must always clip to 0");
+      assert(s.yPt - s.bleedPt.foot >= fm.gripperBotPt - 0.01, "Must never violate bottom gripper");
+    });
+  });
+  // Verify stepped collation tick moves downward per forma
+  assert(plan.formas[0].collationMark.tickYTopPt > plan.formas[1].collationMark.tickYTopPt);
+  assert(plan.formas[1].collationMark.tickYTopPt > plan.formas[2].collationMark.tickYTopPt);
+});
+
+/* 3. Test Saddle Stitch + Creep Compensation */
+test("Saddle Stitch 32p (8p signatures) + Creep Compensation", function () {
+  var plan = MathEngine.computeImpositionPlan({
+    totalSourcePages: 32,
+    formaSize: 8,
+    binding: "saddle",
+    pressMode: "sheetwise",
+    direction: "ltr",
+    trimWMm: 140,
+    trimHMm: 210,
+    sheetWMm: 700,
+    sheetHMm: 500,
+    gripperMm: 10,
+    bleedMm: 3,
+    gsm: 130
+  });
+
+  assert.strictEqual(plan.totalFormas, 4);
+  assert(plan.maxCreepMm > 0, "Creep must be > 0 for 32p saddle");
+  // Outer forma (0) has 0 creep; inner forma (3) has max creep
+  assert.strictEqual(plan.formas[0].frontSlots[0].creepShiftPt, 0);
+  assert(plan.formas[3].frontSlots[0].creepShiftPt > 0);
+  // Nested order: Forma 1 contains page 1 and page 32
+  var f1Pages = plan.formas[0].frontSlots.concat(plan.formas[0].backSlots).map(function (s) { return s.page; });
+  assert(f1Pages.indexOf(1) !== -1 && f1Pages.indexOf(32) !== -1, "Outer saddle forma must contain 1 & 32");
+});
+
+/* 4. Test Cut & Stack */
+test("Cut & Stack 32p (8p sheets)", function () {
+  var plan = MathEngine.computeImpositionPlan({
+    totalSourcePages: 32,
+    formaSize: 8,
+    binding: "cutstack",
+    pressMode: "sheetwise",
+    direction: "ltr",
+    trimWMm: 100,
+    trimHMm: 150,
+    sheetWMm: 700,
+    sheetHMm: 500
+  });
+  assert.strictEqual(plan.totalFormas, 4);
+  var allPages = [];
+  plan.formas.forEach(function (fm) {
+    fm.frontSlots.concat(fm.backSlots).forEach(function (s) {
+      if (s.page !== null) allPages.push(s.page);
+    });
+  });
+  allPages.sort(function (a, b) { return a - b; });
+  assert.strictEqual(allPages.length, 32);
+  for (var i = 0; i < 32; i++) assert.strictEqual(allPages[i], i + 1);
+});
+
+/* 5. Test Work & Turn and Work & Tumble (Double Gripper) */
+test("Work & Turn and Work & Tumble press modes", function () {
+  var wt = MathEngine.computeImpositionPlan({
+    totalSourcePages: 8,
+    formaSize: 8,
+    binding: "perfect",
+    pressMode: "workturn",
+    trimWMm: 100,
+    trimHMm: 140,
+    sheetWMm: 900,
+    sheetHMm: 600,
+    gripperMm: 12
+  });
+  assert.strictEqual(wt.plateSets, 1);
+  assert(wt.formas[0].centerCutXPt !== null, "W&T must compute centerCutXPt");
+
+  var wtumble = MathEngine.computeImpositionPlan({
+    totalSourcePages: 8,
+    formaSize: 8,
+    binding: "perfect",
+    pressMode: "worktumble",
+    trimWMm: 100,
+    trimHMm: 140,
+    sheetWMm: 600,
+    sheetHMm: 900,
+    gripperMm: 12
+  });
+  assert.strictEqual(wtumble.plateSets, 1);
+  assert(wtumble.formas[0].gripperTopPt > 0, "Work & Tumble must enforce top gripper");
+  assert.strictEqual(wtumble.formas[0].gripperTopPt, wtumble.formas[0].gripperBotPt);
+});
+
+/* 6. Test Smart Mixed-Signature Remainders (108p -> 6x16p + 1x8p W&T + 1x4p W&T) */
+test("Smart Mixed-Signature Remainders for 108 pages", function () {
+  var plan = MathEngine.computeImpositionPlan({
+    totalSourcePages: 108,
+    formaSize: 16,
+    binding: "perfect",
+    pressMode: "sheetwise",
+    remainderMode: "mixed",
+    trimWMm: 140,
+    trimHMm: 216,
+    sheetWMm: 36 * 25.4,
+    sheetHMm: 23 * 25.4
+  });
+  assert.strictEqual(plan.totalFormas, 8);
+  assert.strictEqual(plan.formas[6].signatureSize, 8);
+  assert.strictEqual(plan.formas[6].pressMode, "workturn");
+  assert.strictEqual(plan.formas[7].signatureSize, 4);
+  assert.strictEqual(plan.formas[7].pressMode, "workturn");
+  assert.strictEqual(plan.plateSets, 6 * 2 + 1 + 1);
+});
+
+/* 7. Test 16,383 pt Illustrator 2D Grid & Auto-Batching + 32p Heavy Stock Warning */
+test("2D Grid stays within 16,000 pt canvas limit & 32p heavy-stock warning", function () {
+  var plan = MathEngine.computeImpositionPlan({
+    totalSourcePages: 1600,
+    formaSize: 32,
+    binding: "perfect",
+    pressMode: "sheetwise",
+    gsm: 150,
+    trimWMm: 140,
+    trimHMm: 216,
+    sheetWMm: 1000,
+    sheetHMm: 700
+  });
+  assert(plan.warnings.some(function (w) { return w.indexOf("gusseting") !== -1; }), "Must warn on 32p heavy stock");
+  assert(plan.batches.length >= 2, "Large job must auto-batch");
+  plan.batches.forEach(function (batch) {
+    batch.forEach(function (ab) {
+      assert(ab.xPt + ab.wPt <= MathEngine.MAX_AI_CANVAS_PT, "Artboard X exceeds canvas limit");
+      assert(Math.abs(ab.yPt) + ab.hPt <= MathEngine.MAX_AI_CANVAS_PT, "Artboard Y exceeds canvas limit");
+    });
+  });
+});
+
+/* 8. Test Presets JSON & Zero-Dependency Folding Dummy PDF */
+test("forma-presets.json & Zero-Dependency Folding Dummy PDF", function () {
+  var presets = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "client", "forma-presets.json"), "utf8"));
+  assert(presets.sheets.length >= 12);
+  var plan = MathEngine.computeImpositionPlan({ totalSourcePages: 16, formaSize: 16 });
+  var pdf = Preview.generateFoldingDummyPdf(plan, { paper: "a4", formaIndex: 1 });
+  assert(pdf.indexOf("%PDF-1.4") === 0, "Must start with %PDF-1.4");
+  assert(pdf.indexOf("%%EOF") !== -1, "Must end with %%EOF");
+});
+
+console.log("\nALL " + passed + " FORMA MATH TESTS PASSED.");

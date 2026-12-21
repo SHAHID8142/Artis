@@ -1,0 +1,81 @@
+{
+  "sheets": [
+    { "id": "double_demy",   "name": "Double Demy (23\" × 36\")",   "w": 23,   "h": 36,   "unit": "in" },
+    { "id": "demy",          "name": "Demy (18\" × 23\")",          "w": 18,   "h": 23,   "unit": "in" },
+    { "id": "double_crown",  "name": "Double Crown (20\" × 30\")",  "w": 20,   "h": 30,   "unit": "in" },
+    { "id": "crown",         "name": "Crown (15\" × 20\")",         "w": 15,   "h": 20,   "unit": "in" },
+    { "id": "double_cap",    "name": "Double Cap / Foolscap (17\" × 27\")", "w": 17, "h": 27, "unit": "in" },
+    { "id": "royal",         "name": "Royal (20\" × 26\")",         "w": 20,   "h": 26,   "unit": "in" },
+    { "id": "double_royal",  "name": "Double Royal (26\" × 40\")",  "w": 26,   "h": 40,   "unit": "in" },
+    { "id": "imperial",      "name": "Imperial (22\" × 30\")",      "w": 22,   "h": 30,   "unit": "in" },
+    { "id": "sra3",          "name": "SRA3 (320 × 450 mm)",         "w": 320,  "h": 450,  "unit": "mm" },
+    { "id": "12x18",         "name": "12\" × 18\"",                 "w": 12,   "h": 18,   "unit": "in" },
+    { "id": "13x19",         "name": "13\" × 19\"",                 "w": 13,   "h": 19,   "unit": "in" },
+    { "id": "custom",        "name": "Custom W × H",                "w": 23,   "h": 36,   "unit": "in" }
+  ],
+  "ctpPlates": [
+    { "id": "none",   "name": "No Plate Wrapper (Sheet = Artboard)", "wMm": 0,    "hMm": 0,   "bendMm": 0 },
+    { "id": "sm74",   "name": "SM74 / 745 × 605 mm (+45 mm bend)",    "wMm": 745,  "hMm": 605, "bendMm": 45 },
+    { "id": "sm102",  "name": "SM102 / 1030 × 790 mm (+50 mm bend)",  "wMm": 1030, "hMm": 790, "bendMm": 50 },
+    { "id": "gto52",  "name": "GTO52 / 510 × 400 mm (+40 mm bend)",   "wMm": 510,  "hMm": 400, "bendMm": 40 }
+  ],
+  "profiles": [
+    {
+      "id": "bangla_book_16p",
+      "name": "Double Demy 16p Bangla Book",
+      "sheetId": "double_demy",
+      "orientation": "landscape",
+      "formaSize": 16,
+      "binding": "perfect",
+      "pressMode": "sheetwise",
+      "direction": "ltr",
+      "foldVariant": "head_to_head",
+      "gripperMm": 12,
+      "bleedMm": 3,
+      "spineGutterMm": 0,
+      "grindMm": 0,
+      "headTrimMm": 6,
+      "footTrimMm": 6,
+      "outerTrimMm": 6,
+      "gsm": 80
+    },
+    {
+      "id": "arabic_kitab_16p",
+      "name": "Double Crown 16p Arabic Kitab",
+      "sheetId": "double_crown",
+      "orientation": "landscape",
+      "formaSize": 16,
+      "binding": "perfect",
+      "pressMode": "sheetwise",
+      "direction": "rtl",
+      "foldVariant": "head_to_head",
+      "gripperMm": 12,
+      "bleedMm": 3,
+      "spineGutterMm": 0,
+      "grindMm": 0,
+      "headTrimMm": 6,
+      "footTrimMm": 6,
+      "outerTrimMm": 6,
+      "gsm": 80
+    },
+    {
+      "id": "sra3_booklet_8p",
+      "name": "SRA3 8p Saddle Booklet",
+      "sheetId": "sra3",
+      "orientation": "landscape",
+      "formaSize": 8,
+      "binding": "saddle",
+      "pressMode": "sheetwise",
+      "direction": "ltr",
+      "foldVariant": "head_to_head",
+      "gripperMm": 10,
+      "bleedMm": 3,
+      "spineGutterMm": 0,
+      "grindMm": 0,
+      "headTrimMm": 6,
+      "footTrimMm": 6,
+      "outerTrimMm": 6,
+      "gsm": 130
+    }
+  ]
+}
