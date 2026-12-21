@@ -443,6 +443,9 @@ function WB_alignToArtboardAnchor(pos) {
   try {
     var doc = _requireDoc();
     if (!doc) return _err("Open a document first.");
+    if (doc.selection && doc.selection.typename === "TextRange") {
+      return _err("Exit text editing to align.");
+    }
     var sel = _requireSel(doc, 1);
     if (!sel) return _err("Select at least one object first.");
 
