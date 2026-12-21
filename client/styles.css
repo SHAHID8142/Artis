@@ -449,54 +449,12 @@ body {
   color: var(--text-secondary);
 }
 
-/* Shortcuts Tab */
-.shortcut-list {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+.native-shell.is-busy .btn {
+  pointer-events: none;
+  opacity: 0.65;
 }
-.shortcut-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: var(--surface-input);
-  border: 1px solid var(--border-subtle);
-  border-radius: 2px;
-  padding: 0 5px;
-  height: 24px;
-}
-.shortcut-name {
-  font-size: 10px;
-  white-space: nowrap;
-}
-.shortcut-record {
-  appearance: none;
-  min-width: 64px;
-  height: 18px;
-  padding: 0 4px;
-  border-radius: 2px;
-  border: 1px solid var(--border-input);
-  background: var(--surface-0);
-  color: var(--text-primary);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  cursor: pointer;
-}
-.shortcut-record.is-recording {
-  border-color: var(--accent);
-  background: var(--accent-tint);
-}
-.shortcut-clear {
-  appearance: none;
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  font-size: 12px;
-  cursor: pointer;
-  padding: 0 2px;
-}
-.shortcut-clear:hover {
-  color: var(--danger);
+.native-shell.is-busy .btn[aria-busy="true"] {
+  opacity: 1;
 }
 
 /* Instant Tooltip */
@@ -563,6 +521,8 @@ body {
 .toast[data-state="success"] .toast-dot { background: var(--success); }
 .toast[data-state="error"] .toast-dot { background: var(--danger); }
 .toast[data-state="error"] { border-color: var(--danger); }
+.toast[data-state="warning"] .toast-dot { background: #d9a04b; }
+.toast[data-state="warning"] { border-color: #d9a04b; }
 .toast-count {
   font-family: var(--font-mono);
   font-size: 9px;

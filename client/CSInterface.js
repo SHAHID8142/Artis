@@ -26,7 +26,9 @@
     } else if (typeof callback === "function") {
       callback(JSON.stringify({
         ok: false,
-        message: "Preview mode: open this panel inside Adobe Illustrator to run scripts."
+        message: "Preview mode: open this panel inside Adobe Illustrator to run scripts.",
+        warnings: [],
+        data: null
       }));
     }
   };
