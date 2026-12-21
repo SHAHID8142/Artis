@@ -38,7 +38,24 @@ A compact, dockable CEP toolbar panel for **Adobe Illustrator** (CC 2014 / 18.0 
 
 ## Installation
 
-### Windows
+### One-Command Install / Update (Recommended)
+Run this single command to clone (or pull updates if already installed) and install Artis:
+
+**macOS:**
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/SHAHID8142/Artis/main/update.sh)
+```
+*(Or from inside the cloned repo: `./update.sh`)*
+
+**Windows (PowerShell):**
+```powershell
+irm https://raw.githubusercontent.com/SHAHID8142/Artis/main/update.ps1 | iex
+```
+*(Or from inside the cloned repo: `.\update.ps1`)*
+
+### Manual Install
+
+#### Windows
 1. Right-click `install-windows.ps1` and choose **Run with PowerShell**, or run:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\install-windows.ps1
