@@ -202,6 +202,87 @@ function WB_fitArtboardToArtwork() {
   }
 }
 
+function WB_fitArtworkToArtboard() {
+  try {
+    var doc = _requireDoc();
+    if (!doc) return _err("Open a document first.");
+
+    var warnings = [];
+    var items = [];
+    var scopeLabel = "selection";
+    if (doc.selection && doc.selection.length > 0) {
+      for (var s = 0; s < doc.selection.length; s++) {
+        if (!doc.selection[s].locked && !doc.selection[s].hidden) {
+          items.push(doc.selection[s]);
+        }
+      }
+    } else {
+      scopeLabel = "artwork";
+      var collected = _collectEditableRoots(doc, warnings, "document");
+      items = collected.roots;
+    }
+
+    if (items.length === 0) {
+      return _err("No editable artwork found to fit.", warnings);
+    }
+
+    var ab = doc.artboards[doc.artboards.getActiveArtboardIndex()].artboardRect;
+    var abW = ab[2] - ab[0];
+    var abH = ab[1] - ab[3];
+    var abCx = (ab[0] + ab[2]) / 2;
+    var abCy = (ab[1] + ab[3]) / 2;
+    if (abW <= 0 || abH <= 0) {
+      return _err("Active artboard has invalid dimensions.", warnings);
+    }
+
+    var left = Infinity, top = -Infinity, right = -Infinity, bottom = Infinity;
+    for (var i = 0; i < items.length; i++) {
+      var b = items[i].visibleBounds || items[i].geometricBounds;
+      if (b[0] < left) left = b[0];
+      if (b[1] > top) top = b[1];
+      if (b[2] > right) right = b[2];
+      if (b[3] < bottom) bottom = b[3];
+    }
+
+    var artW = right - left;
+    var artH = top - bottom;
+    if (artW <= 0 || artH <= 0 || !isFinite(artW) || !isFinite(artH)) {
+      return _err("Artwork has zero dimensions.", warnings);
+    }
+
+    var scale = Math.min(abW / artW, abH / artH);
+    var scalePct = scale * 100;
+
+    if (Math.abs(scalePct - 100) > 0.001) {
+      for (var j = 0; j < items.length; j++) {
+        items[j].resize(scalePct, scalePct, true, true, true, true, scalePct, Transformation.DOCUMENTORIGIN);
+      }
+    }
+
+    var nLeft = Infinity, nTop = -Infinity, nRight = -Infinity, nBottom = Infinity;
+    for (var k = 0; k < items.length; k++) {
+      var nb = items[k].visibleBounds || items[k].geometricBounds;
+      if (nb[0] < nLeft) nLeft = nb[0];
+      if (nb[1] > nTop) nTop = nb[1];
+      if (nb[2] > nRight) nRight = nb[2];
+      if (nb[3] < nBottom) nBottom = nb[3];
+    }
+
+    var dx = abCx - ((nLeft + nRight) / 2);
+    var dy = abCy - ((nTop + nBottom) / 2);
+    if (Math.abs(dx) > 0.001 || Math.abs(dy) > 0.001) {
+      for (var m = 0; m < items.length; m++) {
+        items[m].translate(dx, dy);
+      }
+    }
+
+    _refocusDoc(doc);
+    return _ok("Fit " + scopeLabel + " to artboard (" + Math.round(scalePct * 10) / 10 + "%, aspect ratio preserved).", warnings);
+  } catch (e) {
+    return _err("Could not fit artwork to artboard: " + e.message);
+  }
+}
+
 function WB_expandAppearance() {
   try {
     var doc = _requireDoc();
