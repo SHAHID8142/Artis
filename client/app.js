@@ -1,7 +1,6 @@
 (function () {
   var cs = new CSInterface();
-  var statusBar = document.getElementById("status-bar");
-  var statusText = document.getElementById("status-text");
+  var toastStack = document.getElementById("artis-toast-stack");
   var themeBtn = document.getElementById("btn-theme-mode");
   var gapUnitLabel = document.getElementById("gap-unit-label");
   var spacingGapInput = document.getElementById("spacing-gap");
@@ -74,8 +73,68 @@
   var shortcuts = loadShortcuts();
 
   function setStatus(message, state) {
-    statusBar.setAttribute("data-state", state || "idle");
-    statusText.textContent = message;
+    if (!toastStack || !message) return;
+    var kind = state || "idle";
+
+    /* Deduplicate identical visible toast */
+    var existing = toastStack.querySelector('.toast[data-msg="' + message.replace(/"/g, '\\"') + '"]');
+    if (existing) {
+      var cnt = parseInt(existing.getAttribute("data-count") || "1", 10) + 1;
+      existing.setAttribute("data-count", String(cnt));
+      var countEl = existing.querySelector(".toast-count");
+      if (!countEl) {
+        countEl = document.createElement("span");
+        countEl.className = "toast-count";
+        existing.appendChild(countEl);
+      }
+      countEl.textContent = "×" + cnt;
+      if (existing._timer) clearTimeout(existing._timer);
+      scheduleToastDismiss(existing, message);
+      return;
+    }
+
+    /* Cap stack at 3 */
+    while (toastStack.children.length >= 3) {
+      toastStack.removeChild(toastStack.firstChild);
+    }
+
+    var toast = document.createElement("div");
+    toast.className = "toast";
+    toast.setAttribute("data-state", kind);
+    toast.setAttribute("data-msg", message);
+    toast.setAttribute("data-count", "1");
+
+    var dot = document.createElement("span");
+    dot.className = "toast-dot";
+    dot.setAttribute("aria-hidden", "true");
+
+    var text = document.createElement("span");
+    text.textContent = message;
+
+    toast.appendChild(dot);
+    toast.appendChild(text);
+
+    toast.addEventListener("mouseenter", function () {
+      if (toast._timer) clearTimeout(toast._timer);
+    });
+    toast.addEventListener("mouseleave", function () {
+      scheduleToastDismiss(toast, message);
+    });
+
+    toastStack.appendChild(toast);
+    scheduleToastDismiss(toast, message);
+  }
+
+  function scheduleToastDismiss(toast, message) {
+    var words = String(message).split(/\s+/).length;
+    var ms = 4000 + Math.ceil(words / 10) * 1000;
+    toast._timer = setTimeout(function () {
+      if (document.hidden) {
+        scheduleToastDismiss(toast, message);
+        return;
+      }
+      if (toast.parentNode) toast.parentNode.removeChild(toast);
+    }, ms);
   }
 
   /* ========================================================================
@@ -108,8 +167,8 @@
       localStorage.setItem("artis_theme_resolved", resolved);
     } catch (e) {}
 
-    var labelMap = { auto: "Theme: Auto", dark: "Theme: Dark", light: "Theme: Light" };
-    themeBtn.textContent = labelMap[mode] || "Theme: Auto";
+    var labelMap = { auto: "Auto", dark: "Dark", light: "Light" };
+    themeBtn.textContent = labelMap[mode] || "Auto";
   }
 
   themeBtn.addEventListener("click", function () {

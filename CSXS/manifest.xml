@@ -30,11 +30,11 @@
           <Menu>Artis</Menu>
           <Geometry>
             <Size>
-              <Height>104</Height>
+              <Height>84</Height>
               <Width>960</Width>
             </Size>
             <MinSize>
-              <Height>72</Height>
+              <Height>64</Height>
               <Width>360</Width>
             </MinSize>
             <MaxSize>
