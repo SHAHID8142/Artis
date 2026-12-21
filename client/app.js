@@ -534,8 +534,11 @@
     });
   }
 
-  /* Keep non-text controls from holding keyboard focus */
+  /* Keep non-text controls from holding keyboard focus (never block text/number inputs!) */
   document.addEventListener("mousedown", function (e) {
+    if (e.target.closest("input:not([type='checkbox']):not([type='radio']), textarea, select, [contenteditable]")) {
+      return;
+    }
     if (e.target.closest("button, label, input[type='checkbox']")) {
       e.preventDefault();
     }
@@ -555,7 +558,7 @@
   });
 
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Enter" && document.activeElement && document.activeElement.tagName === "INPUT") {
+    if ((e.key === "Enter" || e.key === "Escape") && document.activeElement && (document.activeElement.tagName === "INPUT" || document.activeElement.tagName === "TEXTAREA")) {
       document.activeElement.blur();
     }
   });
@@ -953,7 +956,15 @@
     groups.forEach(function (g, idx) {
       var gid = g.getAttribute("data-group-id") || (panelId + "-g-" + idx);
       g.setAttribute("data-group-id", gid);
-      g.setAttribute("draggable", "true");
+      if (!g.querySelector(".group-drag-handle")) {
+        var handle = document.createElement("span");
+        handle.className = "group-drag-handle";
+        handle.setAttribute("draggable", "true");
+        handle.setAttribute("title", "Drag to reorder group");
+        handle.setAttribute("aria-hidden", "true");
+        handle.textContent = "⋮⋮";
+        g.insertBefore(handle, g.firstChild);
+      }
       defaultOrder.push(gid);
     });
 
@@ -987,11 +998,12 @@
     }
 
     panel.addEventListener("dragstart", function (e) {
-      if (e.target && e.target.closest && e.target.closest("input, select, textarea")) {
+      var handle = e.target.closest ? e.target.closest(".group-drag-handle") : null;
+      if (!handle) {
         e.preventDefault();
         return;
       }
-      var grp = e.target.closest ? e.target.closest(".tool-group") : null;
+      var grp = handle.closest(".tool-group");
       if (!grp || grp.parentNode !== panel) return;
       draggedGroup = grp;
       grp.classList.add("is-dragging");
@@ -1066,6 +1078,122 @@
     });
   }
 
+  /* ========================================================================
+   * 9. REUSABLE CLICK-AND-HOLD NUMERIC STEPPER (▲ / ▼)
+   * ====================================================================== */
+  function initNumericSteppers() {
+    var activeDelayTimer = null;
+    var activeRepeatTimer = null;
+    var activeAccelTimer = null;
+    var activeBtn = null;
+
+    function stopHold() {
+      if (activeDelayTimer) { clearTimeout(activeDelayTimer); activeDelayTimer = null; }
+      if (activeRepeatTimer) { clearInterval(activeRepeatTimer); activeRepeatTimer = null; }
+      if (activeAccelTimer) { clearTimeout(activeAccelTimer); activeAccelTimer = null; }
+      if (activeBtn) { activeBtn.blur(); activeBtn = null; }
+    }
+
+    window.addEventListener("mouseup", stopHold);
+    window.addEventListener("pointerup", stopHold);
+    window.addEventListener("pointercancel", stopHold);
+    window.addEventListener("blur", stopHold);
+
+    var numInputs = Array.prototype.slice.call(document.querySelectorAll('input[type="number"]'));
+    numInputs.forEach(function (inp) {
+      if (inp.closest(".num-stepper-wrap")) return;
+
+      var wrap = document.createElement("div");
+      wrap.className = "num-stepper-wrap";
+      inp.parentNode.insertBefore(wrap, inp);
+      wrap.appendChild(inp);
+
+      var btns = document.createElement("div");
+      btns.className = "num-stepper-btns";
+
+      var upBtn = document.createElement("button");
+      upBtn.type = "button";
+      upBtn.className = "num-step-btn num-step-up";
+      upBtn.tabIndex = -1;
+      upBtn.setAttribute("aria-label", "Increase");
+      upBtn.textContent = "▲";
+
+      var downBtn = document.createElement("button");
+      downBtn.type = "button";
+      downBtn.className = "num-step-btn num-step-down";
+      downBtn.tabIndex = -1;
+      downBtn.setAttribute("aria-label", "Decrease");
+      downBtn.textContent = "▼";
+
+      btns.appendChild(upBtn);
+      btns.appendChild(downBtn);
+      wrap.appendChild(btns);
+
+      function stepValue(dir, mult) {
+        if (inp.disabled || inp.readOnly) return;
+        var rawStep = inp.getAttribute("step");
+        var baseStep = (rawStep && rawStep !== "any") ? parseFloat(rawStep) : 1;
+        if (isNaN(baseStep) || baseStep <= 0) baseStep = 1;
+
+        var step = baseStep * (mult || 1);
+        var cur = parseFloat(inp.value);
+        if (isNaN(cur)) cur = 0;
+
+        var next = cur + dir * step;
+        var minAttr = inp.getAttribute("min");
+        var maxAttr = inp.getAttribute("max");
+        if (minAttr !== null && minAttr !== "" && !isNaN(parseFloat(minAttr))) {
+          next = Math.max(parseFloat(minAttr), next);
+        }
+        if (maxAttr !== null && maxAttr !== "" && !isNaN(parseFloat(maxAttr))) {
+          next = Math.min(parseFloat(maxAttr), next);
+        }
+
+        var stepStr = String(baseStep);
+        var stepDec = (stepStr.indexOf(".") !== -1) ? stepStr.split(".")[1].length : 0;
+        var curStr = String(cur);
+        var curDec = (curStr.indexOf(".") !== -1) ? curStr.split(".")[1].length : 0;
+        var factor = Math.pow(10, Math.min(4, Math.max(stepDec, curDec, 2)));
+        next = Math.round(next * factor) / factor;
+
+        inp.value = String(next);
+        inp.dispatchEvent(new Event("input", { bubbles: true }));
+        inp.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+
+      function attachStepperHold(btn, dir) {
+        btn.addEventListener("pointerdown", function (e) {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          stopHold();
+          activeBtn = btn;
+          var mult = e.shiftKey ? 10 : 1;
+          stepValue(dir, mult);
+
+          activeDelayTimer = setTimeout(function () {
+            activeRepeatTimer = setInterval(function () {
+              stepValue(dir, mult);
+            }, 75);
+            activeAccelTimer = setTimeout(function () {
+              if (activeRepeatTimer) {
+                clearInterval(activeRepeatTimer);
+                activeRepeatTimer = setInterval(function () {
+                  stepValue(dir, mult * 2);
+                }, 40);
+              }
+            }, 1500);
+          }, 350);
+        });
+        btn.addEventListener("pointerup", stopHold);
+        btn.addEventListener("pointerleave", stopHold);
+        btn.addEventListener("pointercancel", stopHold);
+      }
+
+      attachStepperHold(upBtn, 1);
+      attachStepperHold(downBtn, -1);
+    });
+  }
+
   /* Apply feature-toggle visibility & expose modular bridge */
   var featureEls = document.querySelectorAll("[data-feature]");
   for (var fi = 0; fi < featureEls.length; fi++) {
@@ -1095,6 +1223,7 @@
     });
   }
   initCustomDropdowns();
+  initNumericSteppers();
   initPersistedControls([
     "export-format", "export-prefix", "export-scale", "export-active-only",
     "ch-c", "ch-m", "ch-y", "ch-k", "cmyk-mode", "cmyk-mix", "cmyk-scope",

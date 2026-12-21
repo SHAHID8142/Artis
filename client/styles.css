@@ -232,12 +232,8 @@ body {
   max-width: 100%;
 }
 
-.tab-panel .tool-group {
-  cursor: grab;
-}
 .tab-panel .tool-group.is-dragging {
   opacity: 0.45;
-  cursor: grabbing;
 }
 .tab-panel .tool-group.is-drop-before {
   box-shadow: -2px 0 0 0 var(--accent);
@@ -369,6 +365,15 @@ input[type="number"] {
 }
 
 /* Native-style Compact Inputs */
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+  pointer-events: auto;
+  position: relative;
+  z-index: 1;
+}
+
 .input,
 .select {
   box-sizing: border-box;
@@ -417,7 +422,92 @@ input[type="number"] {
   min-width: 0;
   height: 22px;
   min-height: 22px;
-  padding: 2px 6px;
+  padding: 2px 5px;
+}
+
+/* Custom Up/Down Numeric Stepper */
+.num-stepper-wrap {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  min-width: 68px;
+  height: 22px;
+  border: 1px solid var(--border-input);
+  border-radius: 2px;
+  background: var(--surface-input);
+  overflow: hidden;
+}
+.num-stepper-wrap:focus-within {
+  border-color: var(--focus-ring);
+}
+.num-stepper-wrap .input-num-xs {
+  flex: 1 1 auto;
+  min-width: 34px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: none;
+  background: transparent;
+  padding: 1px 4px;
+}
+.num-stepper-wrap .input-num-xs:focus-visible {
+  outline: none;
+}
+.num-stepper-btns {
+  display: flex;
+  flex-direction: column;
+  width: 17px;
+  flex-shrink: 0;
+  border-left: 1px solid var(--border-subtle);
+}
+.num-step-btn {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 7px;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+}
+.num-step-btn + .num-step-btn {
+  border-top: 1px solid var(--border-subtle);
+}
+.num-step-btn:hover {
+  background: var(--surface-btn-hover);
+  color: var(--text-primary);
+}
+.num-step-btn:active {
+  background: var(--accent-tint);
+  color: var(--text-primary);
+}
+
+/* Dedicated Group Drag Handle */
+.group-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  padding: 0 2px;
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 1;
+  cursor: grab;
+  user-select: none;
+  opacity: 0.65;
+}
+.group-drag-handle:hover {
+  color: var(--text-primary);
+  opacity: 1;
+}
+.group-drag-handle:active {
+  cursor: grabbing;
 }
 
 .tool-group-grid {
