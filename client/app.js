@@ -123,7 +123,7 @@
       }
     }
 
-    while (toastStack.children.length >= 3) {
+    while (toastStack.children.length >= 1) {
       toastStack.removeChild(toastStack.firstChild);
     }
 
@@ -132,12 +132,14 @@
     toast.setAttribute("data-state", kind);
     toast.setAttribute("data-msg", message);
     toast.setAttribute("data-count", "1");
+    toast.setAttribute("data-tip", message);
 
     var dot = document.createElement("span");
     dot.className = "toast-dot";
     dot.setAttribute("aria-hidden", "true");
 
     var text = document.createElement("span");
+    text.className = "toast-text";
     text.textContent = message;
 
     toast.appendChild(dot);
