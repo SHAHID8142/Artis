@@ -1,12 +1,5 @@
 import Cocoa
 import ApplicationServices
-import Carbon
-
-let numpadEntries: [(keyCode: UInt32, digit: String)] = [
-    (83, "1"), (84, "2"), (85, "3"),
-    (86, "4"), (87, "5"), (88, "6"),
-    (89, "7"), (91, "8"), (92, "9")
-]
 
 let numpadMap: [Int64: String] = [
     83: "1", 84: "2", 85: "3",
@@ -14,12 +7,50 @@ let numpadMap: [Int64: String] = [
     89: "7", 91: "8", 92: "9"
 ]
 
-let blockedRoles: Set<String> = [
+let textRoles: Set<String> = [
     "AXTextField",
     "AXTextArea",
     "AXComboBox",
-    "AXSearchField"
+    "AXSearchField",
+    "AXText"
 ]
+
+let dialogSubroles: Set<String> = [
+    "AXDialog",
+    "AXSheet",
+    "AXSystemDialog"
+]
+
+let nonInputContainerRoles: Set<String> = [
+    "AXApplication",
+    "AXWindow",
+    "AXScrollArea",
+    "AXGroup",
+    "AXUnknown",
+    "AXLayoutArea",
+    "AXSplitGroup"
+]
+
+func getAXString(_ el: AXUIElement, _ attr: String) -> String? {
+    var val: CFTypeRef?
+    if AXUIElementCopyAttributeValue(el, attr as CFString, &val) == .success, let s = val as? String {
+        return s
+    }
+    return nil
+}
+
+func getAXBool(_ el: AXUIElement, _ attr: String) -> Bool {
+    var val: CFTypeRef?
+    if AXUIElementCopyAttributeValue(el, attr as CFString, &val) == .success, let b = val as? Bool {
+        return b
+    }
+    return false
+}
+
+func hasAXAttribute(_ el: AXUIElement, _ attr: String) -> Bool {
+    var val: CFTypeRef?
+    return AXUIElementCopyAttributeValue(el, attr as CFString, &val) == .success && val != nil
+}
 
 func isIllustratorApp(_ app: NSRunningApplication?) -> Bool {
     guard let a = app else { return false }
@@ -28,29 +59,99 @@ func isIllustratorApp(_ app: NSRunningApplication?) -> Bool {
     return bid == "com.adobe.illustrator" || name.contains("illustrator")
 }
 
-func isTextInputFocused(pid: pid_t) -> Bool {
-    guard AXIsProcessTrusted() else { return false }
+func isTextInputOrDialogFocused(pid: pid_t) -> Bool {
+    guard AXIsProcessTrusted() else { return true }
+
     let appEl = AXUIElementCreateApplication(pid)
+
+    // 1. Check if focused window is a modal dialog or sheet
+    var winObj: CFTypeRef?
+    if AXUIElementCopyAttributeValue(appEl, kAXFocusedWindowAttribute as CFString, &winObj) == .success,
+       let winObj = winObj {
+        let winEl = winObj as! AXUIElement
+        if let winSubrole = getAXString(winEl, kAXSubroleAttribute), dialogSubroles.contains(winSubrole) {
+            return true
+        }
+    }
+
+    // 2. Query focused UI element (app-level with system-wide fallback)
     var focusedObj: CFTypeRef?
-    let err = AXUIElementCopyAttributeValue(appEl, kAXFocusedUIElementAttribute as CFString, &focusedObj)
-    if err != .success || focusedObj == nil {
+    if AXUIElementCopyAttributeValue(appEl, kAXFocusedUIElementAttribute as CFString, &focusedObj) != .success || focusedObj == nil {
+        let sysEl = AXUIElementCreateSystemWide()
+        _ = AXUIElementCopyAttributeValue(sysEl, kAXFocusedUIElementAttribute as CFString, &focusedObj)
+    }
+
+    // Empty/missing AXFocusedUIElement means canvas has focus, not an input box
+    guard let fObj = focusedObj else {
         return false
     }
-    let focusedEl = focusedObj as! AXUIElement
-    var roleObj: CFTypeRef?
-    let roleErr = AXUIElementCopyAttributeValue(focusedEl, kAXRoleAttribute as CFString, &roleObj)
-    if roleErr == .success, let role = roleObj as? String {
-        return blockedRoles.contains(role)
+    let focusedEl = fObj as! AXUIElement
+
+    let role = getAXString(focusedEl, kAXRoleAttribute) ?? ""
+    if textRoles.contains(role) {
+        return true
     }
+
+    if let subrole = getAXString(focusedEl, kAXSubroleAttribute) {
+        if subrole == "AXSearchField" || dialogSubroles.contains(subrole) {
+            return true
+        }
+    }
+
+    if role == "AXWebArea" && getAXBool(focusedEl, "AXEditable") {
+        return true
+    }
+
+    // Do not block canvas/container elements unless they expose text selection or settable value
+    if !nonInputContainerRoles.contains(role) {
+        if hasAXAttribute(focusedEl, kAXSelectedTextRangeAttribute) {
+            return true
+        }
+        var settable = DarwinBoolean(false)
+        if AXUIElementIsAttributeSettable(focusedEl, kAXValueAttribute as CFString, &settable) == .success, settable.boolValue {
+            return true
+        }
+    }
+
     return false
 }
 
-func emitDigit(_ digit: String) {
-    print("NUMPAD:" + digit)
+func emit(_ msg: String) {
+    print(msg)
     fflush(stdout)
 }
 
-// Mode 1: Non-blocking CGEventTap (used when Input Monitoring / Accessibility is granted)
+func waitForPermissions() {
+    var prompted = false
+    while true {
+        let hasAX = AXIsProcessTrusted()
+        let hasListen = CGPreflightListenEventAccess()
+        if hasAX && hasListen {
+            return
+        }
+        if !prompted {
+            prompted = true
+            if !hasAX {
+                let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+                _ = AXIsProcessTrustedWithOptions(opts)
+            }
+            if !hasListen {
+                _ = CGRequestListenEventAccess()
+            }
+        }
+        if !hasAX && !hasListen {
+            emit("ERR:PERMISSIONS_BOTH")
+        } else if !hasAX {
+            emit("ERR:ACCESSIBILITY")
+        } else {
+            emit("ERR:INPUT_MONITORING")
+        }
+        Thread.sleep(forTimeInterval: 2.0)
+    }
+}
+
+waitForPermissions()
+
 let mask = (1 << CGEventType.keyDown.rawValue)
 let tapCallback: CGEventTapCallBack = { _, type, event, _ in
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
@@ -59,121 +160,44 @@ let tapCallback: CGEventTapCallBack = { _, type, event, _ in
     if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
         return Unmanaged.passUnretained(event)
     }
+
     let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
     guard let digit = numpadMap[keyCode] else {
         return Unmanaged.passUnretained(event)
     }
-    let flags = event.flags
+
+    // Check only Command, Control, Option, Shift (ignore .maskNumericPad and .maskAlphaShift)
     let mods: CGEventFlags = [.maskCommand, .maskControl, .maskAlternate, .maskShift]
-    if !flags.intersection(mods).isEmpty {
+    if !event.flags.intersection(mods).isEmpty {
         return Unmanaged.passUnretained(event)
     }
+
     guard let front = NSWorkspace.shared.frontmostApplication, isIllustratorApp(front) else {
         return Unmanaged.passUnretained(event)
     }
-    if isTextInputFocused(pid: front.processIdentifier) {
+
+    if isTextInputOrDialogFocused(pid: front.processIdentifier) {
         return Unmanaged.passUnretained(event)
     }
-    emitDigit(digit)
+
+    emit("NUMPAD:" + digit)
     return Unmanaged.passUnretained(event)
 }
 
-if let tap = CGEvent.tapCreate(
+guard let tap = CGEvent.tapCreate(
     tap: .cgSessionEventTap,
     place: .headInsertEventTap,
     options: .listenOnly,
     eventsOfInterest: CGEventMask(mask),
     callback: tapCallback,
     userInfo: nil
-) {
-    let runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-    CFRunLoopAddSource(CFRunLoopGetCurrent(), runLoopSource, .commonModes)
-    CGEvent.tapEnable(tap: tap, enable: true)
-    print("READY")
-    fflush(stdout)
-    CFRunLoopRun()
-    exit(0)
+) else {
+    emit("ERR:TAP_FAILED")
+    exit(3)
 }
 
-// Mode 2: Carbon RegisterEventHotKey fallback (works without TCC permissions, active only while Illustrator is frontmost)
-var hotKeyRefs: [EventHotKeyRef] = []
-let hkSignature: OSType = 0x4152544E // 'ARTN'
-let eventTarget = GetEventDispatcherTarget()
-
-func registerIllustratorHotKeys() {
-    if !hotKeyRefs.isEmpty { return }
-    for (idx, entry) in numpadEntries.enumerated() {
-        var ref: EventHotKeyRef?
-        let hkID = EventHotKeyID(signature: hkSignature, id: UInt32(idx + 1))
-        let status = RegisterEventHotKey(entry.keyCode, 0, hkID, eventTarget, 0, &ref)
-        if status == noErr, let r = ref {
-            hotKeyRefs.append(r)
-        }
-    }
-}
-
-func unregisterIllustratorHotKeys() {
-    if hotKeyRefs.isEmpty { return }
-    for r in hotKeyRefs {
-        UnregisterEventHotKey(r)
-    }
-    hotKeyRefs.removeAll()
-}
-
-func syncHotKeysWithFrontApp() {
-    if isIllustratorApp(NSWorkspace.shared.frontmostApplication) {
-        registerIllustratorHotKeys()
-    } else {
-        unregisterIllustratorHotKeys()
-    }
-}
-
-var eventSpec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-InstallEventHandler(eventTarget, { _, eventRef, _ -> OSStatus in
-    var hkID = EventHotKeyID()
-    let err = GetEventParameter(
-        eventRef,
-        EventParamName(kEventParamDirectObject),
-        EventParamType(typeEventHotKeyID),
-        nil,
-        MemoryLayout<EventHotKeyID>.size,
-        nil,
-        &hkID
-    )
-    if err == noErr && hkID.signature == hkSignature {
-        let idx = Int(hkID.id) - 1
-        if idx >= 0 && idx < numpadEntries.count {
-            if let front = NSWorkspace.shared.frontmostApplication, isIllustratorApp(front) {
-                if !isTextInputFocused(pid: front.processIdentifier) {
-                    emitDigit(numpadEntries[idx].digit)
-                }
-            }
-        }
-    }
-    return noErr
-}, 1, &eventSpec, nil, nil)
-
-let app = NSApplication.shared
-app.setActivationPolicy(.accessory)
-
-NSWorkspace.shared.notificationCenter.addObserver(
-    forName: NSWorkspace.didActivateApplicationNotification,
-    object: nil,
-    queue: .main
-) { note in
-    let active = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-    if isIllustratorApp(active) {
-        registerIllustratorHotKeys()
-    } else {
-        unregisterIllustratorHotKeys()
-    }
-}
-
-Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { _ in
-    syncHotKeysWithFrontApp()
-}
-
-syncHotKeysWithFrontApp()
-print("READY")
-fflush(stdout)
-app.run()
+let runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+CFRunLoopAddSource(CFRunLoopGetCurrent(), runLoopSource, .commonModes)
+CGEvent.tapEnable(tap: tap, enable: true)
+emit("READY")
+CFRunLoopRun()

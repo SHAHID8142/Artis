@@ -789,7 +789,14 @@
   function triggerNumpadAlign(digit) {
     if (!numpadEnabled || isBusy) return;
     var active = document.activeElement;
-    if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA")) return;
+    if (active && (
+      active.tagName === "INPUT" ||
+      active.tagName === "TEXTAREA" ||
+      active.tagName === "SELECT" ||
+      active.isContentEditable
+    )) {
+      return;
+    }
     var anchor = NUMPAD_ANCHORS[digit];
     if (!anchor) return;
     evalHost("alignToArtboardAnchor", [anchor], null, null, true);
@@ -839,10 +846,17 @@
             } else if (line === "READY") {
               numpadWarned = false;
               setNumpadDot("ready");
-            } else if (line === "ERR:ACCESSIBILITY" && !numpadWarned) {
+              if (btnNumpadToggle) btnNumpadToggle.setAttribute("data-tip", "Numpad 1–9 Align on Canvas (Ready)");
+            } else if ((line === "ERR:PERMISSIONS_BOTH" || line === "ERR:ACCESSIBILITY" || line === "ERR:INPUT_MONITORING") && !numpadWarned) {
               numpadWarned = true;
               setNumpadDot("warn");
-              showToast("Grant Accessibility permission to Adobe Illustrator in System Settings.", "warning");
+              var permMsg = line === "ERR:PERMISSIONS_BOTH"
+                ? "Enable Accessibility & Input Monitoring for Adobe Illustrator in System Settings > Privacy & Security."
+                : (line === "ERR:ACCESSIBILITY"
+                  ? "Enable Accessibility for Adobe Illustrator in System Settings > Privacy & Security."
+                  : "Enable Input Monitoring for Adobe Illustrator in System Settings > Privacy & Security.");
+              if (btnNumpadToggle) btnNumpadToggle.setAttribute("data-tip", permMsg);
+              showToast(permMsg, "warning");
             } else if ((line === "ERR:TAP_FAILED" || line === "ERR:HOOK_FAILED") && !numpadWarned) {
               numpadWarned = true;
               setNumpadDot("warn");
