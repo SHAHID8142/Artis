@@ -93,7 +93,20 @@
             <option value="JPG">JPG</option>
           </select>
           <input class="input input-xs" id="export-prefix" type="text" placeholder="Prefix" aria-label="File prefix" data-tip="File prefix" />
-          <input class="input input-num-xs" id="export-scale" type="number" value="200" min="10" max="1000" step="50" aria-label="Scale percentage" data-tip="Scale (%)" />
+          <select class="select" id="export-scale" aria-label="Export scale" data-tip="Export scale (1x = 100%)">
+            <option value="100">1x</option>
+            <option value="200" selected>2x</option>
+            <option value="300">3x</option>
+            <option value="400">4x</option>
+            <option value="500">5x</option>
+            <option value="600">6x</option>
+            <option value="700">7x</option>
+            <option value="800">8x</option>
+            <option value="900">9x</option>
+            <option value="1000">10x</option>
+            <option value="1100">11x</option>
+            <option value="1200">12x</option>
+          </select>
           <label class="checkbox-inline" data-tip="Export active artboard only">
             <input type="checkbox" id="export-active-only" />
             <span>Active</span>
