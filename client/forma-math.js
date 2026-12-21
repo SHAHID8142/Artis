@@ -197,22 +197,46 @@
    * 2. SMART PAGINATION, REMAINDERS & BINDING ORDER
    * ------------------------------------------------------------------------ */
 
+  function parsePageRangeList(rangeStr, totalSrc) {
+    if (!rangeStr || !String(rangeStr).trim()) return null;
+    var parts = String(rangeStr).split(",");
+    var list = [];
+    for (var i = 0; i < parts.length; i++) {
+      var seg = parts[i].trim();
+      if (!seg) continue;
+      var dash = seg.indexOf("-");
+      if (dash !== -1) {
+        var a = Math.max(1, parseInt(seg.substring(0, dash), 10) || 1);
+        var b = Math.min(totalSrc, parseInt(seg.substring(dash + 1), 10) || totalSrc);
+        if (b < a) { var tmp = a; a = b; b = tmp; }
+        for (var p = a; p <= b; p++) list.push(p);
+      } else {
+        var single = parseInt(seg, 10);
+        if (!isNaN(single) && single >= 1 && single <= totalSrc) list.push(single);
+      }
+    }
+    return list.length > 0 ? list : null;
+  }
+
   function buildSourcePageList(opts) {
     var totalSrc = Math.max(1, parseInt(opts.totalSourcePages, 10) || 16);
-    var startP = Math.max(1, parseInt(opts.startPage, 10) || 1);
-    var endP = Math.min(totalSrc, parseInt(opts.endPage, 10) || totalSrc);
-    if (endP < startP) endP = startP;
+    var parsedRange = parsePageRangeList(opts.pageRange, totalSrc);
+    var pages = [];
+    if (parsedRange) {
+      pages = parsedRange;
+    } else {
+      var startP = Math.max(1, parseInt(opts.startPage, 10) || 1);
+      var endP = Math.min(totalSrc, parseInt(opts.endPage, 10) || totalSrc);
+      if (endP < startP) endP = startP;
+      for (var p = startP; p <= endP; p++) pages.push(p);
+    }
 
-    var skipSet = {};
     if (opts.skipPages && opts.skipPages.length) {
+      var skipSet = {};
       for (var i = 0; i < opts.skipPages.length; i++) {
         skipSet[parseInt(opts.skipPages[i], 10)] = true;
       }
-    }
-
-    var pages = [];
-    for (var p = startP; p <= endP; p++) {
-      if (!skipSet[p]) pages.push(p);
+      pages = pages.filter(function (pg) { return !skipSet[pg]; });
     }
 
     // Optional manual blank insertions (array of 1-based positions)
@@ -352,25 +376,66 @@
    * 4. FULL IMPOSITION PLANNER
    * ------------------------------------------------------------------------ */
 
+  function buildCustomGrid(rows, cols) {
+    var rCount = Math.max(1, parseInt(rows, 10) || 2);
+    var cCount = Math.max(1, parseInt(cols, 10) || 2);
+    var perSide = rCount * cCount;
+    var front = [];
+    var back = [];
+    var fIdx = 0;
+    for (var r = 0; r < rCount; r++) {
+      var fRow = [];
+      var bRow = [];
+      for (var c = 0; c < cCount; c++) {
+        fIdx++;
+        fRow.push({ p: fIdx * 2 - 1, r: 0 });
+        bRow.push({ p: 0, r: 0 });
+      }
+      front.push(fRow);
+      back.push(bRow);
+    }
+    // Mirror Back left-to-right for exact leaf backup (1<->2, 3<->4...)
+    for (var rr = 0; rr < rCount; rr++) {
+      for (var cc = 0; cc < cCount; cc++) {
+        var fp = front[rr][cc].p;
+        back[rr][cCount - 1 - cc] = { p: fp + 1, r: 0 };
+      }
+    }
+    return { rows: rCount, cols: cCount, size: perSide * 2, front: front, back: back };
+  }
+
   function computeImpositionPlan(cfg) {
-    var formaSize = parseInt(cfg.formaSize, 10) || 16;
+    var isCustomGrid = (cfg.formaType === "custom");
+    var customRows = Math.max(1, parseInt(cfg.customRows, 10) || 2);
+    var customCols = Math.max(1, parseInt(cfg.customCols, 10) || 2);
+    var formaSize = isCustomGrid ? (customRows * customCols * 2) : (parseInt(cfg.formaSize, 10) || 16);
     var binding = cfg.binding || "perfect";
     var pressMode = cfg.pressMode || "sheetwise";
     var direction = cfg.direction || "ltr";
     var foldVariant = cfg.foldVariant || "head_to_head";
-    var remainderMode = cfg.remainderMode || "pad";
+    var remainderMode = isCustomGrid ? "pad" : (cfg.remainderMode || "pad");
     var blankPlacement = cfg.blankPlacement || "end";
+    var pageScaleMode = cfg.pageScaleMode || "actual"; // "actual" | "fit"
+    var slotOverrides = cfg.slotOverrides || {};
 
     var trimWPt = mmToPt(cfg.trimWMm || 140);
     var trimHPt = mmToPt(cfg.trimHMm || 216);
     var sheetWPt = mmToPt(cfg.sheetWMm || (23 * 25.4));
     var sheetHPt = mmToPt(cfg.sheetHMm || (36 * 25.4));
-    var gripperBotPt = mmToPt(cfg.gripperMm != null ? cfg.gripperMm : 12);
-    var gripperTopPt = (pressMode === "worktumble") ? gripperBotPt : 0;
+    var autoCenter = (cfg.autoCenter !== false);
+    var gripperBotPt = autoCenter ? mmToPt(cfg.gripperMm != null ? cfg.gripperMm : 12) : mmToPt(cfg.marginBottomMm != null ? cfg.marginBottomMm : 12);
+    var gripperTopPt = !autoCenter ? mmToPt(cfg.marginTopMm != null ? cfg.marginTopMm : 6) : ((pressMode === "worktumble") ? gripperBotPt : 0);
+    var marginLeftPt = autoCenter ? 0 : mmToPt(cfg.marginLeftMm || 0);
+    var marginRightPt = autoCenter ? 0 : mmToPt(cfg.marginRightMm || 0);
+
     var bleedPt = mmToPt(cfg.bleedMm != null ? cfg.bleedMm : 3);
     var spineGutterPt = mmToPt(cfg.spineGutterMm || 0);
     var grindPt = (binding === "perfect") ? mmToPt(cfg.grindMm || 0) : 0;
     var effectiveSpinePt = spineGutterPt + grindPt;
+    var hasCustomColGap = (cfg.colGapMm !== undefined && cfg.colGapMm !== null && cfg.colGapMm !== "");
+    var hasCustomRowGap = (cfg.rowGapMm !== undefined && cfg.rowGapMm !== null && cfg.rowGapMm !== "");
+    var colGapPt = hasCustomColGap ? mmToPt(cfg.colGapMm) : null;
+    var rowGapPt = hasCustomRowGap ? mmToPt(cfg.rowGapMm) : null;
     var headTrimPt = mmToPt(cfg.headTrimMm != null ? cfg.headTrimMm : 6);
     var footTrimPt = mmToPt(cfg.footTrimMm != null ? cfg.footTrimMm : 6);
     var outerTrimPt = mmToPt(cfg.outerTrimMm != null ? cfg.outerTrimMm : 6);
@@ -406,7 +471,7 @@
       var sig = sigPlan.signatures[fi];
       var sSize = sig.size;
       var sPress = sig.pressModeOverride || pressMode;
-      var mat = unfoldSignature(sSize, direction, foldVariant);
+      var mat = isCustomGrid ? buildCustomGrid(customRows, customCols) : unfoldSignature(sSize, direction, foldVariant);
       var R = mat.rows;
       var C = mat.cols;
 
@@ -439,53 +504,91 @@
       }
 
       // Compute footprint of one side (R rows x C cols)
-      // Columns alternate spine / outer gutters
       var colGaps = [];
       for (var c = 0; c < C - 1; c++) {
-        colGaps.push((c % 2 === 0) ? effectiveSpinePt : (outerTrimPt * 2));
+        if (colGapPt !== null) {
+          colGaps.push((c % 2 === 0 && effectiveSpinePt > 0) ? Math.max(colGapPt, effectiveSpinePt) : colGapPt);
+        } else {
+          colGaps.push((c % 2 === 0) ? effectiveSpinePt : (outerTrimPt * 2));
+        }
       }
       var rowGaps = [];
       for (var r = 0; r < R - 1; r++) {
-        rowGaps.push((r % 2 === 0) ? (headTrimPt * 2) : (footTrimPt * 2));
+        if (rowGapPt !== null) {
+          rowGaps.push(rowGapPt);
+        } else {
+          rowGaps.push((r % 2 === 0) ? (headTrimPt * 2) : (footTrimPt * 2));
+        }
       }
 
-      var sideW = C * trimWPt;
-      for (var cg = 0; cg < colGaps.length; cg++) sideW += colGaps[cg];
-      var sideH = R * trimHPt;
-      for (var rg = 0; rg < rowGaps.length; rg++) sideH += rowGaps[rg];
-
-      // For Work & Turn, Front and Back share one sheet horizontally
       var isWT = (sPress === "workturn");
       var isWTumble = (sPress === "worktumble");
-      var centerCutGapPt = isWT ? (outerTrimPt * 2) : 0;
-      var totalFootprintW = isWT ? (sideW * 2 + centerCutGapPt) : sideW;
-      var totalFootprintH = isWTumble ? (sideH * 2 + headTrimPt * 2) : sideH;
+      var centerCutGapPt = isWT ? ((colGapPt !== null) ? colGapPt : (outerTrimPt * 2)) : 0;
+      var usableW = Math.max(10, sheetWPt - marginLeftPt - marginRightPt);
+      var usableH = Math.max(10, sheetHPt - gripperBotPt - gripperTopPt);
 
-      var usableW = sheetWPt;
-      var usableH = sheetHPt - gripperBotPt - gripperTopPt;
+      var slotWPt = trimWPt;
+      var slotHPt = trimHPt;
+      if (pageScaleMode === "fit") {
+        var totalColGaps = 0;
+        for (var cg0 = 0; cg0 < colGaps.length; cg0++) totalColGaps += colGaps[cg0];
+        var totalRowGaps = 0;
+        for (var rg0 = 0; rg0 < rowGaps.length; rg0++) totalRowGaps += rowGaps[rg0];
+        var maxSideW = isWT ? ((usableW - centerCutGapPt) / 2) : usableW;
+        var maxSideH = isWTumble ? ((usableH - ((rowGapPt !== null) ? rowGapPt : (headTrimPt * 2))) / 2) : usableH;
+        var fitScale = Math.min(
+          Math.max(0.05, (maxSideW - totalColGaps) / (C * trimWPt)),
+          Math.max(0.05, (maxSideH - totalRowGaps) / (R * trimHPt))
+        );
+        slotWPt = trimWPt * fitScale;
+        slotHPt = trimHPt * fitScale;
+      }
+
+      var sideW = C * slotWPt;
+      for (var cg = 0; cg < colGaps.length; cg++) sideW += colGaps[cg];
+      var sideH = R * slotHPt;
+      for (var rg = 0; rg < rowGaps.length; rg++) sideH += rowGaps[rg];
+
+      var totalFootprintW = isWT ? (sideW * 2 + centerCutGapPt) : sideW;
+      var totalFootprintH = isWTumble ? (sideH * 2 + ((rowGapPt !== null) ? rowGapPt : (headTrimPt * 2))) : sideH;
+
       var fits = (totalFootprintW <= usableW + 0.1) && (totalFootprintH <= usableH + 0.1);
 
-      var originX = (sheetWPt - totalFootprintW) / 2;
-      var originY = gripperBotPt + Math.max(0, (usableH - totalFootprintH) / 2);
+      var originX = autoCenter
+        ? ((sheetWPt - totalFootprintW) / 2)
+        : marginLeftPt;
+      var originY = autoCenter
+        ? (gripperBotPt + Math.max(0, (usableH - totalFootprintH) / 2))
+        : gripperBotPt;
 
       var buildSlotsForSide = function (matrix, baseX, baseY, sideName) {
         var slots = [];
         for (var rr = 0; rr < R; rr++) {
-          // Row 0 is top row in matrix; in Illustrator Y-up coordinates, row 0 has highest Y
           var yFromBottom = 0;
           for (var rb = R - 1; rb > rr; rb--) {
-            yFromBottom += trimHPt + rowGaps[rb - 1];
+            yFromBottom += slotHPt + rowGaps[rb - 1];
           }
           var yPt = baseY + yFromBottom;
 
           for (var cc = 0; cc < C; cc++) {
             var xFromLeft = 0;
             for (var cl = 0; cl < cc; cl++) {
-              xFromLeft += trimWPt + colGaps[cl];
+              xFromLeft += slotWPt + colGaps[cl];
             }
             var xPt = baseX + xFromLeft;
             var cell = matrix[rr][cc];
             var globalPage = localToGlobal[cell.p];
+            var rot = cell.r;
+
+            // Apply manual slot override if present
+            var ovKey = (fi + 1) + ":" + sideName + ":" + rr + ":" + cc;
+            var ov = slotOverrides[ovKey];
+            var isOverridden = false;
+            if (ov) {
+              isOverridden = true;
+              if (ov.page !== undefined) globalPage = ov.page;
+              if (ov.rotation !== undefined) rot = ov.rotation;
+            }
 
             // Creep shift toward spine
             var creepShiftPt = 0;
@@ -504,27 +607,29 @@
 
             var bSpine = 0; // Always clip spine to 0 mm
             var bOuter = Math.min(bleedPt, (spineOnLeft ? rightGutter : leftGutter) / 2);
-            var bHead = Math.min(bleedPt, ((cell.r === 180) ? botGutter : topGutter) / 2);
-            var bFoot = Math.min(bleedPt, ((cell.r === 180) ? topGutter : botGutter) / 2);
+            var bHead = Math.min(bleedPt, ((rot === 180) ? botGutter : topGutter) / 2);
+            var bFoot = Math.min(bleedPt, ((rot === 180) ? topGutter : botGutter) / 2);
 
-            // Bottling counter-rotation for thick 32p
             var bottle = 0;
             if (bottlingDeg > 0 && formaSize === 32) {
               bottle = (rr < R / 2) ? (spineOnLeft ? -bottlingDeg : bottlingDeg) : (spineOnLeft ? bottlingDeg : -bottlingDeg);
             }
 
             slots.push({
+              formaNumber: fi + 1,
               side: sideName,
               row: rr,
               col: cc,
               localPage: cell.p,
-              page: globalPage, // null = Blank
-              rotation: cell.r,
+              page: globalPage,
+              rotation: rot,
+              isOverridden: isOverridden,
               bottlingDeg: bottle,
               xPt: round2(actualX),
               yPt: round2(yPt),
-              wPt: round2(trimWPt),
-              hPt: round2(trimHPt),
+              wPt: round2(slotWPt),
+              hPt: round2(slotHPt),
+              scaleRatio: round2(slotWPt / Math.max(1, trimWPt)),
               creepShiftPt: round2(creepShiftPt),
               creepMode: creepMode,
               spineEdge: spineOnLeft ? "left" : "right",
@@ -542,7 +647,7 @@
 
       var frontSlots = buildSlotsForSide(mat.front, originX, originY, "front");
       var backBaseX = isWT ? (originX + sideW + centerCutGapPt) : originX;
-      var backBaseY = isWTumble ? (originY + sideH + headTrimPt * 2) : originY;
+      var backBaseY = isWTumble ? (originY + sideH + ((rowGapPt !== null) ? rowGapPt : (headTrimPt * 2))) : originY;
       var backSlots = buildSlotsForSide(mat.back, backBaseX, backBaseY, "back");
 
       var collation = computeSpineCollation(frontSlots, 1, sSize, fi, totalFormas);

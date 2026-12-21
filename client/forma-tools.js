@@ -12,19 +12,21 @@
 
   var presetsData = { sheets: [], ctpPlates: [], profiles: [] };
   var currentSource = {
-    type: "ai", // "ai" | "pdf"
+    type: "ai",
     docName: "ActiveDocument",
     pdfPath: "",
     pageCount: 16,
-    trimWMm: 140,
-    trimHMm: 216,
     hasReaderSpreads: false,
     pdfPageMap: null
   };
   var currentPlan = null;
   var currentFormaIdx = 0;
   var currentViewMode = "front";
+  var currentUnit = "mm";
+  var slotOverrides = {};
+  var selectedSlot = null;
   var cancelRequested = false;
+  var debounceTimer = null;
 
   /* ========================================================================
    * 1. NODE.JS PDF INSPECTOR (TrimBox -> CropBox -> MediaBox, /Rotate, ObjStm)
@@ -39,10 +41,7 @@
     if (!str) return null;
     var nums = str.trim().split(/\s+/).map(Number);
     if (nums.length < 4 || nums.some(isNaN)) return null;
-    return {
-      wPt: Math.abs(nums[2] - nums[0]),
-      hPt: Math.abs(nums[3] - nums[1])
-    };
+    return { wPt: Math.abs(nums[2] - nums[0]), hPt: Math.abs(nums[3] - nums[1]) };
   }
 
   function inspectExternalPdf(pdfPath) {
@@ -53,7 +52,6 @@
     var rawBuf = fs.readFileSync(pdfPath);
     var text = rawBuf.toString("latin1");
 
-    // Decompress any PDF 1.5+ /ObjStm streams for accurate /Type /Page inspection
     var extraChunks = [];
     var objStmRe = /<<([^>]*\/Type\s*\/ObjStm[^>]*)>>\s*stream\r?\n([\s\S]*?)\r?\nendstream/g;
     var m;
@@ -65,14 +63,12 @@
           if (text.charAt(startIdx) === "\n") startIdx++;
           var endIdx = m.index + m[0].lastIndexOf("endstream");
           while (endIdx > startIdx && (text.charAt(endIdx - 1) === "\n" || text.charAt(endIdx - 1) === "\r")) endIdx--;
-          var inflated = zlib.inflateSync(rawBuf.slice(startIdx, endIdx)).toString("latin1");
-          extraChunks.push(inflated);
+          extraChunks.push(zlib.inflateSync(rawBuf.slice(startIdx, endIdx)).toString("latin1"));
         } catch (eZ) {}
       }
     }
     var fullCorpus = extraChunks.length ? (text + "\n" + extraChunks.join("\n")) : text;
 
-    // Extract page dictionaries (/Type /Page but NOT /Type /Pages)
     var pageDictRe = /<<([^]*?\/Type\s*\/Page\b(?!s)[^]*?)>>/g;
     var pageBoxes = [];
     var pm;
@@ -85,17 +81,13 @@
       var rotM = dict.match(/\/Rotate\s+(-?\d+)/);
       var rot = rotM ? ((parseInt(rotM[1], 10) % 360 + 360) % 360) : 0;
       if (box) {
-        if (rot === 90 || rot === 270) {
-          box = { wPt: box.hPt, hPt: box.wPt };
-        }
+        if (rot === 90 || rot === 270) box = { wPt: box.hPt, hPt: box.wPt };
         pageBoxes.push(box);
       }
     }
 
-    // Fallback page count from /Type /Pages /Count N if compressed/linearized
     var countMatch = fullCorpus.match(/\/Type\s*\/Pages\b[^>]*\/Count\s+(\d+)/);
     var pageCount = pageBoxes.length > 0 ? pageBoxes.length : (countMatch ? parseInt(countMatch[1], 10) : 0);
-
     var firstBox = pageBoxes[0] || { wPt: MathEngine.mmToPt(140), hPt: MathEngine.mmToPt(216) };
     var hasSpreads = false;
     if (pageBoxes.length >= 3) {
@@ -107,12 +99,11 @@
       pageCount: pageCount,
       trimWMm: Math.round(MathEngine.ptToMm(firstBox.wPt) * 100) / 100,
       trimHMm: Math.round(MathEngine.ptToMm(firstBox.hPt) * 100) / 100,
-      hasReaderSpreads: hasSpreads,
-      pageBoxes: pageBoxes
+      hasReaderSpreads: hasSpreads
     };
   }
 
-  function buildPdfPageMap(totalPdfPages, splitSpreads, firstBoxW) {
+  function buildPdfPageMap(totalPdfPages, splitSpreads) {
     if (!splitSpreads) return null;
     var map = {};
     var logical = 1;
@@ -128,62 +119,112 @@
   }
 
   /* ========================================================================
-   * 2. DOM ELEMENTS & STATE
+   * 2. DOM ELEMENTS
    * ====================================================================== */
   var elSourceType = document.getElementById("forma-source-type");
-  var elBtnInspect = document.getElementById("btn-forma-inspect");
   var elPdfInput = document.getElementById("forma-pdf-file");
-  var elSplitSpreads = document.getElementById("forma-split-spreads");
+  var elBtnInspect = document.getElementById("btn-forma-inspect");
+  var elPageCount = document.getElementById("forma-page-count");
+  var elPageRange = document.getElementById("forma-page-range");
   var elEmbedPdf = document.getElementById("forma-embed-pdf");
 
+  var elUnit = document.getElementById("forma-unit");
   var elSheetPreset = document.getElementById("forma-sheet-preset");
-  var elSheetUnit = document.getElementById("forma-sheet-unit");
   var elSheetW = document.getElementById("forma-sheet-w");
   var elSheetH = document.getElementById("forma-sheet-h");
-  var elPlatePreset = document.getElementById("forma-plate-preset");
+  var elBtnSwapWH = document.getElementById("btn-forma-swap-wh");
+  var elTrimW = document.getElementById("forma-trim-w");
+  var elTrimH = document.getElementById("forma-trim-h");
+  var elPageScale = document.getElementById("forma-page-scale");
+
+  var elBleed = document.getElementById("forma-bleed");
+  var elColGap = document.getElementById("forma-col-gap");
+  var elRowGap = document.getElementById("forma-row-gap");
+  var elSpineGutter = document.getElementById("forma-spine-gutter");
+  var elGripper = document.getElementById("forma-gripper");
+  var elAutoCenter = document.getElementById("forma-autocenter");
+  var elManualMargins = document.getElementById("forma-manual-margins");
+  var elMarginL = document.getElementById("forma-margin-l");
+  var elMarginT = document.getElementById("forma-margin-t");
+  var elMarginR = document.getElementById("forma-margin-r");
+  var elMarginB = document.getElementById("forma-margin-b");
 
   var elSize = document.getElementById("forma-size");
+  var elCustomRowsWrap = document.getElementById("forma-custom-rows-wrap");
+  var elCustomColsWrap = document.getElementById("forma-custom-cols-wrap");
+  var elCustomRows = document.getElementById("forma-custom-rows");
+  var elCustomCols = document.getElementById("forma-custom-cols");
   var elBinding = document.getElementById("forma-binding");
   var elPressMode = document.getElementById("forma-press-mode");
   var elDirection = document.getElementById("forma-direction");
-  var elFoldVariant = document.getElementById("forma-fold-variant");
-  var elRemainder = document.getElementById("forma-remainder");
 
-  var elTrimW = document.getElementById("forma-trim-w");
-  var elTrimH = document.getElementById("forma-trim-h");
-  var elPageCount = document.getElementById("forma-page-count");
-  var elGripper = document.getElementById("forma-gripper");
-  var elBleed = document.getElementById("forma-bleed");
-  var elGrind = document.getElementById("forma-grind");
-  var elGsm = document.getElementById("forma-gsm");
-
-  var elProfileSelect = document.getElementById("forma-team-profile");
-  var elBtnSaveProfile = document.getElementById("btn-forma-save-profile");
-  var elBtnDelProfile = document.getElementById("btn-forma-del-profile");
-
-  var elFitBadge = document.getElementById("forma-fit-badge");
-  var elSummary = document.getElementById("forma-summary");
-  var elPreviewBox = document.getElementById("forma-preview-box");
-  var elSlotInspector = document.getElementById("forma-slot-inspector");
   var elFormaSelector = document.getElementById("forma-preview-index");
   var elViewButtons = Array.prototype.slice.call(document.querySelectorAll("[data-forma-view]"));
-
-  var elBtnDummy = document.getElementById("btn-forma-dummy");
-  var elBtnGenerate = document.getElementById("btn-forma-generate");
-  var elBtnCancel = document.getElementById("btn-forma-cancel");
-  var elProgress = document.getElementById("forma-progress");
+  var elPreviewBox = document.getElementById("forma-preview-box");
+  var elSlotEditor = document.getElementById("forma-slot-editor");
+  var elSlotLabel = document.getElementById("forma-slot-label");
+  var elSlotPage = document.getElementById("forma-slot-page");
+  var elSlotRot = document.getElementById("forma-slot-rot");
+  var elBtnSlotApply = document.getElementById("btn-forma-slot-apply");
+  var elBtnSlotReset = document.getElementById("btn-forma-slot-reset");
 
   var elChkCrop = document.getElementById("forma-mk-crop");
   var elChkFold = document.getElementById("forma-mk-fold");
   var elChkReg = document.getElementById("forma-mk-reg");
   var elChkCollation = document.getElementById("forma-mk-collation");
-  var elChkSideLay = document.getElementById("forma-mk-sidelay");
-  var elChkSlug = document.getElementById("forma-mk-slug");
   var elChkBar = document.getElementById("forma-mk-bar");
+  var elChkSlug = document.getElementById("forma-mk-slug");
+
+  var elFitBadge = document.getElementById("forma-fit-badge");
+  var elSummary = document.getElementById("forma-summary");
+  var elBtnDummy = document.getElementById("btn-forma-dummy");
+  var elBtnGenerate = document.getElementById("btn-forma-generate");
+  var elBtnCancel = document.getElementById("btn-forma-cancel");
+  var elProgress = document.getElementById("forma-progress");
+
+  // Advanced drawer controls
+  var elProfileSelect = document.getElementById("forma-team-profile");
+  var elBtnSaveProfile = document.getElementById("btn-forma-save-profile");
+  var elBtnDelProfile = document.getElementById("btn-forma-del-profile");
+  var elPlatePreset = document.getElementById("forma-plate-preset");
+  var elFoldVariant = document.getElementById("forma-fold-variant");
+  var elRemainder = document.getElementById("forma-remainder");
+  var elSplitSpreads = document.getElementById("forma-split-spreads");
+  var elGrind = document.getElementById("forma-grind");
+  var elGsm = document.getElementById("forma-gsm");
+  var elBottling = document.getElementById("forma-bottling");
 
   /* ========================================================================
-   * 3. PRESETS & CONFIG READER
+   * 3. UNIT CONVERSION & PRESETS
    * ====================================================================== */
+  var DIM_INPUTS = [
+    elSheetW, elSheetH, elTrimW, elTrimH, elBleed,
+    elColGap, elRowGap, elSpineGutter, elGripper,
+    elMarginL, elMarginT, elMarginR, elMarginB, elGrind
+  ];
+
+  function toMm(val, unit) {
+    var n = parseFloat(val);
+    if (isNaN(n)) return 0;
+    return (unit === "in") ? (n * 25.4) : n;
+  }
+
+  function fromMm(mm, unit) {
+    var v = (unit === "in") ? (mm / 25.4) : mm;
+    return Math.round(v * 1000) / 1000;
+  }
+
+  function switchUnit(newUnit) {
+    if (newUnit === currentUnit) return;
+    DIM_INPUTS.forEach(function (inp) {
+      if (!inp || inp.value === "") return;
+      var mm = toMm(inp.value, currentUnit);
+      inp.value = String(fromMm(mm, newUnit));
+    });
+    currentUnit = newUnit;
+    updatePlanAndPreview();
+  }
+
   function loadPresets() {
     var nr = getNodeRequire();
     if (nr) {
@@ -191,9 +232,7 @@
         var fs = nr("fs");
         var path = nr("path");
         var pFile = path.join(path.dirname(decodeURIComponent(window.location.pathname)), "forma-presets.json");
-        if (fs.existsSync(pFile)) {
-          presetsData = JSON.parse(fs.readFileSync(pFile, "utf8"));
-        }
+        if (fs.existsSync(pFile)) presetsData = JSON.parse(fs.readFileSync(pFile, "utf8"));
       } catch (e) {}
     }
     if (!presetsData.sheets || !presetsData.sheets.length) {
@@ -224,7 +263,6 @@
       });
       if (elPlatePreset._syncCustomTrigger) elPlatePreset._syncCustomTrigger();
     }
-
     refreshTeamProfiles();
   }
 
@@ -257,43 +295,56 @@
     if (!s || id === "custom") return;
     var wMm = (s.unit === "in") ? (s.w * 25.4) : s.w;
     var hMm = (s.unit === "in") ? (s.h * 25.4) : s.h;
-    // Landscape default for presses (long edge horizontal)
     var dispW = Math.max(wMm, hMm);
     var dispH = Math.min(wMm, hMm);
-    var u = elSheetUnit ? elSheetUnit.value : "mm";
-    if (elSheetW) elSheetW.value = String(Math.round((u === "in" ? dispW / 25.4 : dispW) * 100) / 100);
-    if (elSheetH) elSheetH.value = String(Math.round((u === "in" ? dispH / 25.4 : dispH) * 100) / 100);
+    if (elSheetW) elSheetW.value = String(fromMm(dispW, currentUnit));
+    if (elSheetH) elSheetH.value = String(fromMm(dispH, currentUnit));
   }
 
   function getConfig() {
-    var u = elSheetUnit ? elSheetUnit.value : "mm";
-    var rawW = parseFloat(elSheetW ? elSheetW.value : "914.4") || 914.4;
-    var rawH = parseFloat(elSheetH ? elSheetH.value : "584.2") || 584.2;
-    var sheetWMm = (u === "in") ? (rawW * 25.4) : rawW;
-    var sheetHMm = (u === "in") ? (rawH * 25.4) : rawH;
-
+    var isCustom = (elSize && elSize.value === "custom");
     return {
       totalSourcePages: parseInt(elPageCount ? elPageCount.value : "16", 10) || 16,
-      formaSize: parseInt(elSize ? elSize.value : "16", 10) || 16,
+      pageRange: elPageRange ? elPageRange.value : "",
+      formaType: isCustom ? "custom" : "standard",
+      formaSize: isCustom ? 16 : (parseInt(elSize ? elSize.value : "16", 10) || 16),
+      customRows: parseInt(elCustomRows ? elCustomRows.value : "2", 10) || 2,
+      customCols: parseInt(elCustomCols ? elCustomCols.value : "2", 10) || 2,
       binding: elBinding ? elBinding.value : "perfect",
       pressMode: elPressMode ? elPressMode.value : "sheetwise",
       direction: elDirection ? elDirection.value : "ltr",
       foldVariant: elFoldVariant ? elFoldVariant.value : "head_to_head",
       remainderMode: elRemainder ? elRemainder.value : "pad",
-      trimWMm: parseFloat(elTrimW ? elTrimW.value : "140") || 140,
-      trimHMm: parseFloat(elTrimH ? elTrimH.value : "216") || 216,
-      sheetWMm: sheetWMm,
-      sheetHMm: sheetHMm,
-      gripperMm: parseFloat(elGripper ? elGripper.value : "12") || 12,
-      bleedMm: parseFloat(elBleed ? elBleed.value : "3") || 3,
-      grindMm: parseFloat(elGrind ? elGrind.value : "0") || 0,
-      gsm: parseFloat(elGsm ? elGsm.value : "80") || 80
+      pageScaleMode: elPageScale ? elPageScale.value : "actual",
+      trimWMm: Math.max(10, toMm(elTrimW ? elTrimW.value : "140", currentUnit)),
+      trimHMm: Math.max(10, toMm(elTrimH ? elTrimH.value : "216", currentUnit)),
+      sheetWMm: Math.max(20, toMm(elSheetW ? elSheetW.value : "914.4", currentUnit)),
+      sheetHMm: Math.max(20, toMm(elSheetH ? elSheetH.value : "584.2", currentUnit)),
+      bleedMm: toMm(elBleed ? elBleed.value : "3", currentUnit),
+      colGapMm: (elColGap && elColGap.value !== "") ? toMm(elColGap.value, currentUnit) : undefined,
+      rowGapMm: (elRowGap && elRowGap.value !== "") ? toMm(elRowGap.value, currentUnit) : undefined,
+      spineGutterMm: toMm(elSpineGutter ? elSpineGutter.value : "0", currentUnit),
+      gripperMm: toMm(elGripper ? elGripper.value : "12", currentUnit),
+      autoCenter: elAutoCenter ? elAutoCenter.checked : true,
+      marginLeftMm: toMm(elMarginL ? elMarginL.value : "10", currentUnit),
+      marginTopMm: toMm(elMarginT ? elMarginT.value : "10", currentUnit),
+      marginRightMm: toMm(elMarginR ? elMarginR.value : "10", currentUnit),
+      marginBottomMm: toMm(elMarginB ? elMarginB.value : "12", currentUnit),
+      grindMm: toMm(elGrind ? elGrind.value : "0", currentUnit),
+      gsm: parseFloat(elGsm ? elGsm.value : "80") || 80,
+      bottlingDeg: parseFloat(elBottling ? elBottling.value : "0") || 0,
+      slotOverrides: slotOverrides
     };
   }
 
   /* ========================================================================
-   * 4. LIVE PLAN RECOMPUTATION & PREVIEW RENDER
+   * 4. DEBOUNCED LIVE PLAN & INTERACTIVE SLOT EDITOR
    * ====================================================================== */
+  function scheduleUpdate() {
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(updatePlanAndPreview, 120);
+  }
+
   function updatePlanAndPreview() {
     var cfg = getConfig();
     currentPlan = MathEngine.computeImpositionPlan(cfg);
@@ -318,21 +369,31 @@
       elFitBadge.setAttribute("data-fit", fm.fits ? "ok" : "err");
     }
     if (elSummary && fm) {
-      var grain = (fm.sheetWPt >= fm.sheetHPt) ? "Long Grain" : "Short Grain";
-      elSummary.textContent = currentPlan.totalFormas + " Formas · " + currentPlan.plateSets + " Plates · " +
-        Math.round(MathEngine.ptToMm(fm.footprintWPt)) + "×" + Math.round(MathEngine.ptToMm(fm.footprintHPt)) + " mm · " +
-        grain + (currentPlan.maxCreepMm > 0 ? (" · Creep " + currentPlan.maxCreepMm + "mm") : "");
+      var uLbl = currentUnit;
+      var fw = fromMm(MathEngine.ptToMm(fm.footprintWPt), uLbl);
+      var fh = fromMm(MathEngine.ptToMm(fm.footprintHPt), uLbl);
+      var sw = fromMm(MathEngine.ptToMm(fm.sheetWPt), uLbl);
+      var sh = fromMm(MathEngine.ptToMm(fm.sheetHPt), uLbl);
+      elSummary.textContent = fw + "×" + fh + " " + uLbl + " on " + sw + "×" + sh + " " + uLbl +
+        " | " + currentPlan.totalFormas + " Formas (" + currentPlan.plateSets + " Plates)" +
+        (currentPlan.maxCreepMm > 0 ? (" · Creep " + currentPlan.maxCreepMm + "mm") : "");
     }
 
     if (elPreviewBox && fm) {
+      var selKey = selectedSlot ? (selectedSlot.formaNumber + ":" + selectedSlot.side + ":" + selectedSlot.row + ":" + selectedSlot.col) : "";
       Preview.renderFormaSvg(elPreviewBox, fm, {
         viewMode: currentViewMode,
+        selectedSlotKey: selKey,
         onSlotClick: function (slot) {
-          if (!elSlotInspector) return;
-          elSlotInspector.textContent = "Page " + (slot.page === null ? "Blank" : slot.page) +
-            " · Rot " + slot.rotation + "° · Creep " + Math.round(MathEngine.ptToMm(slot.creepShiftPt) * 100) / 100 +
-            "mm · Bleed(S/O/H/F): 0/" + Math.round(MathEngine.ptToMm(slot.bleedPt.outer) * 10) / 10 + "/" +
-            Math.round(MathEngine.ptToMm(slot.bleedPt.head) * 10) / 10 + "/" + Math.round(MathEngine.ptToMm(slot.bleedPt.foot) * 10) / 10 + "mm";
+          selectedSlot = slot;
+          if (elSlotEditor) elSlotEditor.hidden = false;
+          if (elSlotLabel) elSlotLabel.textContent = "F" + slot.formaNumber + " " + slot.side.toUpperCase() + " [" + (slot.row + 1) + "," + (slot.col + 1) + "]";
+          if (elSlotPage) elSlotPage.value = (slot.page === null) ? "" : String(slot.page);
+          if (elSlotRot) {
+            elSlotRot.value = String(slot.rotation || 0);
+            if (elSlotRot._syncCustomTrigger) elSlotRot._syncCustomTrigger();
+          }
+          updatePlanAndPreview();
         }
       });
     }
@@ -352,7 +413,7 @@
       foldLines: elChkFold ? elChkFold.checked : true,
       regTargets: elChkReg ? elChkReg.checked : true,
       collation: elChkCollation ? elChkCollation.checked : true,
-      sideLay: elChkSideLay ? elChkSideLay.checked : true,
+      sideLay: true,
       sideLaySide: "left",
       slug: elChkSlug ? elChkSlug.checked : true,
       colorBar: elChkBar ? elChkBar.checked : true,
@@ -367,13 +428,7 @@
       tasks.push({ type: "begin", batch: batch, batchNum: b + 1 });
       for (var a = 0; a < batch.length; a++) {
         var ab = batch[a];
-        var fm = currentPlan.formas[ab.formaNumber - 1];
-        tasks.push({
-          type: "place",
-          artboardIndex: a,
-          side: ab.side,
-          forma: fm
-        });
+        tasks.push({ type: "place", artboardIndex: a, side: ab.side, forma: currentPlan.formas[ab.formaNumber - 1] });
       }
       tasks.push({ type: "finalize" });
     }
@@ -394,14 +449,10 @@
         if (elBtnCancel) elBtnCancel.disabled = true;
         return;
       }
-
       var t = tasks[idx++];
       if (t.type === "begin") {
         if (elProgress) elProgress.textContent = "Batch " + t.batchNum + "...";
-        evalHost("Artis_Forma_beginBatch", [{
-          sourceType: currentSource.type,
-          artboards: t.batch
-        }], elBtnGenerate, function (res) {
+        evalHost("Artis_Forma_beginBatch", [{ sourceType: currentSource.type, artboards: t.batch }], elBtnGenerate, function (res) {
           activeToken = res.data ? res.data.token : null;
           nextStep();
         }, true);
@@ -417,25 +468,17 @@
           pdfPageMap: currentSource.pdfPageMap,
           embedPdf: embedPdf,
           marks: markOpts
-        }], elBtnGenerate, function () {
-          nextStep();
-        }, true);
+        }], elBtnGenerate, nextStep, true);
       } else if (t.type === "finalize") {
-        evalHost("Artis_Forma_finalizeBatch", [activeToken], elBtnGenerate, function () {
-          nextStep();
-        }, idx < tasks.length);
+        evalHost("Artis_Forma_finalizeBatch", [activeToken], elBtnGenerate, nextStep, idx < tasks.length);
       }
     }
-
     nextStep();
   }
 
   function exportFoldingDummy() {
     if (!currentPlan) updatePlanAndPreview();
-    var pdfStr = Preview.generateFoldingDummyPdf(currentPlan, {
-      paper: "a4",
-      formaIndex: currentFormaIdx + 1
-    });
+    var pdfStr = Preview.generateFoldingDummyPdf(currentPlan, { paper: "a4", formaIndex: currentFormaIdx + 1 });
     var nr = getNodeRequire();
     if (nr) {
       try {
@@ -462,18 +505,50 @@
     loadPresets();
     applySheetPreset("double_demy");
 
+    if (elUnit) {
+      elUnit.addEventListener("change", function () { switchUnit(elUnit.value); });
+    }
     if (elSheetPreset) {
       elSheetPreset.addEventListener("change", function () {
         applySheetPreset(elSheetPreset.value);
         updatePlanAndPreview();
       });
     }
+    if (elBtnSwapWH) {
+      elBtnSwapWH.addEventListener("click", function () {
+        if (!elSheetW || !elSheetH) return;
+        var tmp = elSheetW.value;
+        elSheetW.value = elSheetH.value;
+        elSheetH.value = tmp;
+        updatePlanAndPreview();
+      });
+    }
+    if (elAutoCenter && elManualMargins) {
+      elAutoCenter.addEventListener("change", function () {
+        elManualMargins.hidden = elAutoCenter.checked;
+        updatePlanAndPreview();
+      });
+    }
+    if (elSize) {
+      elSize.addEventListener("change", function () {
+        var isCust = (elSize.value === "custom");
+        if (elCustomRowsWrap) elCustomRowsWrap.hidden = !isCust;
+        if (elCustomColsWrap) elCustomColsWrap.hidden = !isCust;
+        updatePlanAndPreview();
+      });
+    }
 
+    // Debounced input listeners for instant typing
     [
-      elSheetUnit, elSheetW, elSheetH, elSize, elBinding, elPressMode,
-      elDirection, elFoldVariant, elRemainder, elTrimW, elTrimH,
-      elPageCount, elGripper, elBleed, elGrind, elGsm
+      elPageCount, elPageRange, elSheetW, elSheetH, elTrimW, elTrimH,
+      elBleed, elColGap, elRowGap, elSpineGutter, elGripper,
+      elMarginL, elMarginT, elMarginR, elMarginB, elCustomRows, elCustomCols,
+      elGrind, elGsm, elBottling
     ].forEach(function (el) {
+      if (el) el.addEventListener("input", scheduleUpdate);
+    });
+
+    [elPageScale, elBinding, elPressMode, elDirection, elFoldVariant, elRemainder, elSplitSpreads].forEach(function (el) {
       if (el) el.addEventListener("change", updatePlanAndPreview);
     });
 
@@ -494,13 +569,33 @@
       });
     });
 
+    if (elBtnSlotApply) {
+      elBtnSlotApply.addEventListener("click", function () {
+        if (!selectedSlot) return;
+        var key = selectedSlot.formaNumber + ":" + selectedSlot.side + ":" + selectedSlot.row + ":" + selectedSlot.col;
+        var pgVal = elSlotPage && elSlotPage.value !== "" ? parseInt(elSlotPage.value, 10) : null;
+        if (pgVal === 0) pgVal = null;
+        var rotVal = elSlotRot ? (parseInt(elSlotRot.value, 10) || 0) : 0;
+        slotOverrides[key] = { page: pgVal, rotation: rotVal };
+        updatePlanAndPreview();
+      });
+    }
+
+    if (elBtnSlotReset) {
+      elBtnSlotReset.addEventListener("click", function () {
+        slotOverrides = {};
+        selectedSlot = null;
+        if (elSlotEditor) elSlotEditor.hidden = true;
+        updatePlanAndPreview();
+        showToast("Reset all slot overrides.", "idle");
+      });
+    }
+
     if (elSourceType && elPdfInput) {
       elSourceType.addEventListener("change", function () {
         currentSource.type = elSourceType.value;
         elPdfInput.hidden = (currentSource.type !== "pdf");
-        if (currentSource.type === "pdf" && !currentSource.pdfPath) {
-          elPdfInput.click();
-        }
+        if (currentSource.type === "pdf" && !currentSource.pdfPath) elPdfInput.click();
       });
     }
 
@@ -514,11 +609,11 @@
         var info = inspectExternalPdf(f.path);
         if (info) {
           currentSource.hasReaderSpreads = info.hasReaderSpreads;
-          if (elTrimW) elTrimW.value = String(info.trimWMm);
-          if (elTrimH) elTrimH.value = String(info.trimHMm);
+          if (elTrimW) elTrimW.value = String(fromMm(info.trimWMm, currentUnit));
+          if (elTrimH) elTrimH.value = String(fromMm(info.trimHMm, currentUnit));
           var split = elSplitSpreads ? elSplitSpreads.checked : false;
           if (split || info.hasReaderSpreads) {
-            var mapped = buildPdfPageMap(info.pageCount, split, info.trimWMm);
+            var mapped = buildPdfPageMap(info.pageCount, split);
             currentSource.pdfPageMap = mapped ? mapped.map : null;
             if (elPageCount) elPageCount.value = String(mapped ? mapped.totalLogicalPages : info.pageCount);
           } else {
@@ -534,15 +629,11 @@
     if (elBtnInspect) {
       elBtnInspect.addEventListener("click", function () {
         if (currentSource.type === "pdf") {
-          if (!currentSource.pdfPath && elPdfInput) {
-            elPdfInput.click();
-            return;
-          }
-          if (elPdfInput && !currentSource.pdfPath) return;
+          if (!currentSource.pdfPath && elPdfInput) { elPdfInput.click(); return; }
           var info = inspectExternalPdf(currentSource.pdfPath);
           if (info) {
-            if (elTrimW) elTrimW.value = String(info.trimWMm);
-            if (elTrimH) elTrimH.value = String(info.trimHMm);
+            if (elTrimW) elTrimW.value = String(fromMm(info.trimWMm, currentUnit));
+            if (elTrimH) elTrimH.value = String(fromMm(info.trimHMm, currentUnit));
             if (elPageCount) elPageCount.value = String(info.pageCount);
             updatePlanAndPreview();
             showToast("Re-inspected PDF (" + info.pageCount + "p).", "success");
@@ -554,8 +645,8 @@
             currentSource.type = "ai";
             currentSource.docName = res.data.docName || "ActiveDoc";
             if (elPageCount) elPageCount.value = String(res.data.pageCount);
-            if (elTrimW) elTrimW.value = String(res.data.trimWMm);
-            if (elTrimH) elTrimH.value = String(res.data.trimHMm);
+            if (elTrimW) elTrimW.value = String(fromMm(res.data.trimWMm, currentUnit));
+            if (elTrimH) elTrimH.value = String(fromMm(res.data.trimHMm, currentUnit));
             updatePlanAndPreview();
           }
         });
@@ -610,9 +701,9 @@
             if (elPressMode) elPressMode.value = pr.pressMode;
             if (elDirection) elDirection.value = pr.direction;
             if (elFoldVariant) elFoldVariant.value = pr.foldVariant || "head_to_head";
-            if (elGripper) elGripper.value = String(pr.gripperMm);
-            if (elBleed) elBleed.value = String(pr.bleedMm);
-            if (elGrind) elGrind.value = String(pr.grindMm || 0);
+            if (elGripper) elGripper.value = String(fromMm(pr.gripperMm, currentUnit));
+            if (elBleed) elBleed.value = String(fromMm(pr.bleedMm, currentUnit));
+            if (elGrind) elGrind.value = String(fromMm(pr.grindMm || 0, currentUnit));
             if (elGsm) elGsm.value = String(pr.gsm || 80);
             [elSheetPreset, elSize, elBinding, elPressMode, elDirection, elFoldVariant].forEach(function (s) {
               if (s && s._syncCustomTrigger) s._syncCustomTrigger();
@@ -638,11 +729,7 @@
 
     if (elBtnDummy) elBtnDummy.addEventListener("click", exportFoldingDummy);
     if (elBtnGenerate) elBtnGenerate.addEventListener("click", runChunkedImposition);
-    if (elBtnCancel) {
-      elBtnCancel.addEventListener("click", function () {
-        cancelRequested = true;
-      });
-    }
+    if (elBtnCancel) elBtnCancel.addEventListener("click", function () { cancelRequested = true; });
 
     updatePlanAndPreview();
   }

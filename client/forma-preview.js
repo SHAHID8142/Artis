@@ -21,6 +21,7 @@
     var viewMode = o.viewMode || "front"; // "front" | "back" | "xray"
     var onSlotClick = o.onSlotClick || null;
     var sideLay = o.sideLay || "left";
+    var selectedSlotKey = o.selectedSlotKey || "";
 
     var W = forma.sheetWPt;
     var H = forma.sheetHPt;
@@ -89,6 +90,8 @@
           g.setAttribute("class", "forma-slot" + (isOverlay ? " is-xray" : ""));
           g.style.cursor = isOverlay ? "default" : "pointer";
 
+          var slotKey = s.formaNumber + ":" + s.side + ":" + s.row + ":" + s.col;
+          var isSelected = (selectedSlotKey && selectedSlotKey === slotKey);
           var r = document.createElementNS(ns, "rect");
           r.setAttribute("x", String(sx));
           r.setAttribute("y", String(sy));
@@ -97,8 +100,8 @@
           r.setAttribute("fill", isOverlay
             ? "rgba(75, 139, 244, 0.14)"
             : (s.page === null ? "rgba(180, 180, 180, 0.25)" : "rgba(255, 255, 255, 0.92)"));
-          r.setAttribute("stroke", isOverlay ? "#4b8bf4" : "#222");
-          r.setAttribute("stroke-width", String(Math.max(1, W * 0.0015)));
+          r.setAttribute("stroke", isOverlay ? "#4b8bf4" : (isSelected ? "#f26711" : (s.isOverridden ? "#4b8bf4" : "#222")));
+          r.setAttribute("stroke-width", String(Math.max(isSelected ? 2.5 : 1, W * (isSelected ? 0.004 : 0.0015))));
           if (isOverlay) r.setAttribute("stroke-dasharray", "8,6");
           g.appendChild(r);
 
@@ -126,8 +129,8 @@
           txt.setAttribute("font-weight", "700");
           txt.setAttribute("font-size", String(fontSize));
           txt.setAttribute("fill", isOverlay ? "#1e6de6" : (s.page === null ? "#888" : "#111"));
-          if (s.rotation === 180) {
-            txt.setAttribute("transform", "rotate(180 " + cx + " " + cy + ")");
+          if (s.rotation) {
+            txt.setAttribute("transform", "rotate(" + s.rotation + " " + cx + " " + cy + ")");
           }
           txt.textContent = (s.page === null ? "Blank" : String(s.page)) + " \u2191";
           g.appendChild(txt);

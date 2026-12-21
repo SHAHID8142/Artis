@@ -246,7 +246,44 @@ test("2D Grid stays within 16,000 pt canvas limit & 32p heavy-stock warning", fu
   });
 });
 
-/* 8. Test Presets JSON & Zero-Dependency Folding Dummy PDF */
+/* 8. Test Custom Rows x Cols, Custom Margins, Fit-to-Slot, and Manual Slot Overrides */
+test("Custom Rows x Cols, explicit margins, Fit-to-Slot, and manual slot overrides", function () {
+  var plan = MathEngine.computeImpositionPlan({
+    totalSourcePages: 12,
+    formaType: "custom",
+    customRows: 3,
+    customCols: 2,
+    pageScaleMode: "fit",
+    autoCenter: false,
+    marginLeftMm: 15,
+    marginTopMm: 12,
+    marginRightMm: 15,
+    marginBottomMm: 14,
+    colGapMm: 4,
+    rowGapMm: 4,
+    trimWMm: 200,
+    trimHMm: 300,
+    sheetWMm: 450,
+    sheetHMm: 640,
+    slotOverrides: {
+      "1:front:0:0": { page: 99, rotation: 90 },
+      "1:back:0:1": { page: null, rotation: 270 }
+    }
+  });
+
+  assert.strictEqual(plan.totalFormas, 1);
+  var fm = plan.formas[0];
+  assert.strictEqual(fm.rows, 3);
+  assert.strictEqual(fm.cols, 2);
+  assert(fm.fits, "Fit-to-Slot must fit inside usable sheet area");
+  assert.strictEqual(fm.frontSlots[0].page, 99);
+  assert.strictEqual(fm.frontSlots[0].rotation, 90);
+  assert.strictEqual(fm.frontSlots[0].isOverridden, true);
+  assert.strictEqual(fm.backSlots[1].page, null);
+  assert.strictEqual(fm.backSlots[1].rotation, 270);
+});
+
+/* 9. Test Presets JSON & Zero-Dependency Folding Dummy PDF */
 test("forma-presets.json & Zero-Dependency Folding Dummy PDF", function () {
   var presets = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "client", "forma-presets.json"), "utf8"));
   assert(presets.sheets.length >= 12);

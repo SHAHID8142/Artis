@@ -346,6 +346,7 @@
 
       <!-- 4. FORMA SETTING (SIGNATURE IMPOSITION) -->
       <section class="tab-panel" id="panel-forma" role="tabpanel" aria-labelledby="tab-forma" data-feature="formaImposition" hidden>
+        <!-- Section 1: Source -->
         <div class="tool-group">
           <select class="select" id="forma-source-type" aria-label="Forma source" data-tip="Source type">
             <option value="ai">Active .ai</option>
@@ -353,9 +354,13 @@
           </select>
           <input type="file" id="forma-pdf-file" accept=".pdf" hidden />
           <button type="button" class="btn btn-outline" id="btn-forma-inspect" data-tip="Inspect source pages &amp; trim size">Inspect</button>
-          <label class="checkbox-inline" data-tip="Split 2-up reader spreads">
-            <input type="checkbox" id="forma-split-spreads" />
-            <span>Split 2-Up</span>
+          <label class="num-field">
+            <span class="num-field-label">Pages</span>
+            <input class="input input-num-xs" id="forma-page-count" type="number" value="16" min="1" aria-label="Pages" data-tip="Total pages" />
+          </label>
+          <label class="num-field is-wide">
+            <span class="num-field-label">Range</span>
+            <input class="input input-xs" id="forma-page-range" type="text" placeholder="All" aria-label="Page range" data-tip="Optional range (e.g. 1-32)" />
           </label>
           <label class="checkbox-inline" data-tip="Embed PDF (Link is safer for Bangla/Arabic fonts)">
             <input type="checkbox" id="forma-embed-pdf" />
@@ -363,121 +368,161 @@
           </label>
         </div>
 
-        <div class="tool-group">
-          <select class="select" id="forma-team-profile" aria-label="Team presets" data-tip="Saved team shop presets"></select>
-          <button type="button" class="btn btn-outline" id="btn-forma-save-profile" data-tip="Save current Forma settings as preset">Save</button>
-          <button type="button" class="btn btn-outline" id="btn-forma-del-profile" data-tip="Delete selected preset">Del</button>
+        <!-- Section 2: Sheet, Page & Spacing -->
+        <div class="tool-group forma-sec-grid">
+          <div class="forma-row">
+            <select class="select" id="forma-unit" aria-label="Unit" data-tip="Display unit (in / mm)">
+              <option value="mm">mm</option>
+              <option value="in">in</option>
+            </select>
+            <select class="select" id="forma-sheet-preset" aria-label="Press sheet preset" data-tip="Press sheet preset"></select>
+            <label class="num-field is-wide">
+              <span class="num-field-label">Sheet W</span>
+              <input class="input input-num-xs" id="forma-sheet-w" type="number" value="914.4" step="any" aria-label="Sheet width" data-tip="Sheet Width" />
+            </label>
+            <label class="num-field is-wide">
+              <span class="num-field-label">Sheet H</span>
+              <input class="input input-num-xs" id="forma-sheet-h" type="number" value="584.2" step="any" aria-label="Sheet height" data-tip="Sheet Height" />
+            </label>
+            <button type="button" class="btn btn-icon-only btn-outline" id="btn-forma-swap-wh" data-tip="Swap Sheet W / H" aria-label="Swap Sheet W and H">⇄</button>
+            <label class="num-field is-wide">
+              <span class="num-field-label">Page W</span>
+              <input class="input input-num-xs" id="forma-trim-w" type="number" value="140" step="any" aria-label="Page Width" data-tip="Page Width" />
+            </label>
+            <label class="num-field is-wide">
+              <span class="num-field-label">Page H</span>
+              <input class="input input-num-xs" id="forma-trim-h" type="number" value="216" step="any" aria-label="Page Height" data-tip="Page Height" />
+            </label>
+            <select class="select" id="forma-page-scale" aria-label="Page Scale Mode" data-tip="Page Scale Mode">
+              <option value="actual">100% Actual</option>
+              <option value="fit">Fit to Slot</option>
+            </select>
+          </div>
+          <div class="tool-group-grid">
+            <label class="num-field">
+              <span class="num-field-label">Bleed</span>
+              <input class="input input-num-xs" id="forma-bleed" type="number" value="3" step="any" aria-label="Bleed" data-tip="Bleed" />
+            </label>
+            <label class="num-field">
+              <span class="num-field-label">Col Gap (H)</span>
+              <input class="input input-num-xs" id="forma-col-gap" type="number" placeholder="Auto" step="any" aria-label="Column Gap" data-tip="Column Gap (H)" />
+            </label>
+            <label class="num-field">
+              <span class="num-field-label">Row Gap (V)</span>
+              <input class="input input-num-xs" id="forma-row-gap" type="number" placeholder="Auto" step="any" aria-label="Row Gap" data-tip="Row Gap (V)" />
+            </label>
+            <label class="num-field">
+              <span class="num-field-label">Spine</span>
+              <input class="input input-num-xs" id="forma-spine-gutter" type="number" value="0" step="any" aria-label="Spine Gutter" data-tip="Spine Gutter" />
+            </label>
+            <label class="num-field">
+              <span class="num-field-label">Gripper</span>
+              <input class="input input-num-xs" id="forma-gripper" type="number" value="12" step="any" aria-label="Gripper" data-tip="Gripper (Bottom)" />
+            </label>
+            <label class="checkbox-inline" data-tip="Auto-center imposed block on sheet">
+              <input type="checkbox" id="forma-autocenter" checked />
+              <span>Center</span>
+            </label>
+          </div>
+          <div class="tool-group-grid" id="forma-manual-margins" hidden>
+            <label class="num-field"><span class="num-field-label">Left</span><input class="input input-num-xs" id="forma-margin-l" type="number" value="10" step="any" /></label>
+            <label class="num-field"><span class="num-field-label">Top</span><input class="input input-num-xs" id="forma-margin-t" type="number" value="10" step="any" /></label>
+            <label class="num-field"><span class="num-field-label">Right</span><input class="input input-num-xs" id="forma-margin-r" type="number" value="10" step="any" /></label>
+            <label class="num-field"><span class="num-field-label">Bottom</span><input class="input input-num-xs" id="forma-margin-b" type="number" value="12" step="any" /></label>
+          </div>
         </div>
 
-        <div class="tool-group">
-          <select class="select" id="forma-sheet-preset" aria-label="Press sheet preset" data-tip="Press sheet preset"></select>
-          <select class="select" id="forma-sheet-unit" aria-label="Sheet unit" data-tip="Sheet W×H unit">
-            <option value="mm">mm</option>
-            <option value="in">in</option>
-          </select>
-          <label class="num-field is-wide">
-            <span class="num-field-label">Sheet W</span>
-            <input class="input input-num-xs" id="forma-sheet-w" type="number" value="914.4" step="any" aria-label="Sheet width" data-tip="Sheet Width" />
-          </label>
-          <label class="num-field is-wide">
-            <span class="num-field-label">Sheet H</span>
-            <input class="input input-num-xs" id="forma-sheet-h" type="number" value="584.2" step="any" aria-label="Sheet height" data-tip="Sheet Height" />
-          </label>
-          <select class="select" id="forma-plate-preset" aria-label="CTP Plate preset" data-tip="Optional CTP Plate Wrapper"></select>
+        <!-- Section 3: Layout & Interactive Slot Control -->
+        <div class="tool-group forma-sec-grid">
+          <div class="forma-row">
+            <select class="select" id="forma-size" aria-label="Forma type" data-tip="Signature size or Custom grid">
+              <option value="4">4p (2-up)</option>
+              <option value="8">8p (4-up)</option>
+              <option value="16" selected>16p (8-up)</option>
+              <option value="32">32p (16-up)</option>
+              <option value="custom">Custom R×C</option>
+            </select>
+            <label class="num-field" id="forma-custom-rows-wrap" hidden><span class="num-field-label">Rows</span><input class="input input-num-xs" id="forma-custom-rows" type="number" value="2" min="1" max="12" /></label>
+            <label class="num-field" id="forma-custom-cols-wrap" hidden><span class="num-field-label">Cols</span><input class="input input-num-xs" id="forma-custom-cols" type="number" value="2" min="1" max="12" /></label>
+            <select class="select" id="forma-binding" aria-label="Binding" data-tip="Binding method">
+              <option value="perfect">Perfect Bound</option>
+              <option value="saddle">Saddle Stitch</option>
+              <option value="cutstack">Cut &amp; Stack</option>
+            </select>
+            <select class="select" id="forma-press-mode" aria-label="Press mode" data-tip="Press / Plate mode">
+              <option value="sheetwise">Sheetwise</option>
+              <option value="workturn">Work &amp; Turn</option>
+              <option value="worktumble">Work &amp; Tumble</option>
+            </select>
+            <select class="select" id="forma-direction" aria-label="Direction" data-tip="Reading direction">
+              <option value="ltr">LTR</option>
+              <option value="rtl">RTL</option>
+            </select>
+          </div>
+          <div class="forma-row">
+            <select class="select" id="forma-preview-index" aria-label="Preview Forma"></select>
+            <button type="button" class="btn btn-outline btn-toggle" data-forma-view="front" aria-pressed="true">Front</button>
+            <button type="button" class="btn btn-outline btn-toggle" data-forma-view="back" aria-pressed="false">Back</button>
+            <button type="button" class="btn btn-outline btn-toggle" data-forma-view="xray" aria-pressed="false">X-Ray</button>
+            <div class="forma-preview-box" id="forma-preview-box"></div>
+            <div class="forma-slot-editor" id="forma-slot-editor" hidden>
+              <span class="swatch-tag" id="forma-slot-label">Slot</span>
+              <label class="num-field"><span class="num-field-label">Page #</span><input class="input input-num-xs" id="forma-slot-page" type="number" min="0" placeholder="Blank" /></label>
+              <select class="select" id="forma-slot-rot" aria-label="Slot rotation">
+                <option value="0">0°</option>
+                <option value="90">90°</option>
+                <option value="180">180°</option>
+                <option value="270">270°</option>
+              </select>
+              <button type="button" class="btn btn-outline" id="btn-forma-slot-apply">Set</button>
+              <button type="button" class="btn btn-outline" id="btn-forma-slot-reset">Reset</button>
+            </div>
+          </div>
         </div>
 
-        <div class="tool-group">
-          <select class="select" id="forma-size" aria-label="Forma size" data-tip="Signature size">
-            <option value="4">4p (2-up)</option>
-            <option value="8">8p (4-up)</option>
-            <option value="12">12p (6-up)</option>
-            <option value="16" selected>16p (8-up)</option>
-            <option value="24">24p (12-up)</option>
-            <option value="32">32p (16-up)</option>
-          </select>
-          <select class="select" id="forma-binding" aria-label="Binding method" data-tip="Binding method">
-            <option value="perfect">Perfect / Sewn</option>
-            <option value="saddle">Saddle Stitch</option>
-            <option value="cutstack">Cut &amp; Stack</option>
-          </select>
-          <select class="select" id="forma-press-mode" aria-label="Press mode" data-tip="Press / Plate mode">
-            <option value="sheetwise">Sheetwise</option>
-            <option value="workturn">Work &amp; Turn</option>
-            <option value="worktumble">Work &amp; Tumble</option>
-          </select>
-          <select class="select" id="forma-direction" aria-label="Reading direction" data-tip="Reading direction">
-            <option value="ltr">LTR</option>
-            <option value="rtl">RTL (Arabic)</option>
-          </select>
-          <select class="select" id="forma-fold-variant" aria-label="Fold variant" data-tip="Fold flip variant">
-            <option value="head_to_head">Head-to-Head</option>
-            <option value="foot_to_foot">Foot-to-Foot</option>
-            <option value="high_folio_gripper">High-to-Gripper</option>
-          </select>
-          <select class="select" id="forma-remainder" aria-label="Remainder mode" data-tip="Remainder pages handling">
-            <option value="pad">Pad Blanks</option>
-            <option value="mixed">Smart Mixed</option>
-          </select>
+        <!-- Section 4: Marks & Action -->
+        <div class="tool-group forma-sec-grid">
+          <div class="forma-row">
+            <label class="checkbox-inline"><input type="checkbox" id="forma-mk-crop" checked /><span>Crop</span></label>
+            <label class="checkbox-inline"><input type="checkbox" id="forma-mk-fold" checked /><span>Fold</span></label>
+            <label class="checkbox-inline"><input type="checkbox" id="forma-mk-reg" checked /><span>Reg</span></label>
+            <label class="checkbox-inline"><input type="checkbox" id="forma-mk-collation" checked /><span>Collate</span></label>
+            <label class="checkbox-inline"><input type="checkbox" id="forma-mk-bar" checked /><span>Bar</span></label>
+            <label class="checkbox-inline"><input type="checkbox" id="forma-mk-slug" checked /><span>Slug</span></label>
+          </div>
+          <div class="forma-row">
+            <span class="forma-fit-badge" id="forma-fit-badge" data-fit="ok">FITS</span>
+            <span class="swatch-tag" id="forma-summary"></span>
+            <button type="button" class="btn btn-outline" id="btn-forma-dummy" data-tip="Export A4 wireframe Folding Dummy PDF">Dummy PDF</button>
+            <button type="button" class="btn btn-outline btn-accent" id="btn-forma-generate" data-tip="Generate imposed CMYK press sheets in Illustrator">Impose</button>
+            <button type="button" class="btn btn-outline" id="btn-forma-cancel" disabled>Cancel</button>
+            <span class="swatch-tag" id="forma-progress"></span>
+          </div>
         </div>
 
-        <div class="tool-group tool-group-grid">
-          <label class="num-field">
-            <span class="num-field-label">Pages</span>
-            <input class="input input-num-xs" id="forma-page-count" type="number" value="16" min="1" aria-label="Pages" data-tip="Total pages" />
-          </label>
-          <label class="num-field is-wide">
-            <span class="num-field-label">Trim W mm</span>
-            <input class="input input-num-xs" id="forma-trim-w" type="number" value="140" step="any" aria-label="Trim W (mm)" data-tip="Trim Width (mm)" />
-          </label>
-          <label class="num-field is-wide">
-            <span class="num-field-label">Trim H mm</span>
-            <input class="input input-num-xs" id="forma-trim-h" type="number" value="216" step="any" aria-label="Trim H (mm)" data-tip="Trim Height (mm)" />
-          </label>
-          <label class="num-field">
-            <span class="num-field-label">Gripper</span>
-            <input class="input input-num-xs" id="forma-gripper" type="number" value="12" step="any" aria-label="Gripper (mm)" data-tip="Gripper Margin (mm)" />
-          </label>
-          <label class="num-field">
-            <span class="num-field-label">Bleed</span>
-            <input class="input input-num-xs" id="forma-bleed" type="number" value="3" step="any" aria-label="Bleed (mm)" data-tip="Bleed (mm)" />
-          </label>
-          <label class="num-field">
-            <span class="num-field-label">Grind</span>
-            <input class="input input-num-xs" id="forma-grind" type="number" value="0" step="any" aria-label="Grind (mm)" data-tip="Spine Milling / Grind (mm)" />
-          </label>
-          <label class="num-field">
-            <span class="num-field-label">GSM</span>
-            <input class="input input-num-xs" id="forma-gsm" type="number" value="80" step="10" aria-label="Paper GSM" data-tip="Paper GSM" />
-          </label>
-        </div>
-
-        <div class="tool-group">
-          <label class="checkbox-inline"><input type="checkbox" id="forma-mk-crop" checked /><span>Crop</span></label>
-          <label class="checkbox-inline"><input type="checkbox" id="forma-mk-fold" checked /><span>Fold</span></label>
-          <label class="checkbox-inline"><input type="checkbox" id="forma-mk-reg" checked /><span>Reg</span></label>
-          <label class="checkbox-inline"><input type="checkbox" id="forma-mk-collation" checked /><span>Collate</span></label>
-          <label class="checkbox-inline"><input type="checkbox" id="forma-mk-sidelay" checked /><span>Lay</span></label>
-          <label class="checkbox-inline"><input type="checkbox" id="forma-mk-slug" checked /><span>Slug</span></label>
-          <label class="checkbox-inline"><input type="checkbox" id="forma-mk-bar" checked /><span>Bar</span></label>
-        </div>
-
-        <div class="tool-group">
-          <span class="forma-fit-badge" id="forma-fit-badge" data-fit="ok">FITS</span>
-          <span class="swatch-tag" id="forma-summary"></span>
-          <select class="select" id="forma-preview-index" aria-label="Preview Forma"></select>
-          <button type="button" class="btn btn-outline btn-toggle" data-forma-view="front" aria-pressed="true">Front</button>
-          <button type="button" class="btn btn-outline btn-toggle" data-forma-view="back" aria-pressed="false">Back</button>
-          <button type="button" class="btn btn-outline btn-toggle" data-forma-view="xray" aria-pressed="false">X-Ray</button>
-          <button type="button" class="btn btn-outline" id="btn-forma-dummy" data-tip="Export A4 wireframe Folding Dummy PDF">Dummy PDF</button>
-          <button type="button" class="btn btn-outline btn-accent" id="btn-forma-generate" data-tip="Generate imposed CMYK press sheets in Illustrator">Impose</button>
-          <button type="button" class="btn btn-outline" id="btn-forma-cancel" disabled>Cancel</button>
-          <span class="swatch-tag" id="forma-progress"></span>
-        </div>
-
-        <div class="tool-group forma-preview-wrap">
-          <div class="forma-preview-box" id="forma-preview-box"></div>
-          <span class="swatch-tag" id="forma-slot-inspector">Click any slot to inspect</span>
-        </div>
+        <!-- Collapsed Advanced Drawer -->
+        <details class="forma-advanced">
+          <summary>Advanced (Presets, CTP Plate, Fold, Creep, 2-Up)</summary>
+          <div class="forma-advanced-body">
+            <select class="select" id="forma-team-profile" aria-label="Team presets"></select>
+            <button type="button" class="btn btn-outline" id="btn-forma-save-profile">Save</button>
+            <button type="button" class="btn btn-outline" id="btn-forma-del-profile">Del</button>
+            <select class="select" id="forma-plate-preset" aria-label="CTP Plate preset"></select>
+            <select class="select" id="forma-fold-variant" aria-label="Fold variant">
+              <option value="head_to_head">Head-to-Head</option>
+              <option value="foot_to_foot">Foot-to-Foot</option>
+              <option value="high_folio_gripper">High-to-Gripper</option>
+            </select>
+            <select class="select" id="forma-remainder" aria-label="Remainder mode">
+              <option value="pad">Pad Blanks</option>
+              <option value="mixed">Smart Mixed</option>
+            </select>
+            <label class="checkbox-inline"><input type="checkbox" id="forma-split-spreads" /><span>Split 2-Up</span></label>
+            <label class="num-field"><span class="num-field-label">Grind</span><input class="input input-num-xs" id="forma-grind" type="number" value="0" step="any" /></label>
+            <label class="num-field"><span class="num-field-label">GSM</span><input class="input input-num-xs" id="forma-gsm" type="number" value="80" step="10" /></label>
+            <label class="num-field"><span class="num-field-label">Bottle °</span><input class="input input-num-xs" id="forma-bottling" type="number" value="0" min="0" max="0.5" step="0.1" /></label>
+          </div>
+        </details>
       </section>
 
       <!-- 5. COLOR LIMITER & CMYK CHANNELS -->

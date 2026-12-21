@@ -209,8 +209,8 @@ function _formaPlaceSlotFromAi(srcDoc, pageNum, targetDoc, pagesLayer, abRect, s
   var bT = (slot.rotation === 180) ? slot.bleedPt.foot : slot.bleedPt.head;
   var bB = (slot.rotation === 180) ? slot.bleedPt.head : slot.bleedPt.foot;
 
-  var clipW = slot.wPt + bL + bR;
-  var clipH = slot.hPt + bT + bB;
+  var clipW = (srcAb[2] - srcAb[0]) + bL + bR;
+  var clipH = (srcAb[1] - srcAb[3]) + bT + bB;
   var clipLeft = srcAb[0] - bL;
   var clipTop = srcAb[1] + bT;
 
@@ -221,6 +221,11 @@ function _formaPlaceSlotFromAi(srcDoc, pageNum, targetDoc, pagesLayer, abRect, s
   clipRect.move(grp, ElementPlacement.PLACEATBEGINNING);
   grp.clipped = true;
 
+  var scalePct = (slot.scaleRatio && Math.abs(slot.scaleRatio - 1) > 0.002) ? (slot.scaleRatio * 100) : 100;
+  if (scalePct !== 100) {
+    grp.resize(scalePct, scalePct, true, true, true, true, scalePct, Transformation.CENTER);
+  }
+
   var totalAngle = (slot.rotation || 0) + (slot.bottlingDeg || 0);
   if (Math.abs(totalAngle) > 0.001) {
     grp.rotate(totalAngle, true, true, true, true, Transformation.CENTER);
@@ -228,10 +233,14 @@ function _formaPlaceSlotFromAi(srcDoc, pageNum, targetDoc, pagesLayer, abRect, s
 
   // Position using CLIPPING PATH'S geometricBounds (never group.left / group.top)
   var targetBox = _formaSlotBounds(abRect, slot.xPt, slot.yPt, slot.wPt, slot.hPt);
-  var desiredClipLeft = targetBox.left - ((slot.rotation === 180) ? bR : bL);
-  var desiredClipTop = targetBox.top + ((slot.rotation === 180) ? bB : bT);
   var cb = clipRect.geometricBounds;
-  grp.translate(desiredClipLeft - cb[0], desiredClipTop - cb[1]);
+  if (slot.rotation === 90 || slot.rotation === 270) {
+    grp.translate(((targetBox.left + targetBox.right) / 2) - ((cb[0] + cb[2]) / 2), ((targetBox.top + targetBox.bottom) / 2) - ((cb[1] + cb[3]) / 2));
+  } else {
+    var desiredClipLeft = targetBox.left - ((slot.rotation === 180) ? bR : bL);
+    var desiredClipTop = targetBox.top + ((slot.rotation === 180) ? bB : bT);
+    grp.translate(desiredClipLeft - cb[0], desiredClipTop - cb[1]);
+  }
 }
 
 function _formaPlaceSlotFromPdf(pdfFile, pageNum, spreadHalf, targetDoc, pagesLayer, abRect, slot, embedPdf) {
@@ -272,16 +281,25 @@ function _formaPlaceSlotFromPdf(pdfFile, pageNum, spreadHalf, targetDoc, pagesLa
     try { placed.embed(); } catch (embErr) {}
   }
 
+  var scalePct = (slot.scaleRatio && Math.abs(slot.scaleRatio - 1) > 0.002) ? (slot.scaleRatio * 100) : 100;
+  if (scalePct !== 100) {
+    grp.resize(scalePct, scalePct, true, true, true, true, scalePct, Transformation.CENTER);
+  }
+
   var totalAngle = (slot.rotation || 0) + (slot.bottlingDeg || 0);
   if (Math.abs(totalAngle) > 0.001) {
     grp.rotate(totalAngle, true, true, true, true, Transformation.CENTER);
   }
 
   var targetBox = _formaSlotBounds(abRect, slot.xPt, slot.yPt, slot.wPt, slot.hPt);
-  var desiredClipLeft = targetBox.left - ((slot.rotation === 180) ? bR : bL);
-  var desiredClipTop = targetBox.top + ((slot.rotation === 180) ? bB : bT);
   var cb = clipRect.geometricBounds;
-  grp.translate(desiredClipLeft - cb[0], desiredClipTop - cb[1]);
+  if (slot.rotation === 90 || slot.rotation === 270) {
+    grp.translate(((targetBox.left + targetBox.right) / 2) - ((cb[0] + cb[2]) / 2), ((targetBox.top + targetBox.bottom) / 2) - ((cb[1] + cb[3]) / 2));
+  } else {
+    var desiredClipLeft = targetBox.left - ((slot.rotation === 180) ? bR : bL);
+    var desiredClipTop = targetBox.top + ((slot.rotation === 180) ? bB : bT);
+    grp.translate(desiredClipLeft - cb[0], desiredClipTop - cb[1]);
+  }
 }
 
 function _formaDrawMarksForSide(doc, marksLayer, abRect, forma, sideName, markOpts) {
