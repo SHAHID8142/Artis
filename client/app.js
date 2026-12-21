@@ -1031,6 +1031,30 @@
     initPersistedControls: initPersistedControls
   };
 
+  function ensureAlignActionsLoaded() {
+    if (!cs.isInCEP()) return;
+    try {
+      if (localStorage.getItem("artis_align_actions_loaded") === "v1") return;
+    } catch (e) {}
+    var nr = getCepRequire();
+    if (!nr) return;
+    try {
+      var path = nr("path");
+      var fs = nr("fs");
+      var extRoot = (typeof cs.getSystemPath === "function") ? cs.getSystemPath("extension") : "";
+      if (!extRoot && window.location && window.location.pathname) {
+        extRoot = path.dirname(path.dirname(decodeURIComponent(window.location.pathname)));
+      }
+      var aiaPath = path.join(extRoot, "scripts", "Artis_Align.aia");
+      if (!fs.existsSync(aiaPath)) aiaPath = path.join(extRoot, "Artis_Align.aia");
+      if (fs.existsSync(aiaPath)) {
+        evalHost("ensureAlignActions", [aiaPath], null, function () {
+          try { localStorage.setItem("artis_align_actions_loaded", "v1"); } catch (e2) {}
+        }, true);
+      }
+    } catch (e3) {}
+  }
+
   /* Init */
   var resetQuickOrder = initPanelDragReorder("panel-quick", "artis_quick_group_order");
   initPanelDragReorder("panel-prep", "artis_prep_group_order");
@@ -1058,6 +1082,7 @@
       applyTheme();
     });
     refreshDocumentUnits();
+    ensureAlignActionsLoaded();
   } else {
     showToast("Preview mode (install in Illustrator to run)", "idle");
   }

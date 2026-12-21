@@ -441,6 +441,19 @@ function WB_alignToArtboardV() {
   try { return _alignToArtboard("v"); } catch (e) { return _err(e.message); }
 }
 
+function WB_ensureAlignActions(aiaPath) {
+  try {
+    if (!aiaPath) return _err("No .aia path provided.");
+    var f = new File(aiaPath);
+    if (!f.exists) return _err("Artis_Align.aia not found.");
+    try { app.unloadAction("Artis Align", ""); } catch (eUnload) {}
+    app.loadAction(f);
+    return _ok("Loaded Artis Align shortcuts (Cmd/Ctrl+Shift+F2–F10).");
+  } catch (e) {
+    return _err("Could not auto-load Artis_Align.aia: " + e.message);
+  }
+}
+
 function WB_alignToArtboardAnchor(pos) {
   try {
     var doc = _requireDoc();
