@@ -53,9 +53,18 @@
     alignToArtboardV: "Shift+F11",
     matchWidthToFirst: "Alt+F1",
     matchHeightToFirst: "Alt+F2",
-    batchExportArtboards: "Alt+F9"
+    batchExportArtboards: "Alt+F9",
+    alignAnchor1: "Numpad1",
+    alignAnchor2: "Numpad2",
+    alignAnchor3: "Numpad3",
+    alignAnchor4: "Numpad4",
+    alignAnchor5: "Numpad5",
+    alignAnchor6: "Numpad6",
+    alignAnchor7: "Numpad7",
+    alignAnchor8: "Numpad8",
+    alignAnchor9: "Numpad9"
   };
-  var SHORTCUT_SCHEMA_VER = "2";
+  var SHORTCUT_SCHEMA_VER = "3";
   var shortcuts = loadShortcuts();
 
   /* ========================================================================
@@ -414,7 +423,11 @@
     if (e.shiftKey) parts.push("Shift");
 
     var normalizedKey = key.length === 1 ? key.toUpperCase() : key;
-    if (normalizedKey === " ") normalizedKey = "Space";
+    if (e.code && /^Numpad[0-9]$/.test(e.code)) {
+      normalizedKey = e.code;
+    } else if (normalizedKey === " ") {
+      normalizedKey = "Space";
+    }
     parts.push(normalizedKey);
     return parts.join("+");
   }

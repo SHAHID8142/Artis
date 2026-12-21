@@ -287,6 +287,46 @@ function WB_alignToArtboardV() {
   try { return _alignToArtboard("v"); } catch (e) { return _json(false, e.message); }
 }
 
+function WB_alignToArtboardAnchor(pos) {
+  try {
+    var doc = _getDoc();
+    if (!doc) return _json(false, "Open a document first.");
+    var sel = _getSel(doc, 1);
+    if (!sel) return _json(false, "Select at least one object first.");
+
+    var ab = doc.artboards[doc.artboards.getActiveArtboardIndex()].artboardRect;
+    var abL = ab[0], abT = ab[1], abR = ab[2], abB = ab[3];
+    var abCx = (abL + abR) / 2;
+    var abCy = (abT + abB) / 2;
+
+    var sb = _getSelectionBounds(sel);
+    var sL = sb[0], sT = sb[1], sR = sb[2], sB = sb[3];
+    var sCx = (sL + sR) / 2;
+    var sCy = (sT + sB) / 2;
+
+    var p = String(pos || "mc");
+    var v = p.charAt(0); // t, m, b
+    var h = p.charAt(1); // l, c, r
+
+    var dx = 0;
+    if (h === "l") dx = abL - sL;
+    else if (h === "r") dx = abR - sR;
+    else dx = abCx - sCx;
+
+    var dy = 0;
+    if (v === "t") dy = abT - sT;
+    else if (v === "b") dy = abB - sB;
+    else dy = abCy - sCy;
+
+    for (var i = 0; i < sel.length; i++) {
+      sel[i].translate(dx, dy);
+    }
+    return _json(true, "Aligned to artboard (" + p.toUpperCase() + ").");
+  } catch (e) {
+    return _json(false, "Align anchor failed: " + e.message);
+  }
+}
+
 function WB_matchWidthToFirst(keepProportions) {
   try {
     var doc = _getDoc();
