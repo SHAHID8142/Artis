@@ -98,13 +98,14 @@ if let tap = CGEvent.tapCreate(
 // Mode 2: Carbon RegisterEventHotKey fallback (works without TCC permissions, active only while Illustrator is frontmost)
 var hotKeyRefs: [EventHotKeyRef] = []
 let hkSignature: OSType = 0x4152544E // 'ARTN'
+let eventTarget = GetEventDispatcherTarget()
 
 func registerIllustratorHotKeys() {
     if !hotKeyRefs.isEmpty { return }
     for (idx, entry) in numpadEntries.enumerated() {
         var ref: EventHotKeyRef?
         let hkID = EventHotKeyID(signature: hkSignature, id: UInt32(idx + 1))
-        let status = RegisterEventHotKey(entry.keyCode, 0, hkID, GetApplicationEventTarget(), 0, &ref)
+        let status = RegisterEventHotKey(entry.keyCode, 0, hkID, eventTarget, 0, &ref)
         if status == noErr, let r = ref {
             hotKeyRefs.append(r)
         }
@@ -112,14 +113,23 @@ func registerIllustratorHotKeys() {
 }
 
 func unregisterIllustratorHotKeys() {
+    if hotKeyRefs.isEmpty { return }
     for r in hotKeyRefs {
         UnregisterEventHotKey(r)
     }
     hotKeyRefs.removeAll()
 }
 
+func syncHotKeysWithFrontApp() {
+    if isIllustratorApp(NSWorkspace.shared.frontmostApplication) {
+        registerIllustratorHotKeys()
+    } else {
+        unregisterIllustratorHotKeys()
+    }
+}
+
 var eventSpec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-InstallEventHandler(GetApplicationEventTarget(), { _, eventRef, _ -> OSStatus in
+InstallEventHandler(eventTarget, { _, eventRef, _ -> OSStatus in
     var hkID = EventHotKeyID()
     let err = GetEventParameter(
         eventRef,
@@ -144,7 +154,7 @@ InstallEventHandler(GetApplicationEventTarget(), { _, eventRef, _ -> OSStatus in
 }, 1, &eventSpec, nil, nil)
 
 let app = NSApplication.shared
-app.setActivationPolicy(.prohibited)
+app.setActivationPolicy(.accessory)
 
 NSWorkspace.shared.notificationCenter.addObserver(
     forName: NSWorkspace.didActivateApplicationNotification,
@@ -159,10 +169,11 @@ NSWorkspace.shared.notificationCenter.addObserver(
     }
 }
 
-if isIllustratorApp(NSWorkspace.shared.frontmostApplication) {
-    registerIllustratorHotKeys()
+Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { _ in
+    syncHotKeysWithFrontApp()
 }
 
+syncHotKeysWithFrontApp()
 print("READY")
 fflush(stdout)
 app.run()
