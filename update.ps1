@@ -2,7 +2,8 @@
 $ErrorActionPreference = "Stop"
 
 $repoUrl = "https://github.com/SHAHID8142/Artis.git"
-$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$scriptPath = $MyInvocation.MyCommand.Path
+$scriptDir = if ($scriptPath) { Split-Path -Parent $scriptPath } else { $null }
 
 if ($scriptDir -and (Test-Path (Join-Path $scriptDir ".git"))) {
     $repoDir = $scriptDir
