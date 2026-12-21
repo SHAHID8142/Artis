@@ -492,7 +492,14 @@ function WB_groupSelection() {
  * 4. COLOR & SWATCHES
  * ========================================================================== */
 
+function _unwrapColor(c) {
+  if (!c) return null;
+  if (c.typename === "SpotColor" && c.spot) return c.spot.color;
+  return c;
+}
+
 function _colorKey(c) {
+  c = _unwrapColor(c);
   if (!c) return null;
   if (c.typename === "RGBColor") {
     return "RGB(" + Math.round(c.red) + "," + Math.round(c.green) + "," + Math.round(c.blue) + ")";
@@ -506,91 +513,278 @@ function _colorKey(c) {
   return null;
 }
 
-function _collectColors(item, map) {
+function _colorToRgbTuple(c) {
+  c = _unwrapColor(c);
+  if (!c) return [0, 0, 0];
+  if (c.typename === "RGBColor") {
+    return [Math.round(c.red), Math.round(c.green), Math.round(c.blue)];
+  }
+  if (c.typename === "CMYKColor") {
+    var r = Math.round(255 * (1 - c.cyan / 100) * (1 - c.black / 100));
+    var g = Math.round(255 * (1 - c.magenta / 100) * (1 - c.black / 100));
+    var b = Math.round(255 * (1 - c.yellow / 100) * (1 - c.black / 100));
+    return [r, g, b];
+  }
+  if (c.typename === "GrayColor") {
+    var v = Math.round(255 * (1 - c.gray / 100));
+    return [v, v, v];
+  }
+  return [128, 128, 128];
+}
+
+function _isBlackColor(c) {
+  c = _unwrapColor(c);
+  if (!c) return false;
+  if (c.typename === "CMYKColor") {
+    return c.black >= 85 || (c.cyan >= 60 && c.magenta >= 60 && c.yellow >= 60 && c.black >= 50);
+  }
+  if (c.typename === "RGBColor") {
+    return c.red <= 25 && c.green <= 25 && c.blue <= 25;
+  }
+  if (c.typename === "GrayColor") {
+    return c.gray >= 85;
+  }
+  return false;
+}
+
+function _makeCmy100() {
+  var c = new CMYKColor();
+  c.cyan = 100;
+  c.magenta = 100;
+  c.yellow = 100;
+  c.black = 0;
+  return c;
+}
+
+function _collectColors(item, map, meta) {
+  if (item.locked || item.hidden) return;
   if (item.typename === "PathItem") {
     if (item.filled) {
       var fk = _colorKey(item.fillColor);
-      if (fk && !map[fk]) map[fk] = item.fillColor;
+      if (fk) {
+        if (!map[fk]) map[fk] = { color: _unwrapColor(item.fillColor), count: 0 };
+        map[fk].count++;
+      }
     }
     if (item.stroked) {
       var sk = _colorKey(item.strokeColor);
-      if (sk && !map[sk]) map[sk] = item.strokeColor;
-    }
-  } else if (item.typename === "GroupItem") {
-    for (var i = 0; i < item.pageItems.length; i++) {
-      _collectColors(item.pageItems[i], map);
-    }
-  } else if (item.typename === "CompoundPathItem" && item.pathItems.length > 0) {
-    _collectColors(item.pathItems[0], map);
-  }
-}
-
-function WB_createSwatchesFromSelection() {
-  try {
-    var doc = _getDoc();
-    if (!doc) return _json(false, "Open a document first.");
-    var sel = _getSel(doc, 1);
-    if (!sel) return _json(false, "Select colored objects first.");
-
-    var existing = {};
-    for (var s = 0; s < doc.swatches.length; s++) {
-      var ek = _colorKey(doc.swatches[s].color);
-      if (ek) existing[ek] = true;
-    }
-
-    var map = {};
-    for (var i = 0; i < sel.length; i++) {
-      _collectColors(sel[i], map);
-    }
-
-    var added = 0;
-    for (var key in map) {
-      if (map.hasOwnProperty(key) && !existing[key]) {
-        var sw = doc.swatches.add();
-        sw.name = key;
-        sw.color = map[key];
-        added++;
+      if (sk) {
+        if (!map[sk]) map[sk] = { color: _unwrapColor(item.strokeColor), count: 0 };
+        map[sk].count++;
       }
     }
-    return _json(true, "Added " + added + " new swatch(es).");
-  } catch (e) {
-    return _json(false, "Create swatches failed: " + e.message);
+  } else if (item.typename === "TextFrame") {
+    try {
+      var ca = item.textRange.characterAttributes;
+      if (ca.fillColor && ca.fillColor.typename !== "NoColor") {
+        var tfk = _colorKey(ca.fillColor);
+        if (tfk) {
+          if (!map[tfk]) map[tfk] = { color: _unwrapColor(ca.fillColor), count: 0 };
+          map[tfk].count++;
+        }
+      }
+      if (ca.strokeColor && ca.strokeColor.typename !== "NoColor") {
+        var tsk = _colorKey(ca.strokeColor);
+        if (tsk) {
+          if (!map[tsk]) map[tsk] = { color: _unwrapColor(ca.strokeColor), count: 0 };
+          map[tsk].count++;
+        }
+      }
+    } catch (e1) {}
+  } else if (item.typename === "GroupItem") {
+    for (var i = 0; i < item.pageItems.length; i++) {
+      _collectColors(item.pageItems[i], map, meta);
+    }
+  } else if (item.typename === "CompoundPathItem") {
+    for (var j = 0; j < item.pathItems.length; j++) {
+      _collectColors(item.pathItems[j], map, meta);
+    }
+  } else if (item.typename === "RasterItem" || item.typename === "PlacedItem") {
+    meta.rasterCount++;
   }
 }
 
-function _swapItemColors(item) {
-  var n = 0;
-  if (item.typename === "PathItem") {
-    var wasFilled = item.filled;
-    var wasStroked = item.stroked;
-    var oldFill = item.fillColor;
-    var oldStroke = item.strokeColor;
-    item.filled = wasStroked;
-    item.stroked = wasFilled;
-    if (wasStroked) item.fillColor = oldStroke;
-    if (wasFilled) item.strokeColor = oldFill;
-    return 1;
-  }
-  if (item.typename === "GroupItem") {
-    for (var i = 0; i < item.pageItems.length; i++) n += _swapItemColors(item.pageItems[i]);
-  }
-  if (item.typename === "CompoundPathItem" && item.pathItems.length > 0) {
-    n += _swapItemColors(item.pathItems[0]);
-  }
-  return n;
-}
-
-function WB_swapFillAndStroke() {
+function WB_scanDocumentColors() {
   try {
     var doc = _getDoc();
     if (!doc) return _json(false, "Open a document first.");
-    var sel = _getSel(doc, 1);
-    if (!sel) return _json(false, "Select objects first.");
-    var count = 0;
-    for (var i = 0; i < sel.length; i++) count += _swapItemColors(sel[i]);
-    return _json(true, "Swapped fill and stroke on " + count + " path(s).");
+    var useSel = doc.selection && doc.selection.length > 0;
+    var items = useSel ? doc.selection : doc.pageItems;
+    var map = {};
+    var meta = { rasterCount: 0 };
+
+    if (useSel) {
+      for (var i = 0; i < items.length; i++) _collectColors(items[i], map, meta);
+    } else {
+      for (var l = 0; l < doc.layers.length; l++) {
+        if (doc.layers[l].locked || !doc.layers[l].visible) continue;
+        for (var p = 0; p < doc.layers[l].pageItems.length; p++) {
+          _collectColors(doc.layers[l].pageItems[p], map, meta);
+        }
+      }
+    }
+
+    var arr = [];
+    for (var key in map) {
+      if (map.hasOwnProperty(key)) {
+        var rgb = _colorToRgbTuple(map[key].color);
+        arr.push(
+          '{"key":"' + _esc(key) + '","r":' + rgb[0] + ',"g":' + rgb[1] + ',"b":' + rgb[2] +
+          ',"count":' + map[key].count + ',"isBlack":' + (_isBlackColor(map[key].color) ? "true" : "false") + '}'
+        );
+      }
+    }
+    return '{"ok":true,"scope":"' + (useSel ? "selection" : "document") + '","rasterCount":' + meta.rasterCount + ',"colors":[' + arr.join(",") + ']}';
   } catch (e) {
-    return _json(false, "Swap failed: " + e.message);
+    return _json(false, "Scan colors failed: " + e.message);
+  }
+}
+
+function _nearestColor(srcColor, keptList) {
+  var sRgb = _colorToRgbTuple(srcColor);
+  var best = keptList[0].color;
+  var bestDist = Infinity;
+  for (var i = 0; i < keptList.length; i++) {
+    var kRgb = keptList[i].rgb;
+    var dr = sRgb[0] - kRgb[0];
+    var dg = sRgb[1] - kRgb[1];
+    var db = sRgb[2] - kRgb[2];
+    var d = dr * dr + dg * dg + db * db;
+    if (d < bestDist) {
+      bestDist = d;
+      best = keptList[i].color;
+    }
+  }
+  return best;
+}
+
+function _remapColorValue(c, keptMap, keptList, blackToCmy100) {
+  var k = _colorKey(c);
+  if (!k) return null;
+  if (blackToCmy100 && _isBlackColor(c) && !keptMap[k]) {
+    return _makeCmy100();
+  }
+  if (keptMap[k]) return null;
+  if (keptList.length === 0) return blackToCmy100 && _isBlackColor(c) ? _makeCmy100() : null;
+  return _nearestColor(c, keptList);
+}
+
+function _applyColorLimitToItem(item, keptMap, keptList, blackToCmy100, stats) {
+  if (item.locked || item.hidden) return;
+  if (item.typename === "PathItem") {
+    if (item.filled) {
+      var nf = _remapColorValue(item.fillColor, keptMap, keptList, blackToCmy100);
+      if (nf) { item.fillColor = nf; stats.changed++; }
+    }
+    if (item.stroked) {
+      var ns = _remapColorValue(item.strokeColor, keptMap, keptList, blackToCmy100);
+      if (ns) { item.strokeColor = ns; stats.changed++; }
+    }
+  } else if (item.typename === "TextFrame") {
+    try {
+      var ca = item.textRange.characterAttributes;
+      if (ca.fillColor && ca.fillColor.typename !== "NoColor") {
+        var ntf = _remapColorValue(ca.fillColor, keptMap, keptList, blackToCmy100);
+        if (ntf) { ca.fillColor = ntf; stats.changed++; }
+      }
+      if (ca.strokeColor && ca.strokeColor.typename !== "NoColor") {
+        var nts = _remapColorValue(ca.strokeColor, keptMap, keptList, blackToCmy100);
+        if (nts) { ca.strokeColor = nts; stats.changed++; }
+      }
+    } catch (e1) {}
+  } else if (item.typename === "GroupItem") {
+    for (var i = 0; i < item.pageItems.length; i++) {
+      _applyColorLimitToItem(item.pageItems[i], keptMap, keptList, blackToCmy100, stats);
+    }
+  } else if (item.typename === "CompoundPathItem") {
+    for (var j = 0; j < item.pathItems.length; j++) {
+      _applyColorLimitToItem(item.pathItems[j], keptMap, keptList, blackToCmy100, stats);
+    }
+  }
+}
+
+function WB_applyColorLimit(keptKeysJoined, blackToCmy100, expandEffects, traceImages) {
+  try {
+    var doc = _getDoc();
+    if (!doc) return _json(false, "Open a document first.");
+    var useSel = doc.selection && doc.selection.length > 0;
+
+    if (expandEffects === true || expandEffects === "true") {
+      try {
+        if (!useSel) app.executeMenuCommand("selectall");
+        app.executeMenuCommand("expandStyle");
+      } catch (expErr) {}
+    }
+
+    var keptKeysArr = keptKeysJoined ? String(keptKeysJoined).split("|") : [];
+    var keptSet = {};
+    for (var k = 0; k < keptKeysArr.length; k++) {
+      if (keptKeysArr[k]) keptSet[keptKeysArr[k]] = true;
+    }
+
+    if (traceImages === true || traceImages === "true") {
+      var targetMax = Math.max(2, keptKeysArr.length || 3);
+      var rasters = [];
+      for (var r = 0; r < doc.rasterItems.length; r++) {
+        if (!doc.rasterItems[r].locked && !doc.rasterItems[r].hidden) rasters.push(doc.rasterItems[r]);
+      }
+      for (var p = 0; p < doc.placedItems.length; p++) {
+        if (!doc.placedItems[p].locked && !doc.placedItems[p].hidden) rasters.push(doc.placedItems[p]);
+      }
+      for (var t = 0; t < rasters.length; t++) {
+        try {
+          var pluginItem = rasters[t].trace();
+          pluginItem.tracing.tracingOptions.palette = TracingPaletteType.LIMITED;
+          pluginItem.tracing.tracingOptions.maxColors = targetMax;
+          pluginItem.tracing.expandTracing();
+        } catch (trErr) {}
+      }
+    }
+
+    /* Collect actual color objects for kept keys */
+    var allMap = {};
+    var meta = { rasterCount: 0 };
+    if (useSel && doc.selection && doc.selection.length > 0) {
+      for (var s = 0; s < doc.selection.length; s++) _collectColors(doc.selection[s], allMap, meta);
+    } else {
+      for (var l = 0; l < doc.layers.length; l++) {
+        if (doc.layers[l].locked || !doc.layers[l].visible) continue;
+        for (var pi = 0; pi < doc.layers[l].pageItems.length; pi++) {
+          _collectColors(doc.layers[l].pageItems[pi], allMap, meta);
+        }
+      }
+    }
+
+    var keptList = [];
+    for (var key in keptSet) {
+      if (keptSet.hasOwnProperty(key) && allMap[key]) {
+        keptList.push({
+          key: key,
+          color: allMap[key].color,
+          rgb: _colorToRgbTuple(allMap[key].color)
+        });
+      }
+    }
+
+    var doCmy100 = blackToCmy100 === true || blackToCmy100 === "true";
+    var stats = { changed: 0 };
+
+    if (useSel && doc.selection && doc.selection.length > 0) {
+      for (var si = 0; si < doc.selection.length; si++) {
+        _applyColorLimitToItem(doc.selection[si], keptSet, keptList, doCmy100, stats);
+      }
+    } else {
+      for (var li = 0; li < doc.layers.length; li++) {
+        if (doc.layers[li].locked || !doc.layers[li].visible) continue;
+        for (var lpi = 0; lpi < doc.layers[li].pageItems.length; lpi++) {
+          _applyColorLimitToItem(doc.layers[li].pageItems[lpi], keptSet, keptList, doCmy100, stats);
+        }
+      }
+    }
+
+    return _json(true, "Converted " + stats.changed + " color(s)" + (doCmy100 ? " (Black -> CMY 100)" : "") + ".");
+  } catch (e) {
+    return _json(false, "Color limit failed: " + e.message);
   }
 }
 

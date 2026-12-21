@@ -2,14 +2,29 @@
   var cs = new CSInterface();
   var toastStack = document.getElementById("artis-toast-stack");
   var themeBtn = document.getElementById("btn-theme-mode");
-  var gapUnitLabel = document.getElementById("gap-unit-label");
   var spacingGapInput = document.getElementById("spacing-gap");
   var lockPropBtn = document.getElementById("btn-lock-proportions");
   var tooltipEl = document.getElementById("artis-tooltip");
   var shortcutListEl = document.getElementById("shortcut-list");
   var resetShortcutsBtn = document.getElementById("btn-reset-shortcuts");
-  var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
-  var panels = Array.prototype.slice.call(document.querySelectorAll('[role="tabpanel"]'));
+
+  /* Overlays */
+  var openMoreBtn = document.getElementById("btn-open-more");
+  var openColorLimitBtn = document.getElementById("btn-open-color-limit");
+  var openShortcutsBtn = document.getElementById("btn-open-shortcuts");
+  var overlayMore = document.getElementById("overlay-more");
+  var overlayColorLimit = document.getElementById("overlay-color-limit");
+  var overlayShortcuts = document.getElementById("overlay-shortcuts");
+
+  /* Color Limiter elements */
+  var btnScanColors = document.getElementById("btn-scan-colors");
+  var btnApplyColorLimit = document.getElementById("btn-apply-color-limit");
+  var colorChipsList = document.getElementById("color-chips-list");
+  var colorScanScope = document.getElementById("color-scan-scope");
+  var optBlackCmy100 = document.getElementById("opt-black-cmy100");
+  var optExpandEffects = document.getElementById("opt-expand-effects");
+  var optTraceImages = document.getElementById("opt-trace-images");
+  var labelTraceImages = document.getElementById("label-trace-images");
 
   var isMac = /Mac|iPod|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
   var isBusy = false;
@@ -22,62 +37,26 @@
     if (savedLock === "false") lockProportions = false;
   } catch (e) {}
 
-  function syncLockButton() {
-    if (!lockPropBtn) return;
-    lockPropBtn.setAttribute("aria-pressed", lockProportions ? "true" : "false");
-    lockPropBtn.setAttribute("data-tip", lockProportions ? "Constrain proportions (On)" : "Constrain proportions (Off)");
-  }
-
-  if (lockPropBtn) {
-    syncLockButton();
-    lockPropBtn.addEventListener("click", function () {
-      lockProportions = !lockProportions;
-      try {
-        localStorage.setItem("artis_lock_proportions", lockProportions ? "true" : "false");
-      } catch (e) {}
-      syncLockButton();
-      lockPropBtn.blur();
-      setStatus(lockProportions ? "Proportions locked for Match W / H" : "Proportions unlocked for Match W / H", "idle");
-    });
-  }
-
-  if (spacingGapInput) {
-    spacingGapInput.addEventListener("input", function () {
-      gapUserEdited = true;
-    });
-  }
-
-  function refreshDocumentUnits() {
-    if (!cs.isInCEP() || !gapUnitLabel) return;
-    cs.evalScript("WB_getDocumentUnits()", function (raw) {
-      try {
-        var res = JSON.parse(raw);
-        if (res && res.unit) {
-          gapUnitLabel.textContent = "Gap (" + res.unit + ")";
-          if (!gapUserEdited && spacingGapInput) {
-            var defaultByUnit = { "in": "0.25", "cm": "0.5", "mm": "5", "pc": "1", "pt": "16", "px": "16", "Q": "20" };
-            if (defaultByUnit[res.unit]) {
-              spacingGapInput.value = defaultByUnit[res.unit];
-            }
-          }
-        }
-      } catch (e) {}
-    });
-  }
-
   var DEFAULT_SHORTCUTS = {
     openFindAndReplace: "Mod+F",
     fitArtboardToArtwork: "Mod+Shift+A"
   };
-
   var shortcuts = loadShortcuts();
 
+  /* ========================================================================
+   * TOAST FEEDBACK
+   * ====================================================================== */
   function setStatus(message, state) {
     if (!toastStack || !message) return;
     var kind = state || "idle";
 
-    /* Deduplicate identical visible toast */
-    var existing = toastStack.querySelector('.toast[data-msg="' + message.replace(/"/g, '\\"') + '"]');
+    var existing = null;
+    for (var i = 0; i < toastStack.children.length; i++) {
+      if (toastStack.children[i].getAttribute("data-msg") === message) {
+        existing = toastStack.children[i];
+        break;
+      }
+    }
     if (existing) {
       var cnt = parseInt(existing.getAttribute("data-count") || "1", 10) + 1;
       existing.setAttribute("data-count", String(cnt));
@@ -93,7 +72,6 @@
       return;
     }
 
-    /* Cap stack at 3 */
     while (toastStack.children.length >= 3) {
       toastStack.removeChild(toastStack.firstChild);
     }
@@ -138,13 +116,59 @@
   }
 
   /* ========================================================================
+   * PROPORTION LOCK & DOCUMENT UNITS
+   * ====================================================================== */
+  function syncLockButton() {
+    if (!lockPropBtn) return;
+    lockPropBtn.setAttribute("aria-pressed", lockProportions ? "true" : "false");
+    lockPropBtn.setAttribute("data-tip", lockProportions ? "Constrain proportions (On)" : "Constrain proportions (Off)");
+  }
+
+  if (lockPropBtn) {
+    syncLockButton();
+    lockPropBtn.addEventListener("click", function () {
+      lockProportions = !lockProportions;
+      try {
+        localStorage.setItem("artis_lock_proportions", lockProportions ? "true" : "false");
+      } catch (e) {}
+      syncLockButton();
+      setStatus(lockProportions ? "Proportions locked for Match W / H" : "Proportions unlocked for Match W / H", "idle");
+    });
+  }
+
+  if (spacingGapInput) {
+    spacingGapInput.addEventListener("input", function () {
+      gapUserEdited = true;
+    });
+    spacingGapInput.addEventListener("focus", function () {
+      refreshDocumentUnits();
+    });
+  }
+
+  function refreshDocumentUnits() {
+    if (!cs.isInCEP() || !spacingGapInput) return;
+    cs.evalScript("WB_getDocumentUnits()", function (raw) {
+      try {
+        var res = JSON.parse(raw);
+        if (res && res.unit) {
+          spacingGapInput.setAttribute("data-tip", "Gap (" + res.unit + ")");
+          if (!gapUserEdited) {
+            var defaultByUnit = { "in": "0.25", "cm": "0.5", "mm": "5", "pc": "1", "pt": "16", "px": "16", "Q": "20" };
+            if (defaultByUnit[res.unit]) {
+              spacingGapInput.value = defaultByUnit[res.unit];
+            }
+          }
+        }
+      } catch (e) {}
+    });
+  }
+
+  /* ========================================================================
    * THEME (Auto / Dark / Light)
    * ====================================================================== */
   function getHostLuminanceTheme() {
     var env = cs.getHostEnvironment();
-    if (!env || !env.appSkinInfo || !env.appSkinInfo.panelBackgroundColor) {
-      return null;
-    }
+    if (!env || !env.appSkinInfo || !env.appSkinInfo.panelBackgroundColor) return null;
     var c = env.appSkinInfo.panelBackgroundColor.color;
     if (!c) return null;
     var luminance = (0.299 * c.red + 0.587 * c.green + 0.114 * c.blue) / 255;
@@ -153,20 +177,13 @@
 
   function applyTheme() {
     var mode = "auto";
-    try {
-      mode = localStorage.getItem("artis_theme_mode") || "auto";
-    } catch (e) {}
-
+    try { mode = localStorage.getItem("artis_theme_mode") || "auto"; } catch (e) {}
     var resolved = mode;
     if (mode === "auto") {
       resolved = getHostLuminanceTheme() || (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
     }
-
     document.documentElement.setAttribute("data-theme", resolved);
-    try {
-      localStorage.setItem("artis_theme_resolved", resolved);
-    } catch (e) {}
-
+    try { localStorage.setItem("artis_theme_resolved", resolved); } catch (e) {}
     var labelMap = { auto: "Auto", dark: "Dark", light: "Light" };
     themeBtn.textContent = labelMap[mode] || "Auto";
   }
@@ -174,50 +191,140 @@
   themeBtn.addEventListener("click", function () {
     var order = ["auto", "dark", "light"];
     var current = "auto";
-    try {
-      current = localStorage.getItem("artis_theme_mode") || "auto";
-    } catch (e) {}
+    try { current = localStorage.getItem("artis_theme_mode") || "auto"; } catch (e) {}
     var next = order[(order.indexOf(current) + 1) % order.length];
-    try {
-      localStorage.setItem("artis_theme_mode", next);
-    } catch (e) {}
+    try { localStorage.setItem("artis_theme_mode", next); } catch (e) {}
     applyTheme();
   });
 
   /* ========================================================================
-   * TABS (APG Keyboard Mechanics)
+   * OVERLAYS (More / Color Limiter / Shortcuts)
    * ====================================================================== */
-  function activateTab(tab, focusTab) {
+  function closeAllOverlays() {
     recordingActionId = null;
-    tabs.forEach(function (t) {
-      var selected = t === tab;
-      t.setAttribute("aria-selected", selected ? "true" : "false");
-      t.setAttribute("tabindex", selected ? "0" : "-1");
+    [overlayMore, overlayColorLimit, overlayShortcuts].forEach(function (el) {
+      if (el) el.hidden = true;
     });
-    panels.forEach(function (p) {
-      p.hidden = p.id !== tab.getAttribute("aria-controls");
-    });
-    if (focusTab) tab.focus();
-    if (tab.id === "tab-align") refreshDocumentUnits();
-    renderShortcutManager();
+    if (openMoreBtn) openMoreBtn.setAttribute("aria-expanded", "false");
+    if (openColorLimitBtn) openColorLimitBtn.setAttribute("aria-expanded", "false");
   }
 
-  tabs.forEach(function (tab, index) {
-    tab.addEventListener("click", function () {
-      activateTab(tab, false);
+  function openOverlay(overlay, triggerBtn) {
+    var wasHidden = overlay.hidden;
+    closeAllOverlays();
+    if (wasHidden) {
+      overlay.hidden = false;
+      if (triggerBtn) triggerBtn.setAttribute("aria-expanded", "true");
+    }
+  }
+
+  if (openMoreBtn) {
+    openMoreBtn.addEventListener("click", function () {
+      openOverlay(overlayMore, openMoreBtn);
     });
-    tab.addEventListener("keydown", function (e) {
-      var nextIndex = null;
-      if (e.key === "ArrowRight") nextIndex = (index + 1) % tabs.length;
-      else if (e.key === "ArrowLeft") nextIndex = (index - 1 + tabs.length) % tabs.length;
-      else if (e.key === "Home") nextIndex = 0;
-      else if (e.key === "End") nextIndex = tabs.length - 1;
-      if (nextIndex !== null) {
-        e.preventDefault();
-        activateTab(tabs[nextIndex], true);
+  }
+
+  if (openColorLimitBtn) {
+    openColorLimitBtn.addEventListener("click", function () {
+      openOverlay(overlayColorLimit, openColorLimitBtn);
+      if (!overlayColorLimit.hidden) {
+        scanColors();
       }
     });
+  }
+
+  if (openShortcutsBtn) {
+    openShortcutsBtn.addEventListener("click", function () {
+      openOverlay(overlayShortcuts, openMoreBtn);
+      renderShortcutManager();
+    });
+  }
+
+  document.addEventListener("click", function (e) {
+    var closeTarget = e.target.closest("[data-close-overlay]");
+    if (closeTarget) {
+      closeAllOverlays();
+    }
   });
+
+  /* ========================================================================
+   * PRINT COLOR LIMITER
+   * ====================================================================== */
+  function scanColors() {
+    if (!cs.isInCEP()) {
+      colorScanScope.textContent = "(preview)";
+      return;
+    }
+    colorChipsList.innerHTML = '<span class="swatch-tag">Scanning...</span>';
+    cs.evalScript("WB_scanDocumentColors()", function (raw) {
+      try {
+        var res = JSON.parse(raw);
+        if (!res.ok) {
+          colorChipsList.innerHTML = '<span class="swatch-tag">' + (res.message || "Scan failed") + '</span>';
+          setStatus(res.message || "Scan failed", "error");
+          return;
+        }
+        colorScanScope.textContent = "(" + res.scope + ": " + res.colors.length + " colors)";
+        if (labelTraceImages) {
+          labelTraceImages.textContent = res.rasterCount > 0 ? "Trace images (" + res.rasterCount + ")" : "Trace images";
+        }
+        colorChipsList.innerHTML = "";
+        if (res.colors.length === 0) {
+          colorChipsList.innerHTML = '<span class="swatch-tag">No vector/text colors found.</span>';
+          return;
+        }
+        res.colors.forEach(function (c, idx) {
+          var lbl = document.createElement("label");
+          lbl.className = "swatch-chip";
+
+          var cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.value = c.key;
+          cb.checked = idx < 3 && !c.isBlack;
+
+          var dot = document.createElement("span");
+          dot.className = "swatch-dot";
+          dot.style.background = "rgb(" + c.r + "," + c.g + "," + c.b + ")";
+
+          var name = document.createElement("span");
+          name.textContent = c.key;
+
+          var tag = document.createElement("span");
+          tag.className = "swatch-tag";
+          tag.textContent = "(" + c.count + ")" + (c.isBlack ? " Black" : "");
+
+          lbl.appendChild(cb);
+          lbl.appendChild(dot);
+          lbl.appendChild(name);
+          lbl.appendChild(tag);
+          colorChipsList.appendChild(lbl);
+        });
+      } catch (e) {
+        colorChipsList.innerHTML = '<span class="swatch-tag">Could not read colors.</span>';
+      }
+    });
+  }
+
+  if (btnScanColors) {
+    btnScanColors.addEventListener("click", scanColors);
+  }
+
+  if (btnApplyColorLimit) {
+    btnApplyColorLimit.addEventListener("click", function () {
+      var checked = Array.prototype.slice.call(colorChipsList.querySelectorAll('input[type="checkbox"]:checked'));
+      var keptKeys = checked.map(function (cb) { return cb.value; }).join("|");
+      var doBlack = optBlackCmy100 ? optBlackCmy100.checked : true;
+      var doExpand = optExpandEffects ? optExpandEffects.checked : true;
+      var doTrace = optTraceImages ? optTraceImages.checked : false;
+
+      if (!keptKeys && !doBlack) {
+        setStatus("Check at least one color to keep (or enable Black → CMY 100).", "error");
+        return;
+      }
+
+      runHostAction(btnApplyColorLimit, "applyColorLimit", [keptKeys, doBlack, doExpand, doTrace]);
+    });
+  }
 
   /* ========================================================================
    * IN-PANEL CUSTOM SHORTCUTS
@@ -225,9 +332,7 @@
   function loadShortcuts() {
     try {
       var raw = localStorage.getItem("artis_shortcuts");
-      if (raw) {
-        return JSON.parse(raw);
-      }
+      if (raw) return JSON.parse(raw);
     } catch (e) {}
     return Object.assign({}, DEFAULT_SHORTCUTS);
   }
@@ -247,9 +352,7 @@
   function eventToCombo(e) {
     var key = e.key;
     if (!key) return null;
-    if (key === "Control" || key === "Shift" || key === "Alt" || key === "Meta") {
-      return null;
-    }
+    if (key === "Control" || key === "Shift" || key === "Alt" || key === "Meta") return null;
     var parts = [];
     if (isMac ? e.metaKey : e.ctrlKey) parts.push("Mod");
     if (isMac && e.ctrlKey) parts.push("Ctrl");
@@ -280,12 +383,6 @@
       act.button.setAttribute("data-tip-kbd", display);
       act.button.removeAttribute("title");
     });
-    var badges = Array.prototype.slice.call(document.querySelectorAll("[data-kbd]"));
-    badges.forEach(function (el) {
-      var id = el.getAttribute("data-kbd");
-      var combo = shortcuts[id] || "";
-      el.textContent = formatComboForDisplay(combo);
-    });
   }
 
   /* Instant hover / focus tooltip */
@@ -311,9 +408,7 @@
     left = Math.max(6, Math.min(left, window.innerWidth - tipRect.width - 6));
 
     var top = rect.top - tipRect.height - 6;
-    if (top < 4) {
-      top = rect.bottom + 6;
-    }
+    if (top < 4) top = rect.bottom + 6;
     tooltipEl.style.left = Math.round(left) + "px";
     tooltipEl.style.top = Math.round(top) + "px";
   }
@@ -330,9 +425,7 @@
   });
   document.addEventListener("mouseout", function (e) {
     var btn = e.target.closest("[data-tip]");
-    if (btn && (!e.relatedTarget || !btn.contains(e.relatedTarget))) {
-      hideTooltip();
-    }
+    if (btn && (!e.relatedTarget || !btn.contains(e.relatedTarget))) hideTooltip();
   });
   document.addEventListener("focusin", function (e) {
     var btn = e.target.closest("[data-tip]");
@@ -362,7 +455,6 @@
       recBtn.textContent = recordingActionId === act.id
         ? "Press keys..."
         : (formatComboForDisplay(shortcuts[act.id]) || "Set key");
-      recBtn.title = "Click and press a key combination (Esc to cancel)";
       recBtn.addEventListener("click", function () {
         recordingActionId = recordingActionId === act.id ? null : act.id;
         renderShortcutManager();
@@ -375,7 +467,6 @@
       clearBtn.type = "button";
       clearBtn.className = "shortcut-clear";
       clearBtn.textContent = "×";
-      clearBtn.title = "Clear shortcut for " + act.label;
       clearBtn.setAttribute("aria-label", "Clear shortcut for " + act.label);
       clearBtn.addEventListener("click", function () {
         delete shortcuts[act.id];
@@ -416,28 +507,28 @@
       var combo = eventToCombo(e);
       if (!combo) return;
 
-      /* Conflict check */
       for (var existingId in shortcuts) {
         if (shortcuts.hasOwnProperty(existingId) && existingId !== recordingActionId && shortcuts[existingId] === combo) {
-          setStatus(formatComboForDisplay(combo) + " is already assigned. Clear it first or pick another.", "error");
+          setStatus(formatComboForDisplay(combo) + " is already assigned.", "error");
           return;
         }
       }
 
       shortcuts[recordingActionId] = combo;
-      var savedId = recordingActionId;
       recordingActionId = null;
       saveShortcuts();
       renderShortcutManager();
-      setStatus("Assigned " + formatComboForDisplay(combo) + " to " + savedId, "success");
+      setStatus("Assigned " + formatComboForDisplay(combo), "success");
       return;
     }
 
-    /* Ignore shortcuts while typing in inputs */
-    var tag = document.activeElement && document.activeElement.tagName;
-    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") {
+    if (e.key === "Escape") {
+      closeAllOverlays();
       return;
     }
+
+    var tag = document.activeElement && document.activeElement.tagName;
+    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
 
     var pressed = eventToCombo(e);
     if (!pressed) return;
@@ -446,15 +537,15 @@
       if (shortcuts.hasOwnProperty(actionId) && shortcuts[actionId] === pressed) {
         e.preventDefault();
         var targetBtn = document.querySelector('[data-shortcut-id="' + actionId + '"], [data-action="' + actionId + '"]');
-        if (targetBtn) {
-          targetBtn.click();
-        }
+        if (targetBtn) targetBtn.click();
         return;
       }
     }
   });
 
-  /* Safe ExtendScript runner */
+  /* ========================================================================
+   * EXTENDSCRIPT EXECUTION
+   * ====================================================================== */
   function runHostAction(button, fnName, args) {
     if (isBusy) return;
     isBusy = true;
@@ -471,9 +562,7 @@
       isBusy = false;
       button.removeAttribute("aria-busy");
       button.disabled = false;
-      if (document.activeElement === button) {
-        button.blur();
-      }
+      if (document.activeElement === button) button.blur();
 
       if (!rawResult || rawResult === "EvalScript error.") {
         setStatus("Illustrator could not run that command.", "error");
@@ -527,7 +616,7 @@
     });
   }
 
-  /* Prevent tool/tab buttons from holding keyboard focus on click */
+  /* Prevent tool/pill buttons from holding focus on click */
   document.addEventListener("mousedown", function (e) {
     var btn = e.target.closest("button");
     if (btn && !btn.classList.contains("shortcut-record")) {
@@ -535,7 +624,6 @@
     }
   });
 
-  /* Release button focus when mouse leaves panel or Enter is pressed in inputs */
   document.addEventListener("mouseleave", function () {
     var active = document.activeElement;
     if (active && active.tagName !== "INPUT" && active.tagName !== "SELECT" && active.tagName !== "TEXTAREA") {
@@ -559,5 +647,4 @@
   }
   applyTheme();
   syncShortcutBadges();
-  renderShortcutManager();
 })();

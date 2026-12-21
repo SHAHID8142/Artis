@@ -30,8 +30,8 @@
           <Menu>Artis</Menu>
           <Geometry>
             <Size>
-              <Height>84</Height>
-              <Width>960</Width>
+              <Height>76</Height>
+              <Width>1040</Width>
             </Size>
             <MinSize>
               <Height>64</Height>

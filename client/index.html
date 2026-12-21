@@ -19,12 +19,9 @@
   <div class="strip-shell">
     <header class="strip-topbar">
       <div class="brand" aria-label="Artis">
-        <svg class="brand-logo" viewBox="0 0 132 36" height="22" role="img" aria-label="Artis">
-          <!-- Stylized A -->
+        <svg class="brand-logo" viewBox="0 0 132 36" height="15" role="img" aria-label="Artis">
           <path d="M2 34 L12.5 4.5 C13.3 2.3 15.1 1 17.2 1 C19.3 1 21.1 2.3 21.9 4.5 L32.5 34 L25.6 34 L17.2 9.5 L8.8 34 Z" fill="currentColor"/>
-          <!-- Orange swoosh across A -->
           <path d="M1.5 34 C9.5 23.5 21 19 33.5 18.2 C23 21.5 14 27 8.5 34 Z" fill="#f26711"/>
-          <!-- Wordmark "Artis" with orange dot on i -->
           <text x="41" y="29" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="27" font-weight="700" letter-spacing="-0.5" fill="currentColor">Art</text>
           <rect x="85.5" y="13" width="4.6" height="16" rx="0.5" fill="currentColor"/>
           <circle cx="87.8" cy="7.5" r="3.1" fill="#f26711"/>
@@ -32,141 +29,91 @@
         </svg>
       </div>
 
-      <nav class="tab-bar" role="tablist" aria-label="Artis tools">
-        <button class="tab-btn" role="tab" id="tab-quick" aria-selected="true" aria-controls="panel-quick" tabindex="0">Quick</button>
-        <button class="tab-btn" role="tab" id="tab-align" aria-selected="false" aria-controls="panel-align" tabindex="-1">Align</button>
-        <button class="tab-btn" role="tab" id="tab-type" aria-selected="false" aria-controls="panel-type" tabindex="-1">Type</button>
-        <button class="tab-btn" role="tab" id="tab-layers" aria-selected="false" aria-controls="panel-layers" tabindex="-1">Layers</button>
-        <button class="tab-btn" role="tab" id="tab-color" aria-selected="false" aria-controls="panel-color" tabindex="-1">Color</button>
-        <button class="tab-btn" role="tab" id="tab-shortcuts" aria-selected="false" aria-controls="panel-shortcuts" tabindex="-1">Shortcuts</button>
-      </nav>
-
-      <div class="topbar-right">
+      <div class="topbar-actions">
+        <button type="button" class="pill-btn" id="btn-open-color-limit" aria-expanded="false" aria-controls="overlay-color-limit" data-tip="Print Color Limiter (reduce to N colors + Black to CMY 100)">Color Limiter</button>
+        <button type="button" class="pill-btn" id="btn-open-more" aria-expanded="false" aria-controls="overlay-more" data-tip="Pre-press, Layers, Text & Shortcuts">More ▾</button>
         <button type="button" class="theme-btn" id="btn-theme-mode" title="Switch theme mode (Auto / Dark / Light)">Auto</button>
       </div>
     </header>
 
+    <!-- MAIN DAILY QUICK BAR (No Tabs) -->
     <main class="strip-body">
-      <!-- QUICK MACROS (Find & Replace first) -->
-      <section class="tab-panel" id="panel-quick" role="tabpanel" aria-labelledby="tab-quick">
+      <section class="tab-panel" id="panel-quick">
+        <!-- 1. Daily Actions -->
         <div class="tool-group">
           <span class="group-label">Actions</span>
           <div class="group-row">
             <button class="btn btn-icon-only btn-primary" data-action="openFindAndReplace" data-label="Find and replace" aria-label="Find and replace">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M14 4a1 1 0 0 1 1-1" />
-  <path d="M15 10a1 1 0 0 1-1-1" />
-  <path d="M21 4a1 1 0 0 0-1-1" />
-  <path d="M21 9a1 1 0 0 1-1 1" />
-  <path d="m3 7 3 3 3-3" />
-  <path d="M6 10V5a2 2 0 0 1 2-2h2" />
-  <rect x="3" y="14" width="7" height="7" rx="1" />
-</svg>
+              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4a2 2 0 0 1 2-2"/><path d="M16 10a2 2 0 0 1-2-2"/><path d="M20 2a2 2 0 0 1 2 2"/><path d="M22 8a2 2 0 0 1-2 2"/><path d="m3 7 3 3 3-3"/><path d="M6 10V5a3 3 0 0 1 3-3h1"/><rect x="2" y="14" width="8" height="8" rx="2"/></svg>
             </button>
             <button class="btn btn-icon-only" data-action="fitArtboardToArtwork" data-label="Fit artboard" aria-label="Fit artboard">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M3 7V5a2 2 0 0 1 2-2h2" />
-  <path d="M17 3h2a2 2 0 0 1 2 2v2" />
-  <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
-  <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
-</svg>
+              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg>
             </button>
             <button class="btn btn-icon-only" data-action="expandAppearance" data-label="Expand appearance" aria-label="Expand appearance">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="m15 15 6 6" />
-  <path d="m15 9 6-6" />
-  <path d="M21 16v5h-5" />
-  <path d="M21 8V3h-5" />
-  <path d="M3 16v5h5" />
-  <path d="m3 21 6-6" />
-  <path d="M3 8V3h5" />
-  <path d="M9 9 3 3" />
-</svg>
+              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 15 6 6"/><path d="m15 9 6-6"/><path d="M21 16v5h-5"/><path d="M21 8V3h-5"/><path d="M3 16v5h5"/><path d="m3 21 6-6"/><path d="M3 8V3h5"/><path d="M9 9 3 3"/></svg>
             </button>
             <button class="btn btn-icon-only" data-action="selectSameFill" data-label="Select same fill" aria-label="Select same fill">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M11 7 6 2" />
-  <path d="M18.992 12H2.041" />
-  <path d="M21.145 18.38A3.34 3.34 0 0 1 20 16.5a3.3 3.3 0 0 1-1.145 1.88c-.575.46-.855 1.02-.855 1.595A2 2 0 0 0 20 22a2 2 0 0 0 2-2.025c0-.58-.285-1.13-.855-1.595" />
-  <path d="m8.5 4.5 2.148-2.148a1.205 1.205 0 0 1 1.704 0l7.296 7.296a1.205 1.205 0 0 1 0 1.704l-7.592 7.592a3.615 3.615 0 0 1-5.112 0l-3.888-3.888a3.615 3.615 0 0 1 0-5.112L5.67 7.33" />
-</svg>
+              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m19 11-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2c.8.8 2 .8 2.8 0L19 11Z"/><path d="m5 2 5 5"/><path d="M2 13h15"/><path d="M22 20a2 2 0 1 1-4 0c0-1.6 1.7-2.4 2-4 .3 1.6 2 2.4 2 4Z"/></svg>
             </button>
             <button class="btn btn-icon-only" data-action="selectSameStroke" data-label="Select same stroke" aria-label="Select same stroke">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M5 3a2 2 0 0 0-2 2" />
-  <path d="M19 3a2 2 0 0 1 2 2" />
-  <path d="M21 19a2 2 0 0 1-2 2" />
-  <path d="M5 21a2 2 0 0 1-2-2" />
-  <path d="M9 3h1" />
-  <path d="M9 21h1" />
-  <path d="M14 3h1" />
-  <path d="M14 21h1" />
-  <path d="M3 9v1" />
-  <path d="M21 9v1" />
-  <path d="M3 14v1" />
-  <path d="M21 14v1" />
-</svg>
+              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3a2 2 0 0 0-2 2"/><path d="M19 3a2 2 0 0 1 2 2"/><path d="M21 19a2 2 0 0 1-2 2"/><path d="M5 21a2 2 0 0 1-2-2"/><path d="M9 3h1"/><path d="M9 21h1"/><path d="M14 3h1"/><path d="M14 21h1"/><path d="M3 9v1"/><path d="M21 9v1"/><path d="M3 14v1"/><path d="M21 14v1"/></svg>
             </button>
             <button class="btn btn-icon-only" data-action="selectSameFillAndStroke" data-label="Select same fill and stroke" aria-label="Select same fill and stroke">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M11 17a4 4 0 0 1-8 0V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2Z" />
-  <path d="M16.7 13H19a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H7" />
-  <path d="M7 17h.01" />
-  <path d="m11 8 2.3-2.3a2.4 2.4 0 0 1 3.404.004L18.6 7.6a2.4 2.4 0 0 1 .026 3.434L9.9 19.8" />
-</svg>
+              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 17a4 4 0 0 1-8 0V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2Z"/><path d="M16.7 13H19a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H7"/><path d="M7 17h.01"/><path d="m11 8 2.3-2.3a2.4 2.4 0 0 1 3.404.004L18.6 7.6a2.4 2.4 0 0 1 .026 3.434L9.9 19.8"/></svg>
             </button>
           </div>
         </div>
+
+        <!-- 2. Align & Size (Daily) -->
         <div class="tool-group">
-          <span class="group-label">Cleanup &amp; View</span>
+          <span class="group-label">Align &amp; Size</span>
           <div class="group-row">
-            <button class="btn btn-icon-only" data-action="removeEmptyTextFrames" data-label="Remove empty text" aria-label="Remove empty text">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M4 7V4h16v3" />
-  <path d="M5 20h6" />
-  <path d="M13 4 8 20" />
-  <path d="m15 15 5 5" />
-  <path d="m20 15-5 5" />
-</svg>
+            <button class="btn btn-icon-only" data-action="centerOnArtboard" data-label="Center on artboard" aria-label="Center on artboard">
+              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="22" x2="18" y1="12" y2="12"/><line x1="6" x2="2" y1="12" y2="12"/><line x1="12" x2="12" y1="6" y2="2"/><line x1="12" x2="12" y1="22" y2="18"/></svg>
             </button>
-            <button class="btn btn-icon-only" data-action="removeAllGuides" data-label="Remove all guides" aria-label="Remove all guides">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z" />
-  <path d="m14.5 12.5 2-2" />
-  <path d="m11.5 9.5 2-2" />
-  <path d="m8.5 6.5 2-2" />
-  <path d="m17.5 15.5 2-2" />
-</svg>
+            <button class="btn btn-icon-only" data-action="alignToArtboardH" data-label="Center horizontal" aria-label="Center horizontal">
+              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20"/><path d="M8 10H4a2 2 0 0 1-2-2V6c0-1.1.9-2 2-2h4"/><path d="M16 10h4a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-4"/><path d="M8 20H7a2 2 0 0 1-2-2v-2c0-1.1.9-2 2-2h1"/><path d="M16 14h1a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-1"/></svg>
             </button>
-            <button class="btn btn-icon-only" data-action="togglePageTiling" data-label="Show or hide page tiling" aria-label="Show or hide page tiling">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M12 3v18" />
-  <path d="M3 12h18" />
-  <rect x="3" y="3" width="18" height="18" rx="2" />
-</svg>
+            <button class="btn btn-icon-only" data-action="alignToArtboardV" data-label="Center vertical" aria-label="Center vertical">
+              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h20"/><path d="M10 16v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4"/><path d="M10 8V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v4"/><path d="M20 16v1a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2v-1"/><path d="M14 8V7c0-1.1.9-2 2-2h2a2 2 0 0 1 2 2v1"/></svg>
+            </button>
+            <button class="btn btn-icon-only" data-action="matchWidthToFirst" data-label="Match width" aria-label="Match width">
+              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 8 4 4-4 4"/><path d="M2 12h20"/><path d="m6 8-4 4 4 4"/></svg>
+            </button>
+            <button class="btn btn-icon-only" data-action="matchHeightToFirst" data-label="Match height" aria-label="Match height">
+              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20"/><path d="m8 18 4 4 4-4"/><path d="m8 6 4-4 4 4"/></svg>
+            </button>
+            <button type="button" class="btn btn-icon-only btn-toggle" id="btn-lock-proportions" aria-pressed="true" aria-label="Constrain proportions" data-tip="Constrain proportions (On)">
+              <svg class="tool-svg icon-locked" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              <svg class="tool-svg icon-unlocked" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+            </button>
+            <input class="input input-num-xs" id="spacing-gap" type="number" value="16" min="0" step="any" aria-label="Gap" data-tip="Gap (pt)" />
+            <button class="btn btn-icon-only" data-action="distributeHorizontal" data-arg-from="#spacing-gap" data-label="Distribute horizontal gap" aria-label="Distribute horizontal gap">
+              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="6" height="14" x="4" y="5" rx="2"/><rect width="6" height="10" x="14" y="7" rx="2"/><path d="M17 22v-5"/><path d="M17 7V2"/><path d="M7 22v-3"/><path d="M7 5V2"/></svg>
+            </button>
+            <button class="btn btn-icon-only" data-action="distributeVertical" data-arg-from="#spacing-gap" data-label="Distribute vertical gap" aria-label="Distribute vertical gap">
+              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 17h-3"/><path d="M22 7h-5"/><path d="M5 17H2"/><path d="M7 7H2"/><rect x="5" y="14" width="14" height="6" rx="2"/><rect x="7" y="4" width="10" height="6" rx="2"/></svg>
             </button>
           </div>
         </div>
+
+        <!-- 3. Type Case (Daily) -->
         <div class="tool-group">
-          <span class="group-label">Effects</span>
+          <span class="group-label">Case</span>
           <div class="group-row">
-            <button class="btn btn-icon-only" data-action="applyDropShadow" data-label="Apply drop shadow" aria-label="Apply drop shadow">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M4 10c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h4c1.1 0 2 .9 2 2" />
-  <path d="M10 16c-1.1 0-2-.9-2-2v-4c0-1.1.9-2 2-2h4c1.1 0 2 .9 2 2" />
-  <rect width="8" height="8" x="14" y="14" rx="2" />
-</svg>
+            <button class="btn btn-icon-only" data-action="changeCase" data-arg="upper" data-shortcut-id="changeCaseUpper" data-label="UPPERCASE (Type > Change Case)" aria-label="UPPERCASE">
+              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 15 4-8 4 8"/><path d="M4 13h6"/><path d="M15 11h4.5a2 2 0 0 1 0 4H15V7h4a2 2 0 0 1 0 4"/></svg>
             </button>
-            <button class="btn btn-icon-only" data-action="offsetPath" data-label="Offset path" aria-label="Offset path">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-  <path d="M14 15H9v-5" />
-  <path d="M16 3h5v5" />
-  <path d="M21 3 9 15" />
-</svg>
+            <button class="btn btn-icon-only" data-action="changeCase" data-arg="lower" data-shortcut-id="changeCaseLower" data-label="lowercase (Type > Change Case)" aria-label="lowercase">
+              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="12" r="3"/><path d="M10 9v6"/><circle cx="17" cy="12" r="3"/><path d="M14 7v8"/></svg>
+            </button>
+            <button class="btn btn-icon-only" data-action="changeCase" data-arg="title" data-shortcut-id="changeCaseTitle" data-label="Title Case (Type > Change Case)" aria-label="Title Case">
+              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16"/><path d="M3.304 13h6.392"/><path d="M15 12v4"/><path d="M22 12v4"/><circle cx="18.5" cy="12" r="3.5"/></svg>
             </button>
           </div>
         </div>
+
+        <!-- 4. Export -->
         <div class="tool-group">
           <span class="group-label">Export</span>
           <div class="group-row">
@@ -183,286 +130,157 @@
               <span>Active</span>
             </label>
             <button class="btn btn-icon-only btn-primary" id="btn-run-export" data-shortcut-id="batchExportArtboards" data-label="Export artboards" aria-label="Export artboards">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M12 3v12" />
-  <path d="m17 8-5-5-5 5" />
-  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-</svg>
+              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>
             </button>
           </div>
         </div>
-      </section>
-
-      <!-- ALIGN & SIZE -->
-      <section class="tab-panel" id="panel-align" role="tabpanel" aria-labelledby="tab-align" hidden>
-        <div class="tool-group">
-          <span class="group-label">Artboard</span>
-          <div class="group-row">
-            <button class="btn btn-icon-only btn-primary" data-action="centerOnArtboard" data-label="Center on artboard" aria-label="Center on artboard">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <circle cx="12" cy="12" r="10" />
-  <line x1="22" x2="18" y1="12" y2="12" />
-  <line x1="6" x2="2" y1="12" y2="12" />
-  <line x1="12" x2="12" y1="6" y2="2" />
-  <line x1="12" x2="12" y1="22" y2="18" />
-</svg>
-            </button>
-            <button class="btn btn-icon-only" data-action="alignToArtboardH" data-label="Center horizontal" aria-label="Center horizontal">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M12 2v20" />
-  <path d="M8 10H4a2 2 0 0 1-2-2V6c0-1.1.9-2 2-2h4" />
-  <path d="M16 10h4a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-4" />
-  <path d="M8 20H7a2 2 0 0 1-2-2v-2c0-1.1.9-2 2-2h1" />
-  <path d="M16 14h1a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-1" />
-</svg>
-            </button>
-            <button class="btn btn-icon-only" data-action="alignToArtboardV" data-label="Center vertical" aria-label="Center vertical">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M2 12h20" />
-  <path d="M10 16v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4" />
-  <path d="M10 8V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v4" />
-  <path d="M20 16v1a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2v-1" />
-  <path d="M14 8V7c0-1.1.9-2 2-2h2a2 2 0 0 1 2 2v1" />
-</svg>
-            </button>
-          </div>
-        </div>
-        <div class="tool-group">
-          <span class="group-label">Size</span>
-          <div class="group-row">
-            <button class="btn btn-icon-only" data-action="matchWidthToFirst" data-label="Match width" aria-label="Match width">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="m18 8 4 4-4 4" />
-  <path d="M2 12h20" />
-  <path d="m6 8-4 4 4 4" />
-</svg>
-            </button>
-            <button class="btn btn-icon-only" data-action="matchHeightToFirst" data-label="Match height" aria-label="Match height">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M12 2v20" />
-  <path d="m8 18 4 4 4-4" />
-  <path d="m8 6 4-4 4 4" />
-</svg>
-            </button>
-            <button type="button" class="btn btn-icon-only btn-toggle" id="btn-lock-proportions" aria-pressed="true" aria-label="Constrain proportions" data-tip="Constrain proportions (On)">
-              <svg class="tool-svg icon-locked" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
-                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-              </svg>
-              <svg class="tool-svg icon-unlocked" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
-                <path d="M7 11V7a5 5 0 0 1 9.9-1" />
-              </svg>
-            </button>
-          </div>
-        </div>
-        <div class="tool-group">
-          <span class="group-label">Spacing</span>
-          <div class="group-row">
-            <label class="inline-field">
-              <span class="field-label" id="gap-unit-label">Gap (pt)</span>
-              <input class="input input-sm" id="spacing-gap" type="number" value="16" min="0" step="any" />
-            </label>
-            <button class="btn btn-icon-only" data-action="distributeHorizontal" data-arg-from="#spacing-gap" data-label="Distribute horizontal gap" aria-label="Distribute horizontal gap">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <rect width="6" height="14" x="4" y="5" rx="2" />
-  <rect width="6" height="10" x="14" y="7" rx="2" />
-  <path d="M17 22v-5" />
-  <path d="M17 7V2" />
-  <path d="M7 22v-3" />
-  <path d="M7 5V2" />
-</svg>
-            </button>
-            <button class="btn btn-icon-only" data-action="distributeVertical" data-arg-from="#spacing-gap" data-label="Distribute vertical gap" aria-label="Distribute vertical gap">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M22 17h-3" />
-  <path d="M22 7h-5" />
-  <path d="M5 17H2" />
-  <path d="M7 7H2" />
-  <rect x="5" y="14" width="14" height="6" rx="2" />
-  <rect x="7" y="4" width="10" height="6" rx="2" />
-</svg>
-            </button>
-          </div>
-        </div>
-        <div class="tool-group">
-          <span class="group-label">Grid &amp; Guides</span>
-          <div class="group-row">
-            <button class="btn btn-icon-only" data-action="swapPositions" data-label="Swap positions" aria-label="Swap positions">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.972a4 4 0 0 1 3.6 2.2"/><path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45"/></svg>
-            </button>
-            <input class="input input-num-xs" id="grid-rows" type="number" value="2" min="1" max="50" aria-label="Grid rows" data-tip="Grid rows" />
-            <input class="input input-num-xs" id="grid-cols" type="number" value="2" min="1" max="50" aria-label="Grid columns" data-tip="Grid columns" />
-            <button class="btn btn-icon-only" data-action="gridDuplicate" data-args="#grid-rows,#grid-cols,#spacing-gap" data-label="Grid duplicate (Rows × Cols)" aria-label="Grid duplicate">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/></svg>
-            </button>
-            <button class="btn btn-icon-only" data-action="addMarginGuides" data-arg-from="#spacing-gap" data-label="Add artboard margin guides" aria-label="Add artboard margin guides">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" x2="2" y1="6" y2="6"/><line x1="22" x2="2" y1="18" y2="18"/><line x1="6" x2="6" y1="2" y2="22"/><line x1="18" x2="18" y1="2" y2="22"/></svg>
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <!-- TYPOGRAPHY & TEXT -->
-      <section class="tab-panel" id="panel-type" role="tabpanel" aria-labelledby="tab-type" hidden>
-        <div class="tool-group">
-          <span class="group-label">Change Case</span>
-          <div class="group-row">
-            <button class="btn btn-icon-only btn-primary" data-action="changeCase" data-arg="upper" data-shortcut-id="changeCaseUpper" data-label="UPPERCASE (Type > Change Case)" aria-label="UPPERCASE">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 15 4-8 4 8"/><path d="M4 13h6"/><path d="M15 11h4.5a2 2 0 0 1 0 4H15V7h4a2 2 0 0 1 0 4"/></svg>
-            </button>
-            <button class="btn btn-icon-only" data-action="changeCase" data-arg="lower" data-shortcut-id="changeCaseLower" data-label="lowercase (Type > Change Case)" aria-label="lowercase">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="12" r="3"/><path d="M10 9v6"/><circle cx="17" cy="12" r="3"/><path d="M14 7v8"/></svg>
-            </button>
-            <button class="btn btn-icon-only" data-action="changeCase" data-arg="title" data-shortcut-id="changeCaseTitle" data-label="Title Case (Type > Change Case)" aria-label="Title Case">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16"/><path d="M3.304 13h6.392"/><path d="M15 12v4"/><path d="M22 12v4"/><circle cx="18.5" cy="12" r="3.5"/></svg>
-            </button>
-            <button class="btn btn-icon-only" data-action="changeCase" data-arg="sentence" data-shortcut-id="changeCaseSentence" data-label="Sentence case (Type > Change Case)" aria-label="Sentence case">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16"/><path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2"/><path d="M9 20h6"/></svg>
-            </button>
-          </div>
-        </div>
-        <div class="tool-group">
-          <span class="group-label">Text Tools</span>
-          <div class="group-row">
-            <button class="btn btn-icon-only" data-action="splitTextByLine" data-label="Split text by line" aria-label="Split text by line">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3"/><path d="m15 9 6-6"/></svg>
-            </button>
-            <button class="btn btn-icon-only" data-action="mergeTextFrames" data-label="Merge text frames" aria-label="Merge text frames">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 6 4-4 4 4"/><path d="M12 2v10.3a4 4 0 0 1-1.172 2.872L4 22"/><path d="m20 22-5-5"/></svg>
-            </button>
-            <button class="btn btn-icon-only" data-action="selectSameFont" data-label="Select same font" aria-label="Select same font">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <!-- LAYERS & ARTBOARDS -->
-      <section class="tab-panel" id="panel-layers" role="tabpanel" aria-labelledby="tab-layers" hidden>
-        <div class="tool-group">
-          <span class="group-label">Artboards</span>
-          <div class="group-row">
-            <button class="btn btn-icon-only btn-primary" data-action="artboardFromSelection" data-label="Create artboard from selection" aria-label="Create artboard from selection">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <rect width="18" height="18" x="3" y="3" rx="2" />
-  <path d="M8 12h8" />
-  <path d="M12 8v8" />
-</svg>
-            </button>
-            <label class="inline-field">
-              <span class="field-label">Prefix</span>
-              <input class="input input-md" id="ab-prefix" type="text" value="Screen-" placeholder="Screen-" />
-            </label>
-            <button class="btn btn-icon-only" data-action="renameArtboards" data-arg-from="#ab-prefix" data-label="Rename all artboards" aria-label="Rename all artboards">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M13 21h8" />
-  <path d="m15 5 4 4" />
-  <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
-</svg>
-            </button>
-          </div>
-        </div>
-        <div class="tool-group">
-          <span class="group-label">Layers</span>
-          <div class="group-row">
-            <button class="btn btn-icon-only" data-action="deleteEmptyLayers" data-label="Delete empty layers" aria-label="Delete empty layers">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M10 11v6" />
-  <path d="M14 11v6" />
-  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
-  <path d="M3 6h18" />
-  <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-</svg>
-            </button>
-            <button class="btn btn-icon-only" data-action="sortLayersAZ" data-label="Sort layers A-Z" aria-label="Sort layers A-Z">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="m3 16 4 4 4-4" />
-  <path d="M7 20V4" />
-  <path d="M20 8h-5" />
-  <path d="M15 10V6.5a2.5 2.5 0 0 1 5 0V10" />
-  <path d="M15 14h5l-5 6h5" />
-</svg>
-            </button>
-            <button class="btn btn-icon-only" data-action="groupSelection" data-label="Group selection" aria-label="Group selection">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M3 7V5c0-1.1.9-2 2-2h2" />
-  <path d="M17 3h2c1.1 0 2 .9 2 2v2" />
-  <path d="M21 17v2c0 1.1-.9 2-2 2h-2" />
-  <path d="M7 21H5c-1.1 0-2-.9-2-2v-2" />
-  <rect width="7" height="5" x="7" y="7" rx="1" />
-  <rect width="7" height="5" x="10" y="12" rx="1" />
-</svg>
-            </button>
-          </div>
-        </div>
-        <div class="tool-group">
-          <span class="group-label">Pre-Press</span>
-          <div class="group-row">
-            <button class="btn btn-icon-only" data-action="outlineAllText" data-label="Outline all text" aria-label="Outline all text">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.707 21.293a1 1 0 0 1-1.414 0l-1.586-1.586a1 1 0 0 1 0-1.414l5.586-5.586a1 1 0 0 1 1.414 0l1.586 1.586a1 1 0 0 1 0 1.414z"/><path d="m18 13-1.375-6.874a1 1 0 0 0-.746-.776L3.235 2.028a1 1 0 0 0-1.207 1.207L5.35 15.879a1 1 0 0 0 .776.746L13 18"/><path d="m2.3 2.3 7.286 7.286"/><circle cx="11" cy="11" r="2"/></svg>
-            </button>
-            <button class="btn btn-icon-only" data-action="cleanMessyImports" data-label="Clean stray points &amp; empty groups" aria-label="Clean stray points and empty groups">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></svg>
-            </button>
-            <button class="btn btn-icon-only" data-action="preflightCheck" data-label="Pre-flight check" aria-label="Pre-flight check">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg>
-            </button>
-            <button class="btn btn-icon-only" data-action="toggleScaleStrokes" data-label="Toggle Scale Strokes &amp; Effects" aria-label="Toggle Scale Strokes and Effects">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></svg>
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <!-- COLOR & SWATCHES -->
-      <section class="tab-panel" id="panel-color" role="tabpanel" aria-labelledby="tab-color" hidden>
-        <div class="tool-group">
-          <span class="group-label">Swatches & Color</span>
-          <div class="group-row">
-            <button class="btn btn-icon-only btn-primary" data-action="createSwatchesFromSelection" data-label="Create swatches from selection" aria-label="Create swatches from selection">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z" />
-  <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" />
-  <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" />
-  <circle cx="6.5" cy="12.5" r=".5" fill="currentColor" />
-  <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" />
-</svg>
-            </button>
-            <button class="btn btn-icon-only" data-action="swapFillAndStroke" data-label="Swap fill and stroke" aria-label="Swap fill and stroke">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M8 3 4 7l4 4" />
-  <path d="M4 7h16" />
-  <path d="m16 21 4-4-4-4" />
-  <path d="M20 17H4" />
-</svg>
-            </button>
-            <button class="btn btn-icon-only" data-action="convertSelectionToGrayscale" data-label="Convert to grayscale" aria-label="Convert to grayscale">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <circle cx="12" cy="12" r="10" />
-  <path d="M12 18a6 6 0 0 0 0-12z" />
-</svg>
-            </button>
-            <button class="btn btn-icon-only" data-action="removeUnusedSwatches" data-label="Delete unused swatches" aria-label="Delete unused swatches">
-              <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" />
-  <path d="m5.082 11.09 8.828 8.828" />
-</svg>
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <!-- IN-PANEL SHORTCUT MANAGER -->
-      <section class="tab-panel shortcuts-panel" id="panel-shortcuts" role="tabpanel" aria-labelledby="tab-shortcuts" hidden>
-        <div class="tool-group">
-          <button type="button" class="btn" id="btn-reset-shortcuts">
-            <span class="btn-label">Reset shortcuts</span>
-          </button>
-        </div>
-        <div class="shortcut-list" id="shortcut-list"></div>
       </section>
     </main>
+  </div>
+
+  <!-- MORE MENU OVERLAY (Occasional Tools: Pre-press, Layers, Text, Grid, Shortcuts) -->
+  <div class="panel-overlay" id="overlay-more" hidden>
+    <div class="overlay-head">
+      <h2 class="overlay-title">More Tools</h2>
+      <div class="topbar-actions">
+        <button type="button" class="pill-btn" id="btn-open-shortcuts">Shortcuts...</button>
+        <button type="button" class="pill-btn" data-close-overlay="overlay-more">Close</button>
+      </div>
+    </div>
+    <div class="overlay-grid">
+      <div class="menu-section">
+        <span class="menu-section-title">Pre-Press &amp; Cleanup</span>
+        <div class="menu-items">
+          <button class="btn btn-icon-only" data-action="outlineAllText" data-label="Outline all text" aria-label="Outline all text">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.707 21.293a1 1 0 0 1-1.414 0l-1.586-1.586a1 1 0 0 1 0-1.414l5.586-5.586a1 1 0 0 1 1.414 0l1.586 1.586a1 1 0 0 1 0 1.414z"/><path d="m18 13-1.375-6.874a1 1 0 0 0-.746-.776L3.235 2.028a1 1 0 0 0-1.207 1.207L5.35 15.879a1 1 0 0 0 .776.746L13 18"/><path d="m2.3 2.3 7.286 7.286"/><circle cx="11" cy="11" r="2"/></svg>
+          </button>
+          <button class="btn btn-icon-only" data-action="cleanMessyImports" data-label="Clean stray points &amp; empty groups" aria-label="Clean stray points and empty groups">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></svg>
+          </button>
+          <button class="btn btn-icon-only" data-action="preflightCheck" data-label="Pre-flight check" aria-label="Pre-flight check">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg>
+          </button>
+          <button class="btn btn-icon-only" data-action="toggleScaleStrokes" data-label="Toggle Scale Strokes &amp; Effects" aria-label="Toggle Scale Strokes and Effects">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></svg>
+          </button>
+          <button class="btn btn-icon-only" data-action="removeEmptyTextFrames" data-label="Remove empty text" aria-label="Remove empty text">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V4h16v3"/><path d="M5 20h6"/><path d="M13 4 8 20"/><path d="m15 15 5 5"/><path d="m20 15-5 5"/></svg>
+          </button>
+          <button class="btn btn-icon-only" data-action="removeAllGuides" data-label="Remove all guides" aria-label="Remove all guides">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></svg>
+          </button>
+          <button class="btn btn-icon-only" data-action="togglePageTiling" data-label="Show or hide page tiling" aria-label="Show or hide page tiling">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18"/><path d="M3 12h18"/><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
+          </button>
+          <button class="btn btn-icon-only" data-action="applyDropShadow" data-label="Apply drop shadow" aria-label="Apply drop shadow">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h4c1.1 0 2 .9 2 2"/><path d="M10 16c-1.1 0-2-.9-2-2v-4c0-1.1.9-2 2-2h4c1.1 0 2 .9 2 2"/><rect width="8" height="8" x="14" y="14" rx="2"/></svg>
+          </button>
+          <button class="btn btn-icon-only" data-action="offsetPath" data-label="Offset path" aria-label="Offset path">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M14 15H9v-5"/><path d="M16 3h5v5"/><path d="M21 3 9 15"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="menu-section">
+        <span class="menu-section-title">Layers &amp; Artboards</span>
+        <div class="menu-items">
+          <button class="btn btn-icon-only" data-action="artboardFromSelection" data-label="Create artboard from selection" aria-label="Create artboard from selection">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 12h8"/><path d="M12 8v8"/></svg>
+          </button>
+          <input class="input input-xs" id="ab-prefix" type="text" value="Screen-" placeholder="Prefix" aria-label="Artboard prefix" data-tip="Artboard name prefix" />
+          <button class="btn btn-icon-only" data-action="renameArtboards" data-arg-from="#ab-prefix" data-label="Rename all artboards" aria-label="Rename all artboards">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 21h8"/><path d="m15 5 4 4"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>
+          </button>
+          <button class="btn btn-icon-only" data-action="deleteEmptyLayers" data-label="Delete empty layers" aria-label="Delete empty layers">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          </button>
+          <button class="btn btn-icon-only" data-action="sortLayersAZ" data-label="Sort layers A-Z" aria-label="Sort layers A-Z">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="M20 8h-5"/><path d="M15 10V6.5a2.5 2.5 0 0 1 5 0V10"/><path d="M15 14h5l-5 6h5"/></svg>
+          </button>
+          <button class="btn btn-icon-only" data-action="groupSelection" data-label="Group selection" aria-label="Group selection">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5c0-1.1.9-2 2-2h2"/><path d="M17 3h2c1.1 0 2 .9 2 2v2"/><path d="M21 17v2c0 1.1-.9 2-2 2h-2"/><path d="M7 21H5c-1.1 0-2-.9-2-2v-2"/><rect width="7" height="5" x="7" y="7" rx="1"/><rect width="7" height="5" x="10" y="12" rx="1"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="menu-section">
+        <span class="menu-section-title">Text, Grid &amp; Color</span>
+        <div class="menu-items">
+          <button class="btn btn-icon-only" data-action="changeCase" data-arg="sentence" data-shortcut-id="changeCaseSentence" data-label="Sentence case (Type > Change Case)" aria-label="Sentence case">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16"/><path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2"/><path d="M9 20h6"/></svg>
+          </button>
+          <button class="btn btn-icon-only" data-action="splitTextByLine" data-label="Split text by line" aria-label="Split text by line">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3"/><path d="m15 9 6-6"/></svg>
+          </button>
+          <button class="btn btn-icon-only" data-action="mergeTextFrames" data-label="Merge text frames" aria-label="Merge text frames">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 6 4-4 4 4"/><path d="M12 2v10.3a4 4 0 0 1-1.172 2.872L4 22"/><path d="m20 22-5-5"/></svg>
+          </button>
+          <button class="btn btn-icon-only" data-action="selectSameFont" data-label="Select same font" aria-label="Select same font">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          </button>
+          <button class="btn btn-icon-only" data-action="swapPositions" data-label="Swap positions" aria-label="Swap positions">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.972a4 4 0 0 1 3.6 2.2"/><path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45"/></svg>
+          </button>
+          <input class="input input-num-xs" id="grid-rows" type="number" value="2" min="1" max="50" aria-label="Grid rows" data-tip="Grid rows" />
+          <input class="input input-num-xs" id="grid-cols" type="number" value="2" min="1" max="50" aria-label="Grid columns" data-tip="Grid columns" />
+          <button class="btn btn-icon-only" data-action="gridDuplicate" data-args="#grid-rows,#grid-cols,#spacing-gap" data-label="Grid duplicate (Rows × Cols)" aria-label="Grid duplicate">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/></svg>
+          </button>
+          <button class="btn btn-icon-only" data-action="addMarginGuides" data-arg-from="#spacing-gap" data-label="Add artboard margin guides" aria-label="Add artboard margin guides">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" x2="2" y1="6" y2="6"/><line x1="22" x2="2" y1="18" y2="18"/><line x1="6" x2="6" y1="2" y2="22"/><line x1="18" x2="18" y1="2" y2="22"/></svg>
+          </button>
+          <button class="btn btn-icon-only" data-action="convertSelectionToGrayscale" data-label="Convert to grayscale" aria-label="Convert to grayscale">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 18a6 6 0 0 0 0-12v12z"/></svg>
+          </button>
+          <button class="btn btn-icon-only" data-action="removeUnusedSwatches" data-label="Delete unused swatches" aria-label="Delete unused swatches">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"/><path d="m5.082 11.09 8.828 8.828"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PRINT COLOR LIMITER OVERLAY -->
+  <div class="panel-overlay" id="overlay-color-limit" hidden>
+    <div class="overlay-head">
+      <h2 class="overlay-title">Print Color Limiter <span id="color-scan-scope" class="swatch-tag"></span></h2>
+      <div class="topbar-actions">
+        <button type="button" class="pill-btn" id="btn-scan-colors">Scan Colors</button>
+        <button type="button" class="pill-btn" data-close-overlay="overlay-color-limit">Close</button>
+      </div>
+    </div>
+    <div class="swatch-chips" id="color-chips-list">
+      <span class="swatch-tag">Click "Scan Colors" to detect colors in selection or document.</span>
+    </div>
+    <div class="menu-items">
+      <label class="checkbox-inline" data-tip="Convert Black (K=100 / #000) to C:100 M:100 Y:100 K:0 when Black is not kept">
+        <input type="checkbox" id="opt-black-cmy100" checked />
+        <span>Black → CMY 100</span>
+      </label>
+      <label class="checkbox-inline" data-tip="Expand live effects/appearances before remapping">
+        <input type="checkbox" id="opt-expand-effects" checked />
+        <span>Expand effects</span>
+      </label>
+      <label class="checkbox-inline" data-tip="Auto Image Trace raster images into limited colors">
+        <input type="checkbox" id="opt-trace-images" />
+        <span id="label-trace-images">Trace images</span>
+      </label>
+      <button type="button" class="btn btn-primary" id="btn-apply-color-limit">
+        <span class="btn-label">Apply Color Limit</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- SHORTCUTS OVERLAY -->
+  <div class="panel-overlay" id="overlay-shortcuts" hidden>
+    <div class="overlay-head">
+      <h2 class="overlay-title">In-Panel Shortcuts</h2>
+      <div class="topbar-actions">
+        <button type="button" class="pill-btn" id="btn-reset-shortcuts">Reset defaults</button>
+        <button type="button" class="pill-btn" data-close-overlay="overlay-shortcuts">Close</button>
+      </div>
+    </div>
+    <div class="shortcut-list" id="shortcut-list" style="flex-wrap:wrap;"></div>
   </div>
 
   <div id="artis-toast-stack" class="toast-stack" role="status" aria-live="polite"></div>
