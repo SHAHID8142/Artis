@@ -885,6 +885,99 @@
 
   window.addEventListener("beforeunload", stopNumpadListener);
 
+  /* ========================================================================
+   * 8. QUICK TAB DRAG-AND-DROP GROUP REORDERING
+   * ====================================================================== */
+  function initQuickDragReorder() {
+    var quickPanel = document.getElementById("panel-quick");
+    if (!quickPanel) return;
+
+    var ORDER_KEY = "artis_quick_group_order";
+    var groups = Array.prototype.slice.call(quickPanel.querySelectorAll(".tool-group"));
+    groups.forEach(function (g, idx) {
+      if (!g.getAttribute("data-group-id")) {
+        g.setAttribute("data-group-id", "qg-" + idx);
+      }
+      g.setAttribute("draggable", "true");
+    });
+
+    // Restore saved order
+    try {
+      var saved = JSON.parse(localStorage.getItem(ORDER_KEY) || "null");
+      if (saved && saved.length) {
+        var byId = {};
+        groups.forEach(function (g) { byId[g.getAttribute("data-group-id")] = g; });
+        saved.forEach(function (id) {
+          if (byId[id]) quickPanel.appendChild(byId[id]);
+        });
+      }
+    } catch (e) {}
+
+    var draggedGroup = null;
+
+    function clearDropMarkers() {
+      var all = quickPanel.querySelectorAll(".tool-group");
+      for (var i = 0; i < all.length; i++) {
+        all[i].classList.remove("is-drop-before", "is-drop-after");
+      }
+    }
+
+    function saveOrder() {
+      var order = [];
+      var current = quickPanel.querySelectorAll(".tool-group");
+      for (var i = 0; i < current.length; i++) {
+        order.push(current[i].getAttribute("data-group-id"));
+      }
+      try { localStorage.setItem(ORDER_KEY, JSON.stringify(order)); } catch (e) {}
+    }
+
+    quickPanel.addEventListener("dragstart", function (e) {
+      if (e.target && e.target.closest && e.target.closest("input, select, textarea")) {
+        e.preventDefault();
+        return;
+      }
+      var grp = e.target.closest ? e.target.closest(".tool-group") : null;
+      if (!grp || grp.parentNode !== quickPanel) return;
+      draggedGroup = grp;
+      grp.classList.add("is-dragging");
+      hideTooltip();
+      closeActiveDropdown();
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", grp.getAttribute("data-group-id") || "");
+      }
+    });
+
+    quickPanel.addEventListener("dragover", function (e) {
+      if (!draggedGroup) return;
+      var target = e.target.closest ? e.target.closest(".tool-group") : null;
+      if (!target || target === draggedGroup || target.parentNode !== quickPanel) return;
+      e.preventDefault();
+      clearDropMarkers();
+      var rect = target.getBoundingClientRect();
+      var before = e.clientX < (rect.left + rect.width / 2);
+      target.classList.add(before ? "is-drop-before" : "is-drop-after");
+    });
+
+    quickPanel.addEventListener("drop", function (e) {
+      if (!draggedGroup) return;
+      var target = e.target.closest ? e.target.closest(".tool-group") : null;
+      if (!target || target === draggedGroup || target.parentNode !== quickPanel) return;
+      e.preventDefault();
+      var rect = target.getBoundingClientRect();
+      var before = e.clientX < (rect.left + rect.width / 2);
+      quickPanel.insertBefore(draggedGroup, before ? target : target.nextSibling);
+      clearDropMarkers();
+      saveOrder();
+    });
+
+    quickPanel.addEventListener("dragend", function () {
+      if (draggedGroup) draggedGroup.classList.remove("is-dragging");
+      draggedGroup = null;
+      clearDropMarkers();
+    });
+  }
+
   /* Apply feature-toggle visibility & expose modular bridge */
   var featureEls = document.querySelectorAll("[data-feature]");
   for (var fi = 0; fi < featureEls.length; fi++) {
@@ -900,6 +993,7 @@
   };
 
   /* Init */
+  initQuickDragReorder();
   initCustomDropdowns();
   if (cs.isInCEP()) {
     cs.addEventListener(CSInterface.THEME_COLOR_CHANGED_EVENT, function () {

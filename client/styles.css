@@ -232,6 +232,20 @@ body {
   max-width: 100%;
 }
 
+#panel-quick .tool-group {
+  cursor: grab;
+}
+#panel-quick .tool-group.is-dragging {
+  opacity: 0.45;
+  cursor: grabbing;
+}
+#panel-quick .tool-group.is-drop-before {
+  box-shadow: -2px 0 0 0 var(--accent);
+}
+#panel-quick .tool-group.is-drop-after {
+  box-shadow: 2px 0 0 0 var(--accent);
+}
+
 /* Native Illustrator Icon Buttons (26x26 quiet style) */
 .btn {
   appearance: none;
