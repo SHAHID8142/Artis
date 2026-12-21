@@ -6,7 +6,7 @@ A compact, dockable CEP toolbar panel for **Adobe Illustrator** (CC 2014 / 18.0 
 
 - **Responsive Wrapping & Drag-and-Drop:** Tool groups wrap cleanly into available rows at any panel width (`220px`–`2400px`) and can be dragged to reorder across **Quick**, **Prep**, **Print**, and **Color** (persisted in `localStorage`).
 - **Header Toast Bar & Viewport-Aware Dropdowns:** Status toasts live in the top tab strip (never covering tools) with one-click **Open** folder reveal after exports, and custom dropdowns auto-flip or switch to a multi-column grid in short panels.
-- **Direct Canvas Numpad 1–9 Alignment:** Align selected objects on the Illustrator canvas using the right-side Numpad `1`–`9` without clicking the panel or stealing focus (`Tab` and native shortcuts stay untouched).
+- **Native Illustrator Align Actions (`1`–`9`):** Click the `1`–`9` Artboard Align grid in **Quick**, or load `Artis_Align.aia` once in Illustrator (`Window > Actions > Load Actions`) for native `Cmd/Ctrl+Shift+F2`–`F10` shortcuts without any background keyboard hooks.
 - **Photoshop BridgeTalk Integration:** Send placed/raster images to Adobe Photoshop for high-res LZW TIFF CMYK channel processing or indexed/adaptive color reduction.
 
 ## Features
@@ -15,7 +15,7 @@ A compact, dockable CEP toolbar panel for **Adobe Illustrator** (CC 2014 / 18.0 
 - **Document & Selection:** Find & Replace, Fit artboard to artwork, **Fit artwork to artboard (keep ratio)**, Expand appearance, Select same fill / stroke / fill & stroke.
 - **Layout & Effects:** Center on artboard, Remove all guides, Toggle page tiling, Apply drop shadow, Offset path.
 - **Batch Export:** Export all or active artboards to **PNG** (24-bit transparent), **SVG**, **PDF**, or **JPG** with prefix and `1x`–`12x` scale dropdown.
-- **Align & Grid:** **Numpad Align** toggle (with live status dot), Reset Quick order, Center H/V, Match width/height (with Constrain Proportions lock), Distribute H/V by gap, Swap positions, Grid duplicate (`Rows × Cols`), Add margin guides.
+- **Align & Grid:** Clickable `1`–`9` Artboard Align grid (plus `Actions: F2–F10` hint), Reset Quick order, Center H/V, Match width/height (with Constrain Proportions lock), Distribute H/V by gap, Swap positions, Grid duplicate (`Rows × Cols`), Add margin guides.
 - **Type:** `UPPERCASE`, `lowercase`, `Title Case`, `Sentence case`, Split text by line, Merge text frames, Select same font, Remove empty text frames.
 
 ### Prep
@@ -71,7 +71,8 @@ irm https://raw.githubusercontent.com/SHAHID8142/Artis/main/update.ps1 | iex
 ## Structure
 
 - `CSXS/manifest.xml` — Cross-version CEP manifest (`ILST [18.0,99.0]`, CSXS 5.0+, `--enable-nodejs`)
-- `client/` — Panel UI (`index.html`, `styles.css`, `app.js`, `print-tools.js`, `CSInterface.js`, `numpad/numpad-mac.swift`, `numpad/numpad-win.ps1`)
+- `client/` — Panel UI (`index.html`, `styles.css`, `app.js`, `print-tools.js`, `forma-math.js`, `forma-preview.js`, `forma-tools.js`, `forma-presets.json`, `CSInterface.js`)
+- `scripts/` — 9 standalone ES3 align scripts (`scripts/Artis Align/*.jsx`) + native `Artis_Align.aia` Action Set
 - `host/` — ES3 ExtendScript engine (`index.jsx` + modular `print-tools.jsx`)
 - `update.sh` / `update.ps1` — One-command pull + install/update scripts
 - `install-mac.sh` / `install-windows.ps1` — Platform installers

@@ -242,20 +242,6 @@ body {
   box-shadow: 2px 0 0 0 var(--accent);
 }
 
-.numpad-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--text-muted);
-  flex-shrink: 0;
-}
-.numpad-dot[data-status="ready"] {
-  background: var(--success);
-}
-.numpad-dot[data-status="warn"] {
-  background: #d9a04b;
-}
-
 /* Native Illustrator Icon Buttons (26x26 quiet style) */
 .btn {
   appearance: none;

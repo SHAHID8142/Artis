@@ -760,192 +760,14 @@
     });
   }
 
-  /* ========================================================================
-   * 7. DIRECT CANVAS NUMPAD 1-9 ALIGNMENT (MACOS & WINDOWS)
-   * ====================================================================== */
-  var btnNumpadToggle = document.getElementById("btn-numpad-toggle");
-  var numpadStatusDot = document.getElementById("numpad-status-dot");
-  var numpadEnabled = true;
-
-  function setNumpadDot(status) {
-    if (numpadStatusDot) numpadStatusDot.setAttribute("data-status", status || "off");
-  }
-  var numpadChild = null;
-  var numpadWarned = false;
-  var NUMPAD_ANCHORS = {
-    "1": "bl", "2": "bc", "3": "br",
-    "4": "ml", "5": "mc", "6": "mr",
-    "7": "tl", "8": "tc", "9": "tr"
-  };
-
-  try {
-    if (localStorage.getItem("artis_numpad_align") === "false") {
-      numpadEnabled = false;
-    }
-  } catch (e) {}
-
   function getCepRequire() {
     if (typeof cep_node !== "undefined" && typeof cep_node.require === "function") return cep_node.require;
     if (typeof require === "function") return require;
     return null;
   }
 
-  function triggerNumpadAlign(digit) {
-    if (!numpadEnabled || isBusy) return;
-    var active = document.activeElement;
-    if (active && (
-      active.tagName === "INPUT" ||
-      active.tagName === "TEXTAREA" ||
-      active.tagName === "SELECT" ||
-      active.isContentEditable
-    )) {
-      return;
-    }
-    var anchor = NUMPAD_ANCHORS[digit];
-    if (!anchor) return;
-    evalHost("alignToArtboardAnchor", [anchor], null, null, true);
-  }
-
-  function stopNumpadListener() {
-    setNumpadDot("off");
-    if (!numpadChild) return;
-    try { numpadChild.kill(); } catch (e) {}
-    numpadChild = null;
-  }
-
-  function startNumpadListener() {
-    stopNumpadListener();
-    if (!numpadEnabled || !cs.isInCEP()) return;
-    var nodeRequire = getCepRequire();
-    if (!nodeRequire) {
-      if (!numpadWarned) {
-        numpadWarned = true;
-        showToast("Numpad Align requires CEP Node.js enabled.", "warning");
-      }
-      return;
-    }
-
-    try {
-      var cp = nodeRequire("child_process");
-      var fs = nodeRequire("fs");
-      var path = nodeRequire("path");
-      var os = nodeRequire("os");
-      var extRoot = (typeof cs.getSystemPath === "function") ? cs.getSystemPath("extension") : "";
-      if (!extRoot && window.location && window.location.pathname) {
-        extRoot = path.dirname(path.dirname(decodeURIComponent(window.location.pathname)));
-      }
-      var platform = os.platform();
-
-      function attachOutput(proc) {
-        numpadChild = proc;
-        var buf = "";
-        proc.stdout.on("data", function (chunk) {
-          buf += chunk.toString();
-          var lines = buf.split(/\r?\n/);
-          buf = lines.pop();
-          for (var i = 0; i < lines.length; i++) {
-            var line = lines[i].trim();
-            if (line.indexOf("NUMPAD:") === 0) {
-              triggerNumpadAlign(line.substring(7));
-            } else if (line === "READY") {
-              numpadWarned = false;
-              setNumpadDot("ready");
-              if (btnNumpadToggle) btnNumpadToggle.setAttribute("data-tip", "Numpad 1–9 Align on Canvas (Ready)");
-            } else if ((line === "ERR:PERMISSIONS_BOTH" || line === "ERR:ACCESSIBILITY" || line === "ERR:INPUT_MONITORING") && !numpadWarned) {
-              numpadWarned = true;
-              setNumpadDot("warn");
-              var permMsg = line === "ERR:PERMISSIONS_BOTH"
-                ? "Enable Accessibility & Input Monitoring for Adobe Illustrator in System Settings > Privacy & Security."
-                : (line === "ERR:ACCESSIBILITY"
-                  ? "Enable Accessibility for Adobe Illustrator in System Settings > Privacy & Security."
-                  : "Enable Input Monitoring for Adobe Illustrator in System Settings > Privacy & Security.");
-              if (btnNumpadToggle) btnNumpadToggle.setAttribute("data-tip", permMsg);
-              showToast(permMsg, "warning");
-            } else if ((line === "ERR:TAP_FAILED" || line === "ERR:HOOK_FAILED") && !numpadWarned) {
-              numpadWarned = true;
-              setNumpadDot("warn");
-              showToast("Numpad listener could not start.", "warning");
-            }
-          }
-        });
-        proc.on("exit", function () {
-          if (numpadChild === proc) numpadChild = null;
-        });
-      }
-
-      if (platform === "darwin") {
-        var prebuiltBin = path.join(extRoot, "client", "numpad", "artis-numpad-mac");
-        if (fs.existsSync(prebuiltBin)) {
-          attachOutput(cp.spawn(prebuiltBin, [], { stdio: ["ignore", "pipe", "ignore"] }));
-          return;
-        }
-        var swiftSrc = path.join(extRoot, "client", "numpad", "numpad-mac.swift");
-        if (!fs.existsSync(swiftSrc)) return;
-        var binPath = path.join(os.tmpdir(), "artis-numpad-mac");
-        var needsBuild = !fs.existsSync(binPath);
-        if (!needsBuild) {
-          try {
-            needsBuild = fs.statSync(swiftSrc).mtimeMs > fs.statSync(binPath).mtimeMs;
-          } catch (eStat) {
-            needsBuild = true;
-          }
-        }
-        if (needsBuild) {
-          cp.execFile("swiftc", ["-O", swiftSrc, "-o", binPath], function (err) {
-            if (!numpadEnabled) return;
-            if (!err && fs.existsSync(binPath)) {
-              attachOutput(cp.spawn(binPath, [], { stdio: ["ignore", "pipe", "ignore"] }));
-            } else {
-              attachOutput(cp.spawn("swift", [swiftSrc], { stdio: ["ignore", "pipe", "ignore"] }));
-            }
-          });
-        } else {
-          attachOutput(cp.spawn(binPath, [], { stdio: ["ignore", "pipe", "ignore"] }));
-        }
-      } else if (platform === "win32") {
-        var psPath = path.join(extRoot, "client", "numpad", "numpad-win.ps1");
-        if (!fs.existsSync(psPath)) return;
-        attachOutput(cp.spawn("powershell", [
-          "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", psPath
-        ], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true }));
-      }
-    } catch (e) {
-      if (!numpadWarned) {
-        numpadWarned = true;
-        showToast("Numpad error: " + e.message, "warning");
-      }
-    }
-  }
-
-  function syncNumpadToggleUI() {
-    if (!btnNumpadToggle) return;
-    btnNumpadToggle.setAttribute("aria-pressed", numpadEnabled ? "true" : "false");
-    btnNumpadToggle.setAttribute("data-tip", numpadEnabled
-      ? "Numpad 1–9 Align on Canvas (On)"
-      : "Numpad 1–9 Align on Canvas (Off)");
-  }
-
-  if (btnNumpadToggle) {
-    syncNumpadToggleUI();
-    btnNumpadToggle.addEventListener("click", function () {
-      numpadEnabled = !numpadEnabled;
-      try { localStorage.setItem("artis_numpad_align", String(numpadEnabled)); } catch (e) {}
-      syncNumpadToggleUI();
-      if (numpadEnabled) {
-        numpadWarned = false;
-        startNumpadListener();
-        showToast("Numpad 1–9 Align enabled", "idle");
-      } else {
-        stopNumpadListener();
-        showToast("Numpad 1–9 Align paused", "idle");
-      }
-    });
-  }
-
-  window.addEventListener("beforeunload", stopNumpadListener);
-
   /* ========================================================================
-   * 8. DRAG-AND-DROP GROUP REORDERING (ALL TABS) & SETTINGS PERSISTENCE
+   * 7. DRAG-AND-DROP GROUP REORDERING (ALL TABS) & SETTINGS PERSISTENCE
    * ====================================================================== */
   function initPanelDragReorder(panelId, storageKey) {
     var panel = document.getElementById(panelId);
@@ -1236,7 +1058,6 @@
       applyTheme();
     });
     refreshDocumentUnits();
-    startNumpadListener();
   } else {
     showToast("Preview mode (install in Illustrator to run)", "idle");
   }
