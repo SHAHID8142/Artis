@@ -41,7 +41,21 @@
     if (savedLock === "false") lockProportions = false;
   } catch (e) {}
 
-  var DEFAULT_SHORTCUTS = {};
+  var DEFAULT_SHORTCUTS = {
+    openFindAndReplace: "F9",
+    fitArtboardToArtwork: "F10",
+    expandAppearance: "F11",
+    selectSameFill: "Shift+F1",
+    selectSameStroke: "Shift+F2",
+    selectSameFillAndStroke: "Shift+F3",
+    centerOnArtboard: "Shift+F9",
+    alignToArtboardH: "Shift+F10",
+    alignToArtboardV: "Shift+F11",
+    matchWidthToFirst: "Alt+F1",
+    matchHeightToFirst: "Alt+F2",
+    batchExportArtboards: "Alt+F9"
+  };
+  var SHORTCUT_SCHEMA_VER = "2";
   var shortcuts = loadShortcuts();
 
   /* ========================================================================
@@ -368,8 +382,11 @@
    * ====================================================================== */
   function loadShortcuts() {
     try {
+      var ver = localStorage.getItem("artis_shortcuts_ver");
       var raw = localStorage.getItem("artis_shortcuts");
-      if (raw) return JSON.parse(raw);
+      if (ver === SHORTCUT_SCHEMA_VER && raw) return JSON.parse(raw);
+      localStorage.setItem("artis_shortcuts_ver", SHORTCUT_SCHEMA_VER);
+      localStorage.setItem("artis_shortcuts", JSON.stringify(DEFAULT_SHORTCUTS));
     } catch (e) {}
     return Object.assign({}, DEFAULT_SHORTCUTS);
   }
