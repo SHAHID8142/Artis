@@ -1559,3 +1559,275 @@ function WB_toggleScaleStrokes() {
     return _json(false, "Toggle Scale Strokes failed: " + e.message);
   }
 }
+
+
+/* ============================================================================
+ * 9. CMYK CHANNEL REMOVAL (Vectors, Gradients, Text & Lossless Images)
+ * ========================================================================== */
+
+function _toCmykColor(c) {
+  c = _unwrapColor(c);
+  if (!c) return null;
+  if (c.typename === "CMYKColor") {
+    var copy = new CMYKColor();
+    copy.cyan = c.cyan;
+    copy.magenta = c.magenta;
+    copy.yellow = c.yellow;
+    copy.black = c.black;
+    return copy;
+  }
+  if (c.typename === "GrayColor") {
+    var gc = new CMYKColor();
+    gc.cyan = 0;
+    gc.magenta = 0;
+    gc.yellow = 0;
+    gc.black = c.gray;
+    return gc;
+  }
+  if (c.typename === "RGBColor") {
+    var r = c.red / 255, g = c.green / 255, b = c.blue / 255;
+    var k = 1 - Math.max(r, Math.max(g, b));
+    var rc = new CMYKColor();
+    if (k >= 0.9999) {
+      rc.cyan = 0; rc.magenta = 0; rc.yellow = 0; rc.black = 100;
+    } else {
+      rc.cyan = Math.round(((1 - r - k) / (1 - k)) * 1000) / 10;
+      rc.magenta = Math.round(((1 - g - k) / (1 - k)) * 1000) / 10;
+      rc.yellow = Math.round(((1 - b - k) / (1 - k)) * 1000) / 10;
+      rc.black = Math.round(k * 1000) / 10;
+    }
+    return rc;
+  }
+  return null;
+}
+
+function _stripCmykChannels(c, keepC, keepM, keepY, keepK, stats) {
+  if (!c || c.typename === "NoColor") return null;
+  if (c.typename === "GradientColor" && c.gradient) {
+    for (var s = 0; s < c.gradient.gradientStops.length; s++) {
+      var stop = c.gradient.gradientStops[s];
+      var sc = _stripCmykChannels(stop.color, keepC, keepM, keepY, keepK, stats);
+      if (sc) {
+        stop.color = sc;
+        stats.vectors++;
+      }
+    }
+    return null;
+  }
+  var cmyk = _toCmykColor(c);
+  if (!cmyk) return null;
+  var changed = false;
+  if (!keepC && cmyk.cyan > 0) { cmyk.cyan = 0; changed = true; }
+  if (!keepM && cmyk.magenta > 0) { cmyk.magenta = 0; changed = true; }
+  if (!keepY && cmyk.yellow > 0) { cmyk.yellow = 0; changed = true; }
+  if (!keepK && cmyk.black > 0) { cmyk.black = 0; changed = true; }
+  if (!changed && c.typename !== "CMYKColor") changed = true;
+  return changed ? cmyk : null;
+}
+
+function _stripCmykInItem(item, keepC, keepM, keepY, keepK, stats, rasters) {
+  if (item.locked || item.hidden) return;
+  if (item.typename === "PathItem") {
+    if (item.filled) {
+      var nf = _stripCmykChannels(item.fillColor, keepC, keepM, keepY, keepK, stats);
+      if (nf) { item.fillColor = nf; stats.vectors++; }
+    }
+    if (item.stroked) {
+      var ns = _stripCmykChannels(item.strokeColor, keepC, keepM, keepY, keepK, stats);
+      if (ns) { item.strokeColor = ns; stats.vectors++; }
+    }
+  } else if (item.typename === "TextFrame") {
+    try {
+      var ca = item.textRange.characterAttributes;
+      if (ca.fillColor && ca.fillColor.typename !== "NoColor") {
+        var ntf = _stripCmykChannels(ca.fillColor, keepC, keepM, keepY, keepK, stats);
+        if (ntf) { ca.fillColor = ntf; stats.vectors++; }
+      }
+      if (ca.strokeColor && ca.strokeColor.typename !== "NoColor") {
+        var nts = _stripCmykChannels(ca.strokeColor, keepC, keepM, keepY, keepK, stats);
+        if (nts) { ca.strokeColor = nts; stats.vectors++; }
+      }
+    } catch (e1) {}
+  } else if (item.typename === "GroupItem") {
+    for (var i = 0; i < item.pageItems.length; i++) {
+      _stripCmykInItem(item.pageItems[i], keepC, keepM, keepY, keepK, stats, rasters);
+    }
+  } else if (item.typename === "CompoundPathItem") {
+    for (var j = 0; j < item.pathItems.length; j++) {
+      _stripCmykInItem(item.pathItems[j], keepC, keepM, keepY, keepK, stats, rasters);
+    }
+  } else if (item.typename === "PlacedItem" || item.typename === "RasterItem") {
+    rasters.push(item);
+  }
+}
+
+function _exportEmbeddedRasterCmykPsd(rasterItem, outPsdFile) {
+  var b = rasterItem.geometricBounds;
+  var w = Math.max(1, b[2] - b[0]);
+  var h = Math.max(1, b[1] - b[3]);
+  var ppi = 300;
+  try {
+    var scaleA = Math.abs(rasterItem.matrix.mValueA || 1);
+    if (scaleA > 0) ppi = Math.max(72, Math.min(1200, Math.round(72 / scaleA)));
+  } catch (e1) {}
+
+  var tmpDoc = app.documents.add(DocumentColorSpace.CMYK, w, h);
+  var dup = rasterItem.duplicate(tmpDoc.activeLayer, ElementPlacement.PLACEATBEGINNING);
+  dup.left = 0;
+  dup.top = h;
+
+  var opts = new ExportOptionsPhotoshop();
+  opts.imageColorSpace = ImageColorSpace.CMYK;
+  opts.resolution = ppi;
+  opts.writeLayers = false;
+  opts.antiAliasing = false;
+  opts.editableText = false;
+  tmpDoc.exportFile(outPsdFile, ExportType.PHOTOSHOP, opts);
+  tmpDoc.close(SaveOptions.DONOTSAVECHANGES);
+}
+
+function WB_removeCmykChannels(keepC, keepM, keepY, keepK) {
+  try {
+    var doc = _getDoc();
+    if (!doc) return _json(false, "Open a document first.");
+
+    var kC = keepC === true || keepC === "true";
+    var kM = keepM === true || keepM === "true";
+    var kY = keepY === true || keepY === "true";
+    var kK = keepK === true || keepK === "true";
+
+    var removeNames = [];
+    if (!kC) removeNames.push("Cyan");
+    if (!kM) removeNames.push("Magenta");
+    if (!kY) removeNames.push("Yellow");
+    if (!kK) removeNames.push("Black");
+
+    if (removeNames.length === 0) {
+      return _json(false, "Uncheck at least one CMYK channel to remove.");
+    }
+
+    var stats = { vectors: 0 };
+    var rasters = [];
+    var useSel = doc.selection && doc.selection.length > 0;
+
+    if (useSel) {
+      for (var i = 0; i < doc.selection.length; i++) {
+        _stripCmykInItem(doc.selection[i], kC, kM, kY, kK, stats, rasters);
+      }
+    } else {
+      for (var l = 0; l < doc.layers.length; l++) {
+        if (doc.layers[l].locked || !doc.layers[l].visible) continue;
+        for (var p = 0; p < doc.layers[l].pageItems.length; p++) {
+          _stripCmykInItem(doc.layers[l].pageItems[p], kC, kM, kY, kK, stats, rasters);
+        }
+      }
+    }
+
+    var imgMsg = "";
+    if (rasters.length > 0) {
+      if (typeof BridgeTalk === "undefined") {
+        imgMsg = " (BridgeTalk unavailable for " + rasters.length + " image(s))";
+      } else if (!BridgeTalk.isRunning("photoshop")) {
+        BridgeTalk.launch("photoshop");
+        imgMsg = " + launching Photoshop for " + rasters.length + " image(s) (click Apply again once open)";
+      } else {
+        var jobList = [];
+        var stamp = new Date().getTime();
+        for (var t = 0; t < rasters.length; t++) {
+          var it = rasters[t];
+          if (it.typename === "PlacedItem" && it.file && it.file.exists) {
+            var base = it.file.name.replace(/\.[^\.]+$/, "");
+            var outTif = new File(it.file.parent.fsName + "/" + base + "-cmyk.tif");
+            jobList.push({ item: it, isEmbedded: false, isTiff: true, srcPath: it.file.fsName, outPath: outTif.fsName });
+          } else if (it.typename === "RasterItem") {
+            var tmpSrc = new File(Folder.temp.fsName + "/artis_cmyk_in_" + stamp + "_" + t + ".psd");
+            var tmpOut = new File(Folder.temp.fsName + "/artis_cmyk_out_" + stamp + "_" + t + ".psd");
+            _exportEmbeddedRasterCmykPsd(it, tmpSrc);
+            jobList.push({ item: it, isEmbedded: true, isTiff: false, srcPath: tmpSrc.fsName, outPath: tmpOut.fsName });
+          }
+        }
+
+        if (jobList.length > 0) {
+          var jobsJson = "[";
+          for (var j = 0; j < jobList.length; j++) {
+            jobsJson += '{"src":"' + _esc(jobList[j].srcPath.replace(/\\/g, "/")) + '","out":"' + _esc(jobList[j].outPath.replace(/\\/g, "/")) + '","isTiff":' + (jobList[j].isTiff ? "true" : "false") + '}';
+            if (j < jobList.length - 1) jobsJson += ",";
+          }
+          jobsJson += "]";
+
+          var remJson = '["' + removeNames.join('","') + '"]';
+          var psScript =
+            "var jobs = " + jobsJson + ";\n" +
+            "var rem = " + remJson + ";\n" +
+            "var white = new SolidColor();\n" +
+            "white.cmyk.cyan = 0; white.cmyk.magenta = 0; white.cmyk.yellow = 0; white.cmyk.black = 0;\n" +
+            "for (var k = 0; k < jobs.length; k++) {\n" +
+            "  var fIn = new File(jobs[k].src);\n" +
+            "  if (!fIn.exists) continue;\n" +
+            "  var d = app.open(fIn);\n" +
+            "  if (d.mode != DocumentMode.CMYK) d.changeMode(DocumentMode.CMYK);\n" +
+            "  for (var c = 0; c < rem.length; c++) {\n" +
+            "    try {\n" +
+            "      var ch = d.channels.getByName(rem[c]);\n" +
+            "      d.activeChannels = [ch];\n" +
+            "      d.selection.selectAll();\n" +
+            "      d.selection.fill(white, ColorBlendMode.NORMAL, 100, false);\n" +
+            "      d.selection.deselect();\n" +
+            "    } catch (ce) {}\n" +
+            "  }\n" +
+            "  d.activeChannels = d.componentChannels;\n" +
+            "  if (jobs[k].isTiff) {\n" +
+            "    var tifOpts = new TiffSaveOptions();\n" +
+            "    tifOpts.imageCompression = TIFFEncoding.TIFFLZW;\n" +
+            "    tifOpts.alphaChannels = true;\n" +
+            "    tifOpts.layers = true;\n" +
+            "    d.saveAs(new File(jobs[k].out), tifOpts, true, Extension.LOWERCASE);\n" +
+            "  } else {\n" +
+            "    var psdOpts = new PhotoshopSaveOptions();\n" +
+            "    psdOpts.alphaChannels = true;\n" +
+            "    psdOpts.layers = true;\n" +
+            "    d.saveAs(new File(jobs[k].out), psdOpts, true, Extension.LOWERCASE);\n" +
+            "  }\n" +
+            "  d.close(SaveOptions.DONOTSAVECHANGES);\n" +
+            "}\n" +
+            "'OK';";
+
+          var bt = new BridgeTalk();
+          bt.target = "photoshop";
+          bt.body = psScript;
+          bt.onResult = function () {
+            try {
+              for (var u = 0; u < jobList.length; u++) {
+                var jb = jobList[u];
+                var outF = new File(jb.outPath);
+                if (!outF.exists) continue;
+                if (!jb.isEmbedded) {
+                  jb.item.relink(outF);
+                } else {
+                  var oldItem = jb.item;
+                  var placed = oldItem.layer.placedItems.add();
+                  placed.file = outF;
+                  placed.left = oldItem.left;
+                  placed.top = oldItem.top;
+                  placed.width = oldItem.width;
+                  placed.height = oldItem.height;
+                  placed.move(oldItem, ElementPlacement.PLACEBEFORE);
+                  placed.embed();
+                  oldItem.remove();
+                }
+              }
+              app.redraw();
+            } catch (cbErr) {}
+          };
+          bt.send();
+          imgMsg = " + " + jobList.length + " image(s) sent to Photoshop";
+        }
+      }
+    }
+
+    _refocusDoc(doc);
+    return _json(true, "Removed [" + removeNames.join(", ") + "] on " + stats.vectors + " vector/text color(s)" + imgMsg + ".");
+  } catch (e) {
+    return _json(false, "CMYK channel removal failed: " + e.message);
+  }
+}

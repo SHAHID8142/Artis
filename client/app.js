@@ -23,6 +23,11 @@
   var optPsDither = document.getElementById("opt-ps-dither");
   var btnPsColors = document.getElementById("btn-ps-colors");
   var labelTraceImages = document.getElementById("label-trace-images");
+  var chC = document.getElementById("ch-c");
+  var chM = document.getElementById("ch-m");
+  var chY = document.getElementById("ch-y");
+  var chK = document.getElementById("ch-k");
+  var btnApplyCmyk = document.getElementById("btn-apply-cmyk-channels");
 
   var isMac = /Mac|iPod|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
   var isBusy = false;
@@ -218,36 +223,23 @@
   /* ========================================================================
    * TABS (Native Illustrator Strip + APG Keyboard Nav)
    * ====================================================================== */
-  function activateTab(tab, focusTab) {
+  function activateTab(tab) {
     recordingActionId = null;
     tabs.forEach(function (t) {
       var selected = t === tab;
       t.setAttribute("aria-selected", selected ? "true" : "false");
-      t.setAttribute("tabindex", selected ? "0" : "-1");
     });
     panels.forEach(function (p) {
       p.hidden = p.id !== tab.getAttribute("aria-controls");
     });
-    if (focusTab) tab.focus();
     if (tab.id === "tab-align") refreshDocumentUnits();
     if (tab.id === "tab-color") scanColors();
     if (tab.id === "tab-keys") renderShortcutManager();
   }
 
-  tabs.forEach(function (tab, index) {
+  tabs.forEach(function (tab) {
     tab.addEventListener("click", function () {
-      activateTab(tab, false);
-    });
-    tab.addEventListener("keydown", function (e) {
-      var nextIndex = null;
-      if (e.key === "ArrowRight") nextIndex = (index + 1) % tabs.length;
-      else if (e.key === "ArrowLeft") nextIndex = (index - 1 + tabs.length) % tabs.length;
-      else if (e.key === "Home") nextIndex = 0;
-      else if (e.key === "End") nextIndex = tabs.length - 1;
-      if (nextIndex !== null) {
-        e.preventDefault();
-        activateTab(tabs[nextIndex], true);
-      }
+      activateTab(tab);
     });
   });
 
@@ -344,6 +336,16 @@
         return;
       }
       runHostAction(btnApplyColorLimit, "applyColorLimit", [keptKeys, doBlack, doExpand, doTrace]);
+    });
+  }
+
+  if (btnApplyCmyk) {
+    btnApplyCmyk.addEventListener("click", function () {
+      var kC = chC ? chC.checked : true;
+      var kM = chM ? chM.checked : true;
+      var kY = chY ? chY.checked : true;
+      var kK = chK ? chK.checked : true;
+      runHostAction(btnApplyCmyk, "removeCmykChannels", [kC, kM, kY, kK]);
     });
   }
 
@@ -525,7 +527,10 @@
     });
   }
 
+  /* Never trap Tab or arrow keys; only handle shortcut recording or explicit non-input shortcuts */
   document.addEventListener("keydown", function (e) {
+    if (e.key === "Tab") return;
+
     if (recordingActionId) {
       e.preventDefault();
       e.stopPropagation();
@@ -597,6 +602,9 @@
       try {
         var res = JSON.parse(rawResult);
         setStatus(res.message || (res.ok ? "Done" : "Action failed"), res.ok ? "success" : "error");
+        if (res.ok && fnName !== "openFindAndReplace" && fnName !== "offsetPath" && cs.isInCEP()) {
+          cs.evalScript("try{if(app.documents.length>0)app.activeDocument.activate();}catch(e){}");
+        }
       } catch (e) {
         setStatus(String(rawResult), "idle");
       }
@@ -638,10 +646,17 @@
     });
   }
 
+  /* Prevent non-text controls from holding focus on click or change */
   document.addEventListener("mousedown", function (e) {
-    var btn = e.target.closest("button");
-    if (btn && !btn.classList.contains("shortcut-record")) {
+    var ctrl = e.target.closest("button, label, input[type='checkbox']");
+    if (ctrl && !ctrl.classList.contains("shortcut-record")) {
       e.preventDefault();
+    }
+  });
+
+  document.addEventListener("change", function (e) {
+    if (e.target && (e.target.tagName === "SELECT" || e.target.type === "checkbox")) {
+      e.target.blur();
     }
   });
 

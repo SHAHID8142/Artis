@@ -381,6 +381,37 @@ body {
 }
 
 /* Swatch Chips inside Color Tab */
+.cmyk-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding: 0 5px;
+  border-radius: 2px;
+  border: 1px solid var(--border-btn);
+  background: var(--surface-input);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cmyk-pill input[type="checkbox"] {
+  margin: 0;
+  width: 12px;
+  height: 12px;
+  accent-color: var(--accent);
+}
+.cmyk-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.cmyk-c { background: #00aeef; }
+.cmyk-m { background: #ec008c; }
+.cmyk-y { background: #fff200; border: 1px solid rgba(0, 0, 0, 0.25); }
+.cmyk-k { background: #1e1e1e; border: 1px solid rgba(255, 255, 255, 0.25); }
+
 .swatch-chips {
   display: flex;
   align-items: center;

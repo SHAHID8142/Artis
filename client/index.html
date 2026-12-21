@@ -27,12 +27,12 @@
       </span>
 
       <nav class="tab-bar" role="tablist" aria-label="Artis tools">
-        <button class="tab-btn" role="tab" id="tab-quick" aria-selected="true" aria-controls="panel-quick" tabindex="0">Quick</button>
-        <button class="tab-btn" role="tab" id="tab-align" aria-selected="false" aria-controls="panel-align" tabindex="-1">Align</button>
-        <button class="tab-btn" role="tab" id="tab-type" aria-selected="false" aria-controls="panel-type" tabindex="-1">Type</button>
-        <button class="tab-btn" role="tab" id="tab-prep" aria-selected="false" aria-controls="panel-prep" tabindex="-1">Prep</button>
-        <button class="tab-btn" role="tab" id="tab-color" aria-selected="false" aria-controls="panel-color" tabindex="-1">Color</button>
-        <button class="tab-btn" role="tab" id="tab-keys" aria-selected="false" aria-controls="panel-keys" tabindex="-1">Keys</button>
+        <button class="tab-btn" role="tab" id="tab-quick" aria-selected="true" aria-controls="panel-quick">Quick</button>
+        <button class="tab-btn" role="tab" id="tab-align" aria-selected="false" aria-controls="panel-align">Align</button>
+        <button class="tab-btn" role="tab" id="tab-type" aria-selected="false" aria-controls="panel-type">Type</button>
+        <button class="tab-btn" role="tab" id="tab-prep" aria-selected="false" aria-controls="panel-prep">Prep</button>
+        <button class="tab-btn" role="tab" id="tab-color" aria-selected="false" aria-controls="panel-color">Color</button>
+        <button class="tab-btn" role="tab" id="tab-keys" aria-selected="false" aria-controls="panel-keys">Keys</button>
       </nav>
 
       <button type="button" class="theme-btn" id="btn-theme-mode" title="Theme (Auto / Dark / Light)">Auto</button>
@@ -230,8 +230,32 @@
         </div>
       </section>
 
-      <!-- 5. COLOR LIMITER & SWATCHES -->
+      <!-- 5. COLOR LIMITER & CMYK CHANNELS -->
       <section class="tab-panel" id="panel-color" role="tabpanel" aria-labelledby="tab-color" hidden>
+        <div class="tool-group">
+          <label class="cmyk-pill" data-tip="Keep Cyan channel (uncheck to remove Cyan)">
+            <input type="checkbox" id="ch-c" checked />
+            <span class="cmyk-dot cmyk-c"></span>
+            <span>C</span>
+          </label>
+          <label class="cmyk-pill" data-tip="Keep Magenta channel (uncheck to remove Magenta)">
+            <input type="checkbox" id="ch-m" checked />
+            <span class="cmyk-dot cmyk-m"></span>
+            <span>M</span>
+          </label>
+          <label class="cmyk-pill" data-tip="Keep Yellow channel (uncheck to remove Yellow)">
+            <input type="checkbox" id="ch-y" checked />
+            <span class="cmyk-dot cmyk-y"></span>
+            <span>Y</span>
+          </label>
+          <label class="cmyk-pill" data-tip="Keep Black (K) channel (uncheck to remove Black)">
+            <input type="checkbox" id="ch-k" checked />
+            <span class="cmyk-dot cmyk-k"></span>
+            <span>K</span>
+          </label>
+          <button type="button" class="btn btn-outline btn-accent" id="btn-apply-cmyk-channels" data-tip="Remove unchecked CMYK channels across vectors, gradients, text &amp; images">Apply CMYK</button>
+        </div>
+
         <div class="tool-group">
           <input class="input input-num-xs" id="color-limit-count" type="number" value="3" min="1" max="32" aria-label="Target color count" data-tip="Target colors (1, 2, 3, 4...)" />
           <button type="button" class="btn btn-outline" id="btn-autopick-colors" data-tip="Auto-select top N colors">Top N</button>
