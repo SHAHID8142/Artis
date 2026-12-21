@@ -18,6 +18,8 @@
 
   /* Color Limiter elements */
   var btnScanColors = document.getElementById("btn-scan-colors");
+  var btnAutopickColors = document.getElementById("btn-autopick-colors");
+  var colorLimitCount = document.getElementById("color-limit-count");
   var btnApplyColorLimit = document.getElementById("btn-apply-color-limit");
   var colorChipsList = document.getElementById("color-chips-list");
   var colorScanScope = document.getElementById("color-scan-scope");
@@ -269,29 +271,44 @@
           labelTraceImages.textContent = res.rasterCount > 0 ? "Trace images (" + res.rasterCount + ")" : "Trace images";
         }
         colorChipsList.innerHTML = "";
-        if (res.colors.length === 0) {
-          colorChipsList.innerHTML = '<span class="swatch-tag">No vector/text colors found.</span>';
+        res.colors.sort(function (a, b) { return b.count - a.count; });
+        var targetN = Math.max(1, parseInt(colorLimitCount ? colorLimitCount.value : "3", 10) || 3);
+        var allChips = res.colors.concat(res.extraSpots || []);
+
+        if (allChips.length === 0) {
+          colorChipsList.innerHTML = '<span class="swatch-tag">No vector/text colors or Spot swatches found.</span>';
           return;
         }
-        res.colors.forEach(function (c, idx) {
+        var picked = 0;
+        allChips.forEach(function (c) {
           var lbl = document.createElement("label");
           lbl.className = "swatch-chip";
 
           var cb = document.createElement("input");
           cb.type = "checkbox";
           cb.value = c.key;
-          cb.checked = idx < 3 && !c.isBlack;
+          if (c.count > 0 && !c.isBlack && picked < targetN) {
+            cb.checked = true;
+            picked++;
+          } else {
+            cb.checked = false;
+          }
 
           var dot = document.createElement("span");
           dot.className = "swatch-dot";
           dot.style.background = "rgb(" + c.r + "," + c.g + "," + c.b + ")";
 
           var name = document.createElement("span");
-          name.textContent = c.key;
+          name.textContent = c.isSpot ? c.key.replace(/^SPOT:/, "") : c.key;
 
           var tag = document.createElement("span");
           tag.className = "swatch-tag";
-          tag.textContent = "(" + c.count + ")" + (c.isBlack ? " Black" : "");
+          var parts = [];
+          if (c.count > 0) parts.push("(" + c.count + ")");
+          else parts.push("(swatch)");
+          if (c.isSpot) parts.push("Spot");
+          if (c.isBlack) parts.push("Black");
+          tag.textContent = parts.join(" ");
 
           lbl.appendChild(cb);
           lbl.appendChild(dot);
@@ -307,6 +324,17 @@
 
   if (btnScanColors) {
     btnScanColors.addEventListener("click", scanColors);
+  }
+
+  if (btnAutopickColors) {
+    btnAutopickColors.addEventListener("click", function () {
+      var n = Math.max(1, parseInt(colorLimitCount ? colorLimitCount.value : "3", 10) || 3);
+      var cbs = Array.prototype.slice.call(colorChipsList.querySelectorAll('input[type="checkbox"]'));
+      cbs.forEach(function (cb, idx) {
+        cb.checked = idx < n;
+      });
+      setStatus("Selected top " + Math.min(n, cbs.length) + " color(s) to keep", "idle");
+    });
   }
 
   if (btnApplyColorLimit) {
