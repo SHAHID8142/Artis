@@ -7,14 +7,8 @@
   var tooltipEl = document.getElementById("artis-tooltip");
   var shortcutListEl = document.getElementById("shortcut-list");
   var resetShortcutsBtn = document.getElementById("btn-reset-shortcuts");
-
-  /* Overlays */
-  var openMoreBtn = document.getElementById("btn-open-more");
-  var openColorLimitBtn = document.getElementById("btn-open-color-limit");
-  var openShortcutsBtn = document.getElementById("btn-open-shortcuts");
-  var overlayMore = document.getElementById("overlay-more");
-  var overlayColorLimit = document.getElementById("overlay-color-limit");
-  var overlayShortcuts = document.getElementById("overlay-shortcuts");
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+  var panels = Array.prototype.slice.call(document.querySelectorAll('[role="tabpanel"]'));
 
   /* Color Limiter elements */
   var btnScanColors = document.getElementById("btn-scan-colors");
@@ -222,53 +216,39 @@
   });
 
   /* ========================================================================
-   * OVERLAYS (More / Color Limiter / Shortcuts)
+   * TABS (Native Illustrator Strip + APG Keyboard Nav)
    * ====================================================================== */
-  function closeAllOverlays() {
+  function activateTab(tab, focusTab) {
     recordingActionId = null;
-    [overlayMore, overlayColorLimit, overlayShortcuts].forEach(function (el) {
-      if (el) el.hidden = true;
+    tabs.forEach(function (t) {
+      var selected = t === tab;
+      t.setAttribute("aria-selected", selected ? "true" : "false");
+      t.setAttribute("tabindex", selected ? "0" : "-1");
     });
-    if (openMoreBtn) openMoreBtn.setAttribute("aria-expanded", "false");
-    if (openColorLimitBtn) openColorLimitBtn.setAttribute("aria-expanded", "false");
-  }
-
-  function openOverlay(overlay, triggerBtn) {
-    var wasHidden = overlay.hidden;
-    closeAllOverlays();
-    if (wasHidden) {
-      overlay.hidden = false;
-      if (triggerBtn) triggerBtn.setAttribute("aria-expanded", "true");
-    }
-  }
-
-  if (openMoreBtn) {
-    openMoreBtn.addEventListener("click", function () {
-      openOverlay(overlayMore, openMoreBtn);
+    panels.forEach(function (p) {
+      p.hidden = p.id !== tab.getAttribute("aria-controls");
     });
+    if (focusTab) tab.focus();
+    if (tab.id === "tab-align") refreshDocumentUnits();
+    if (tab.id === "tab-color") scanColors();
+    if (tab.id === "tab-keys") renderShortcutManager();
   }
 
-  if (openColorLimitBtn) {
-    openColorLimitBtn.addEventListener("click", function () {
-      openOverlay(overlayColorLimit, openColorLimitBtn);
-      if (!overlayColorLimit.hidden) {
-        scanColors();
+  tabs.forEach(function (tab, index) {
+    tab.addEventListener("click", function () {
+      activateTab(tab, false);
+    });
+    tab.addEventListener("keydown", function (e) {
+      var nextIndex = null;
+      if (e.key === "ArrowRight") nextIndex = (index + 1) % tabs.length;
+      else if (e.key === "ArrowLeft") nextIndex = (index - 1 + tabs.length) % tabs.length;
+      else if (e.key === "Home") nextIndex = 0;
+      else if (e.key === "End") nextIndex = tabs.length - 1;
+      if (nextIndex !== null) {
+        e.preventDefault();
+        activateTab(tabs[nextIndex], true);
       }
     });
-  }
-
-  if (openShortcutsBtn) {
-    openShortcutsBtn.addEventListener("click", function () {
-      openOverlay(overlayShortcuts, openMoreBtn);
-      renderShortcutManager();
-    });
-  }
-
-  document.addEventListener("click", function (e) {
-    var closeTarget = e.target.closest("[data-close-overlay]");
-    if (closeTarget) {
-      closeAllOverlays();
-    }
   });
 
   /* ========================================================================
@@ -276,7 +256,7 @@
    * ====================================================================== */
   function scanColors() {
     if (!cs.isInCEP()) {
-      colorScanScope.textContent = "(preview)";
+      if (colorScanScope) colorScanScope.textContent = "(preview)";
       return;
     }
     colorChipsList.innerHTML = '<span class="swatch-tag">Scanning...</span>';
@@ -288,9 +268,9 @@
           setStatus(res.message || "Scan failed", "error");
           return;
         }
-        colorScanScope.textContent = "(" + res.scope + ": " + res.colors.length + " colors)";
+        colorScanScope.textContent = res.colors.length + "c";
         if (labelTraceImages) {
-          labelTraceImages.textContent = res.rasterCount > 0 ? "Trace images (" + res.rasterCount + ")" : "Trace images";
+          labelTraceImages.textContent = res.rasterCount > 0 ? "Trace (" + res.rasterCount + ")" : "Trace";
         }
         colorChipsList.innerHTML = "";
         res.colors.sort(function (a, b) { return b.count - a.count; });
@@ -298,13 +278,14 @@
         var allChips = res.colors.concat(res.extraSpots || []);
 
         if (allChips.length === 0) {
-          colorChipsList.innerHTML = '<span class="swatch-tag">No vector/text colors or Spot swatches found.</span>';
+          colorChipsList.innerHTML = '<span class="swatch-tag">No colors found</span>';
           return;
         }
         var picked = 0;
         allChips.forEach(function (c) {
           var lbl = document.createElement("label");
           lbl.className = "swatch-chip";
+          lbl.setAttribute("data-tip", c.key + " (" + c.count + ")");
 
           var cb = document.createElement("input");
           cb.type = "checkbox";
@@ -321,16 +302,11 @@
           dot.style.background = "rgb(" + c.r + "," + c.g + "," + c.b + ")";
 
           var name = document.createElement("span");
-          name.textContent = c.isSpot ? c.key.replace(/^SPOT:/, "") : c.key;
+          name.textContent = c.isSpot ? c.key.replace(/^SPOT:/, "") : c.key.replace(/^(RGB|CMYK|Gray)/, "");
 
           var tag = document.createElement("span");
           tag.className = "swatch-tag";
-          var parts = [];
-          if (c.count > 0) parts.push("(" + c.count + ")");
-          else parts.push("(swatch)");
-          if (c.isSpot) parts.push("Spot");
-          if (c.isBlack) parts.push("Black");
-          tag.textContent = parts.join(" ");
+          tag.textContent = (c.isSpot ? "Spot" : String(c.count)) + (c.isBlack ? " K" : "");
 
           lbl.appendChild(cb);
           lbl.appendChild(dot);
@@ -339,23 +315,19 @@
           colorChipsList.appendChild(lbl);
         });
       } catch (e) {
-        colorChipsList.innerHTML = '<span class="swatch-tag">Could not read colors.</span>';
+        colorChipsList.innerHTML = '<span class="swatch-tag">Scan error</span>';
       }
     });
   }
 
-  if (btnScanColors) {
-    btnScanColors.addEventListener("click", scanColors);
-  }
+  if (btnScanColors) btnScanColors.addEventListener("click", scanColors);
 
   if (btnAutopickColors) {
     btnAutopickColors.addEventListener("click", function () {
       var n = Math.max(1, parseInt(colorLimitCount ? colorLimitCount.value : "3", 10) || 3);
       var cbs = Array.prototype.slice.call(colorChipsList.querySelectorAll('input[type="checkbox"]'));
-      cbs.forEach(function (cb, idx) {
-        cb.checked = idx < n;
-      });
-      setStatus("Selected top " + Math.min(n, cbs.length) + " color(s) to keep", "idle");
+      cbs.forEach(function (cb, idx) { cb.checked = idx < n; });
+      setStatus("Selected top " + Math.min(n, cbs.length) + " color(s)", "idle");
     });
   }
 
@@ -368,10 +340,9 @@
       var doTrace = optTraceImages ? optTraceImages.checked : false;
 
       if (!keptKeys && !doBlack) {
-        setStatus("Check at least one color to keep (or enable Black → CMY 100).", "error");
+        setStatus("Check at least one color to keep (or Black→CMY100).", "error");
         return;
       }
-
       runHostAction(btnApplyColorLimit, "applyColorLimit", [keptKeys, doBlack, doExpand, doTrace]);
     });
   }
@@ -401,9 +372,7 @@
   }
 
   function saveShortcuts() {
-    try {
-      localStorage.setItem("artis_shortcuts", JSON.stringify(shortcuts));
-    } catch (e) {}
+    try { localStorage.setItem("artis_shortcuts", JSON.stringify(shortcuts)); } catch (e) {}
     syncShortcutBadges();
   }
 
@@ -474,8 +443,8 @@
     var left = rect.left + (rect.width - tipRect.width) / 2;
     left = Math.max(6, Math.min(left, window.innerWidth - tipRect.width - 6));
 
-    var top = rect.top - tipRect.height - 6;
-    if (top < 4) top = rect.bottom + 6;
+    var top = rect.top - tipRect.height - 5;
+    if (top < 4) top = rect.bottom + 5;
     tooltipEl.style.left = Math.round(left) + "px";
     tooltipEl.style.top = Math.round(top) + "px";
   }
@@ -520,14 +489,11 @@
       recBtn.type = "button";
       recBtn.className = "shortcut-record" + (recordingActionId === act.id ? " is-recording" : "");
       recBtn.textContent = recordingActionId === act.id
-        ? "Press keys..."
-        : (formatComboForDisplay(shortcuts[act.id]) || "Set key");
+        ? "Press..."
+        : (formatComboForDisplay(shortcuts[act.id]) || "Set");
       recBtn.addEventListener("click", function () {
         recordingActionId = recordingActionId === act.id ? null : act.id;
         renderShortcutManager();
-        if (recordingActionId) {
-          setStatus("Press a key combo for " + act.label + " (Esc to cancel)", "idle");
-        }
       });
 
       var clearBtn = document.createElement("button");
@@ -540,7 +506,6 @@
         if (recordingActionId === act.id) recordingActionId = null;
         saveShortcuts();
         renderShortcutManager();
-        setStatus("Cleared shortcut for " + act.label, "idle");
       });
 
       item.appendChild(nameSpan);
@@ -560,7 +525,6 @@
     });
   }
 
-  /* Global in-panel key listener */
   document.addEventListener("keydown", function (e) {
     if (recordingActionId) {
       e.preventDefault();
@@ -568,7 +532,6 @@
       if (e.key === "Escape") {
         recordingActionId = null;
         renderShortcutManager();
-        setStatus("Shortcut recording cancelled", "idle");
         return;
       }
       var combo = eventToCombo(e);
@@ -576,7 +539,7 @@
 
       for (var existingId in shortcuts) {
         if (shortcuts.hasOwnProperty(existingId) && existingId !== recordingActionId && shortcuts[existingId] === combo) {
-          setStatus(formatComboForDisplay(combo) + " is already assigned.", "error");
+          setStatus(formatComboForDisplay(combo) + " already assigned.", "error");
           return;
         }
       }
@@ -586,11 +549,6 @@
       saveShortcuts();
       renderShortcutManager();
       setStatus("Assigned " + formatComboForDisplay(combo), "success");
-      return;
-    }
-
-    if (e.key === "Escape") {
-      closeAllOverlays();
       return;
     }
 
@@ -639,9 +597,6 @@
       try {
         var res = JSON.parse(rawResult);
         setStatus(res.message || (res.ok ? "Done" : "Action failed"), res.ok ? "success" : "error");
-        if (res.ok && fnName !== "openFindAndReplace" && fnName !== "offsetPath" && cs.isInCEP()) {
-          cs.evalScript("try{if(app.documents.length>0)app.activeDocument.activate();}catch(e){}");
-        }
       } catch (e) {
         setStatus(String(rawResult), "idle");
       }
@@ -683,7 +638,6 @@
     });
   }
 
-  /* Prevent tool/pill buttons from holding focus on click */
   document.addEventListener("mousedown", function (e) {
     var btn = e.target.closest("button");
     if (btn && !btn.classList.contains("shortcut-record")) {
@@ -703,7 +657,6 @@
     }
   });
 
-  /* Init */
   if (cs.isInCEP()) {
     cs.addEventListener(CSInterface.THEME_COLOR_CHANGED_EVENT, function () {
       cs.hostEnvironment = null;
