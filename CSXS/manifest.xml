@@ -34,15 +34,15 @@
           <Menu>Artis</Menu>
           <Geometry>
             <Size>
-              <Height>74</Height>
-              <Width>1040</Width>
+              <Height>112</Height>
+              <Width>960</Width>
             </Size>
             <MinSize>
               <Height>64</Height>
-              <Width>360</Width>
+              <Width>220</Width>
             </MinSize>
             <MaxSize>
-              <Height>480</Height>
+              <Height>800</Height>
               <Width>2400</Width>
             </MaxSize>
           </Geometry>

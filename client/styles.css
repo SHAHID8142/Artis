@@ -195,14 +195,14 @@ body {
   outline-offset: 1px;
 }
 
-/* Tool Strip Body */
+/* Tool Strip Body (Responsive Wrapping) */
 .strip-body {
   flex: 1;
   display: flex;
-  align-items: center;
-  padding: 4px 8px;
-  overflow-x: auto;
-  overflow-y: hidden;
+  align-items: flex-start;
+  padding: 6px 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
   min-height: 0;
 }
 
@@ -212,22 +212,24 @@ body {
 
 .tab-panel {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  align-content: flex-start;
   gap: 6px;
   width: 100%;
-  min-width: max-content;
+  min-width: 0;
 }
 
 .tool-group {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 2px;
-  padding-right: 6px;
-  border-right: 1px solid var(--border-subtle);
-}
-.tool-group:last-child {
-  border-right: none;
-  padding-right: 0;
+  gap: 3px;
+  padding: 3px 5px;
+  background: rgba(128, 128, 128, 0.06);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  max-width: 100%;
 }
 
 /* Native Illustrator Icon Buttons (26x26 quiet style) */
@@ -414,8 +416,10 @@ body {
 
 .swatch-chips {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 3px;
+  max-width: 100%;
 }
 .swatch-chip {
   display: inline-flex;
@@ -648,8 +652,10 @@ body {
 /* Modular Print / Preflight Issue Chips */
 .preflight-chips {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 3px;
+  max-width: 100%;
 }
 
 .preflight-chip {
