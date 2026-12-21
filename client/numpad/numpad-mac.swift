@@ -1,16 +1,17 @@
 import Cocoa
 import ApplicationServices
+import Carbon
+
+let numpadEntries: [(keyCode: UInt32, digit: String)] = [
+    (83, "1"), (84, "2"), (85, "3"),
+    (86, "4"), (87, "5"), (88, "6"),
+    (89, "7"), (91, "8"), (92, "9")
+]
 
 let numpadMap: [Int64: String] = [
-    83: "1",
-    84: "2",
-    85: "3",
-    86: "4",
-    87: "5",
-    88: "6",
-    89: "7",
-    91: "8",
-    92: "9"
+    83: "1", 84: "2", 85: "3",
+    86: "4", 87: "5", 88: "6",
+    89: "7", 91: "8", 92: "9"
 ]
 
 let blockedRoles: Set<String> = [
@@ -20,7 +21,15 @@ let blockedRoles: Set<String> = [
     "AXSearchField"
 ]
 
+func isIllustratorApp(_ app: NSRunningApplication?) -> Bool {
+    guard let a = app else { return false }
+    let bid = (a.bundleIdentifier ?? "").lowercased()
+    let name = (a.localizedName ?? "").lowercased()
+    return bid == "com.adobe.illustrator" || name.contains("illustrator")
+}
+
 func isTextInputFocused(pid: pid_t) -> Bool {
+    guard AXIsProcessTrusted() else { return false }
     let appEl = AXUIElementCreateApplication(pid)
     var focusedObj: CFTypeRef?
     let err = AXUIElementCopyAttributeValue(appEl, kAXFocusedUIElementAttribute as CFString, &focusedObj)
@@ -36,71 +45,124 @@ func isTextInputFocused(pid: pid_t) -> Bool {
     return false
 }
 
-if !AXIsProcessTrusted() {
-    let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-    _ = AXIsProcessTrustedWithOptions(opts)
-    print("ERR:ACCESSIBILITY")
+func emitDigit(_ digit: String) {
+    print("NUMPAD:" + digit)
     fflush(stdout)
-    while !AXIsProcessTrusted() {
-        Thread.sleep(forTimeInterval: 2.0)
-    }
 }
 
+// Mode 1: Non-blocking CGEventTap (used when Input Monitoring / Accessibility is granted)
 let mask = (1 << CGEventType.keyDown.rawValue)
-
-let callback: CGEventTapCallBack = { _, type, event, _ in
+let tapCallback: CGEventTapCallBack = { _, type, event, _ in
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
         return Unmanaged.passUnretained(event)
     }
     if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
         return Unmanaged.passUnretained(event)
     }
-
     let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
     guard let digit = numpadMap[keyCode] else {
         return Unmanaged.passUnretained(event)
     }
-
     let flags = event.flags
     let mods: CGEventFlags = [.maskCommand, .maskControl, .maskAlternate, .maskShift]
     if !flags.intersection(mods).isEmpty {
         return Unmanaged.passUnretained(event)
     }
-
-    guard let front = NSWorkspace.shared.frontmostApplication else {
+    guard let front = NSWorkspace.shared.frontmostApplication, isIllustratorApp(front) else {
         return Unmanaged.passUnretained(event)
     }
-    let bid = (front.bundleIdentifier ?? "").lowercased()
-    let appName = (front.localizedName ?? "").lowercased()
-    if bid != "com.adobe.illustrator" && !appName.contains("illustrator") {
-        return Unmanaged.passUnretained(event)
-    }
-
     if isTextInputFocused(pid: front.processIdentifier) {
         return Unmanaged.passUnretained(event)
     }
-
-    print("NUMPAD:" + digit)
-    fflush(stdout)
+    emitDigit(digit)
     return Unmanaged.passUnretained(event)
 }
 
-guard let tap = CGEvent.tapCreate(
+if let tap = CGEvent.tapCreate(
     tap: .cgSessionEventTap,
     place: .headInsertEventTap,
     options: .listenOnly,
     eventsOfInterest: CGEventMask(mask),
-    callback: callback,
+    callback: tapCallback,
     userInfo: nil
-) else {
-    print("ERR:TAP_FAILED")
+) {
+    let runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+    CFRunLoopAddSource(CFRunLoopGetCurrent(), runLoopSource, .commonModes)
+    CGEvent.tapEnable(tap: tap, enable: true)
+    print("READY")
     fflush(stdout)
-    exit(3)
+    CFRunLoopRun()
+    exit(0)
 }
 
-let runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-CFRunLoopAddSource(CFRunLoopGetCurrent(), runLoopSource, .commonModes)
-CGEvent.tapEnable(tap: tap, enable: true)
+// Mode 2: Carbon RegisterEventHotKey fallback (works without TCC permissions, active only while Illustrator is frontmost)
+var hotKeyRefs: [EventHotKeyRef] = []
+let hkSignature: OSType = 0x4152544E // 'ARTN'
+
+func registerIllustratorHotKeys() {
+    if !hotKeyRefs.isEmpty { return }
+    for (idx, entry) in numpadEntries.enumerated() {
+        var ref: EventHotKeyRef?
+        let hkID = EventHotKeyID(signature: hkSignature, id: UInt32(idx + 1))
+        let status = RegisterEventHotKey(entry.keyCode, 0, hkID, GetApplicationEventTarget(), 0, &ref)
+        if status == noErr, let r = ref {
+            hotKeyRefs.append(r)
+        }
+    }
+}
+
+func unregisterIllustratorHotKeys() {
+    for r in hotKeyRefs {
+        UnregisterEventHotKey(r)
+    }
+    hotKeyRefs.removeAll()
+}
+
+var eventSpec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+InstallEventHandler(GetApplicationEventTarget(), { _, eventRef, _ -> OSStatus in
+    var hkID = EventHotKeyID()
+    let err = GetEventParameter(
+        eventRef,
+        EventParamName(kEventParamDirectObject),
+        EventParamType(typeEventHotKeyID),
+        nil,
+        MemoryLayout<EventHotKeyID>.size,
+        nil,
+        &hkID
+    )
+    if err == noErr && hkID.signature == hkSignature {
+        let idx = Int(hkID.id) - 1
+        if idx >= 0 && idx < numpadEntries.count {
+            if let front = NSWorkspace.shared.frontmostApplication, isIllustratorApp(front) {
+                if !isTextInputFocused(pid: front.processIdentifier) {
+                    emitDigit(numpadEntries[idx].digit)
+                }
+            }
+        }
+    }
+    return noErr
+}, 1, &eventSpec, nil, nil)
+
+let app = NSApplication.shared
+app.setActivationPolicy(.prohibited)
+
+NSWorkspace.shared.notificationCenter.addObserver(
+    forName: NSWorkspace.didActivateApplicationNotification,
+    object: nil,
+    queue: .main
+) { note in
+    let active = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+    if isIllustratorApp(active) {
+        registerIllustratorHotKeys()
+    } else {
+        unregisterIllustratorHotKeys()
+    }
+}
+
+if isIllustratorApp(NSWorkspace.shared.frontmostApplication) {
+    registerIllustratorHotKeys()
+}
+
 print("READY")
 fflush(stdout)
-CFRunLoopRun()
+app.run()
