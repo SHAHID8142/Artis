@@ -28,8 +28,6 @@
 
       <nav class="tab-bar" role="tablist" aria-label="Artis tools">
         <button class="tab-btn" role="tab" id="tab-quick" aria-selected="true" aria-controls="panel-quick">Quick</button>
-        <button class="tab-btn" role="tab" id="tab-align" aria-selected="false" aria-controls="panel-align">Align</button>
-        <button class="tab-btn" role="tab" id="tab-type" aria-selected="false" aria-controls="panel-type">Type</button>
         <button class="tab-btn" role="tab" id="tab-prep" aria-selected="false" aria-controls="panel-prep">Prep</button>
         <button class="tab-btn" role="tab" id="tab-color" aria-selected="false" aria-controls="panel-color">Color</button>
       </nav>
@@ -115,10 +113,8 @@
             <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>
           </button>
         </div>
-      </section>
 
-      <!-- 2. ALIGN & GRID -->
-      <section class="tab-panel" id="panel-align" role="tabpanel" aria-labelledby="tab-align" hidden>
+        <!-- ALIGN & GRID -->
         <div class="tool-group">
           <button class="btn btn-anchor" data-action="alignToArtboardAnchor" data-arg="bl" data-shortcut-id="alignAnchor1" data-label="Align Bottom-Left (1)" aria-label="Align Bottom-Left">1</button>
           <button class="btn btn-anchor" data-action="alignToArtboardAnchor" data-arg="bc" data-shortcut-id="alignAnchor2" data-label="Align Bottom-Center (2)" aria-label="Align Bottom-Center">2</button>
@@ -173,10 +169,8 @@
             <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" x2="2" y1="6" y2="6"/><line x1="22" x2="2" y1="18" y2="18"/><line x1="6" x2="6" y1="2" y2="22"/><line x1="18" x2="18" y1="2" y2="22"/></svg>
           </button>
         </div>
-      </section>
 
-      <!-- 3. TYPE -->
-      <section class="tab-panel" id="panel-type" role="tabpanel" aria-labelledby="tab-type" hidden>
+        <!-- TYPE -->
         <div class="tool-group">
           <button class="btn btn-icon-only" data-action="changeCase" data-arg="upper" data-shortcut-id="changeCaseUpper" data-label="UPPERCASE (Type > Change Case)" aria-label="UPPERCASE">
             <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 15 4-8 4 8"/><path d="M4 13h6"/><path d="M15 11h4.5a2 2 0 0 1 0 4H15V7h4a2 2 0 0 1 0 4"/></svg>
@@ -208,7 +202,7 @@
         </div>
       </section>
 
-      <!-- 4. PREP & LAYERS -->
+      <!-- 2. PREP & LAYERS -->
       <section class="tab-panel" id="panel-prep" role="tabpanel" aria-labelledby="tab-prep" hidden>
         <div class="tool-group">
           <button class="btn btn-icon-only" data-action="outlineAllText" data-label="Outline all text" aria-label="Outline all text">
@@ -350,6 +344,7 @@
     </main>
   </div>
 
+  <div id="artis-dropdown-layer" class="dropdown-layer"></div>
   <div id="artis-toast-stack" class="toast-stack" role="status" aria-live="polite"></div>
   <div id="artis-tooltip" class="artis-tooltip" role="tooltip" aria-hidden="true"></div>
   <script src="CSInterface.js"></script>

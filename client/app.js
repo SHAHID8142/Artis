@@ -52,6 +52,7 @@
    * ====================================================================== */
   function setBusyState(busy, triggerBtn) {
     isBusy = busy;
+    if (busy && typeof closeActiveDropdown === "function") closeActiveDropdown();
     if (shell) shell.classList.toggle("is-busy", busy);
     var allBtns = document.querySelectorAll(".btn");
     for (var i = 0; i < allBtns.length; i++) {
@@ -239,13 +240,14 @@
   }
 
   function activateTab(tab) {
+    closeActiveDropdown();
     tabs.forEach(function (t) {
       t.setAttribute("aria-selected", t === tab ? "true" : "false");
     });
     panels.forEach(function (p) {
       p.hidden = p.id !== tab.getAttribute("aria-controls");
     });
-    if (tab.id === "tab-align") refreshDocumentUnits();
+    if (tab.id === "tab-quick") refreshDocumentUnits();
     if (tab.id === "tab-color") scanColors();
   }
 
@@ -399,7 +401,10 @@
       if (chM) chM.checked = true;
       if (chY) chY.checked = true;
       if (chK) chK.checked = false;
-      if (cmykMode) cmykMode.value = "composite";
+      if (cmykMode) {
+        cmykMode.value = "composite";
+        if (cmykMode._syncCustomTrigger) cmykMode._syncCustomTrigger();
+      }
       syncCmykMixState();
       showToast("Preset: 3-Color CMY (K→CMY, K=0%)", "idle");
     });
@@ -511,12 +516,185 @@
     }
   });
 
+  /* ========================================================================
+   * 6. VIEWPORT-AWARE CUSTOM DROPDOWNS (ESCAPES PANEL CLIPPING)
+   * ====================================================================== */
+  var dropdownLayer = document.getElementById("artis-dropdown-layer");
+  var stripBody = document.querySelector(".strip-body");
+  var openDropdownState = null;
+
+  function closeActiveDropdown() {
+    if (!openDropdownState) return;
+    if (openDropdownState.menu && openDropdownState.menu.parentNode) {
+      openDropdownState.menu.parentNode.removeChild(openDropdownState.menu);
+    }
+    if (openDropdownState.trigger) {
+      openDropdownState.trigger.setAttribute("aria-expanded", "false");
+      openDropdownState.trigger.blur();
+    }
+    openDropdownState = null;
+  }
+
+  function positionDropdownMenu(menu, trigger) {
+    var rect = trigger.getBoundingClientRect();
+    var vw = window.innerWidth;
+    var vh = window.innerHeight;
+    var pad = 4;
+    var gap = 2;
+
+    var spaceBelow = Math.max(0, vh - rect.bottom - pad - gap);
+    var spaceAbove = Math.max(0, rect.top - pad - gap);
+    var naturalH = menu.scrollHeight;
+    var naturalW = Math.max(rect.width, menu.scrollWidth + 2);
+
+    var openUp = (spaceBelow < naturalH) && (spaceAbove > spaceBelow);
+    var availH = openUp ? spaceAbove : spaceBelow;
+    var maxH = Math.max(26, availH);
+    menu.style.maxHeight = maxH + "px";
+
+    var renderedH = Math.min(naturalH, maxH);
+    var top = openUp
+      ? Math.max(pad, rect.top - gap - renderedH)
+      : Math.min(vh - pad - renderedH, rect.bottom + gap);
+
+    var maxW = Math.max(60, vw - pad * 2);
+    menu.style.minWidth = Math.min(rect.width, maxW) + "px";
+    menu.style.maxWidth = maxW + "px";
+    var renderedW = Math.min(naturalW, maxW);
+    var left = Math.max(pad, Math.min(rect.left, vw - renderedW - pad));
+
+    menu.style.top = Math.round(top) + "px";
+    menu.style.left = Math.round(left) + "px";
+  }
+
+  function initCustomDropdowns() {
+    if (!dropdownLayer) return;
+    var selects = Array.prototype.slice.call(document.querySelectorAll("select.select"));
+    selects.forEach(function (sel) {
+      if (sel.classList.contains("is-enhanced")) return;
+      sel.classList.add("is-enhanced");
+
+      var trigger = document.createElement("button");
+      trigger.type = "button";
+      trigger.className = "artis-select-trigger";
+      trigger.setAttribute("aria-haspopup", "listbox");
+      trigger.setAttribute("aria-expanded", "false");
+      if (sel.getAttribute("aria-label")) trigger.setAttribute("aria-label", sel.getAttribute("aria-label"));
+      if (sel.getAttribute("data-tip")) trigger.setAttribute("data-tip", sel.getAttribute("data-tip"));
+
+      var labelSpan = document.createElement("span");
+      labelSpan.className = "artis-select-label";
+      var chevron = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      chevron.setAttribute("class", "artis-select-chevron");
+      chevron.setAttribute("viewBox", "0 0 24 24");
+      chevron.setAttribute("fill", "none");
+      chevron.setAttribute("stroke", "currentColor");
+      chevron.setAttribute("stroke-width", "2");
+      chevron.setAttribute("stroke-linecap", "round");
+      chevron.setAttribute("stroke-linejoin", "round");
+      chevron.setAttribute("aria-hidden", "true");
+      var chevPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      chevPath.setAttribute("d", "m6 9 6 6 6-6");
+      chevron.appendChild(chevPath);
+
+      trigger.appendChild(labelSpan);
+      trigger.appendChild(chevron);
+      sel.parentNode.insertBefore(trigger, sel.nextSibling);
+
+      function syncTrigger() {
+        var opt = sel.options[sel.selectedIndex];
+        labelSpan.textContent = opt ? opt.textContent : "";
+        trigger.disabled = sel.disabled;
+      }
+      syncTrigger();
+      sel._syncCustomTrigger = syncTrigger;
+      sel.addEventListener("change", syncTrigger);
+
+      trigger.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (openDropdownState && openDropdownState.select === sel) {
+          closeActiveDropdown();
+          return;
+        }
+        closeActiveDropdown();
+        hideTooltip();
+
+        var menu = document.createElement("div");
+        menu.className = "artis-dropdown-menu";
+        menu.setAttribute("role", "listbox");
+
+        var selectedEl = null;
+        for (var i = 0; i < sel.options.length; i++) {
+          (function (idx) {
+            var o = sel.options[idx];
+            var optBtn = document.createElement("button");
+            optBtn.type = "button";
+            optBtn.className = "artis-dropdown-option";
+            optBtn.setAttribute("role", "option");
+            var isSel = (idx === sel.selectedIndex);
+            optBtn.setAttribute("aria-selected", isSel ? "true" : "false");
+            optBtn.textContent = o.textContent;
+            if (isSel) selectedEl = optBtn;
+
+            optBtn.addEventListener("mousedown", function (ev) {
+              ev.preventDefault();
+            });
+            optBtn.addEventListener("click", function (ev) {
+              ev.stopPropagation();
+              if (sel.selectedIndex !== idx) {
+                sel.selectedIndex = idx;
+                sel.dispatchEvent(new Event("change", { bubbles: true }));
+              }
+              syncTrigger();
+              closeActiveDropdown();
+            });
+            menu.appendChild(optBtn);
+          })(i);
+        }
+
+        dropdownLayer.appendChild(menu);
+        trigger.setAttribute("aria-expanded", "true");
+        openDropdownState = { select: sel, trigger: trigger, menu: menu };
+        positionDropdownMenu(menu, trigger);
+        if (selectedEl && selectedEl.scrollIntoView) {
+          selectedEl.scrollIntoView({ block: "nearest" });
+        }
+      });
+    });
+
+    document.addEventListener("mousedown", function (e) {
+      if (!openDropdownState) return;
+      if (e.target.closest(".artis-dropdown-menu") || e.target === openDropdownState.trigger || openDropdownState.trigger.contains(e.target)) {
+        return;
+      }
+      closeActiveDropdown();
+    });
+
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && openDropdownState) {
+        e.stopPropagation();
+        closeActiveDropdown();
+      }
+    });
+
+    if (stripBody) {
+      stripBody.addEventListener("scroll", closeActiveDropdown, { passive: true });
+    }
+    window.addEventListener("resize", function () {
+      if (openDropdownState) {
+        positionDropdownMenu(openDropdownState.menu, openDropdownState.trigger);
+      }
+    });
+  }
+
   /* Init */
+  initCustomDropdowns();
   if (cs.isInCEP()) {
     cs.addEventListener(CSInterface.THEME_COLOR_CHANGED_EVENT, function () {
       cs.hostEnvironment = null;
       applyTheme();
     });
+    refreshDocumentUnits();
   } else {
     showToast("Preview mode (install in Illustrator to run)", "idle");
   }
