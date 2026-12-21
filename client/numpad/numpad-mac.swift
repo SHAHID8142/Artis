@@ -37,9 +37,13 @@ func isTextInputFocused(pid: pid_t) -> Bool {
 }
 
 if !AXIsProcessTrusted() {
+    let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+    _ = AXIsProcessTrustedWithOptions(opts)
     print("ERR:ACCESSIBILITY")
     fflush(stdout)
-    exit(2)
+    while !AXIsProcessTrusted() {
+        Thread.sleep(forTimeInterval: 2.0)
+    }
 }
 
 let mask = (1 << CGEventType.keyDown.rawValue)
@@ -63,8 +67,12 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
         return Unmanaged.passUnretained(event)
     }
 
-    guard let front = NSWorkspace.shared.frontmostApplication,
-          front.bundleIdentifier == "com.adobe.illustrator" else {
+    guard let front = NSWorkspace.shared.frontmostApplication else {
+        return Unmanaged.passUnretained(event)
+    }
+    let bid = (front.bundleIdentifier ?? "").lowercased()
+    let appName = (front.localizedName ?? "").lowercased()
+    if bid != "com.adobe.illustrator" && !appName.contains("illustrator") {
         return Unmanaged.passUnretained(event)
     }
 

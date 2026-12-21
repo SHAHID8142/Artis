@@ -50,5 +50,16 @@
     }
   };
 
+  CSInterface.prototype.getSystemPath = function (pathType) {
+    if (global.__adobe_cep__ && typeof global.__adobe_cep__.getSystemPath === "function") {
+      var p = global.__adobe_cep__.getSystemPath(pathType);
+      if (p && p.indexOf("file://") === 0) {
+        p = decodeURI(p.replace(/^file:\/\//, ""));
+      }
+      return p;
+    }
+    return "";
+  };
+
   global.CSInterface = CSInterface;
 })(window);

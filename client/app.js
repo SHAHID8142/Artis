@@ -742,14 +742,23 @@
     stopNumpadListener();
     if (!numpadEnabled || !cs.isInCEP()) return;
     var nodeRequire = getCepRequire();
-    if (!nodeRequire) return;
+    if (!nodeRequire) {
+      if (!numpadWarned) {
+        numpadWarned = true;
+        showToast("Numpad Align requires CEP Node.js enabled.", "warning");
+      }
+      return;
+    }
 
     try {
       var cp = nodeRequire("child_process");
       var fs = nodeRequire("fs");
       var path = nodeRequire("path");
       var os = nodeRequire("os");
-      var extRoot = cs.getSystemPath("extension");
+      var extRoot = (typeof cs.getSystemPath === "function") ? cs.getSystemPath("extension") : "";
+      if (!extRoot && window.location && window.location.pathname) {
+        extRoot = path.dirname(path.dirname(decodeURIComponent(window.location.pathname)));
+      }
       var platform = os.platform();
 
       function attachOutput(proc) {
@@ -763,9 +772,11 @@
             var line = lines[i].trim();
             if (line.indexOf("NUMPAD:") === 0) {
               triggerNumpadAlign(line.substring(7));
+            } else if (line === "READY") {
+              numpadWarned = false;
             } else if (line === "ERR:ACCESSIBILITY" && !numpadWarned) {
               numpadWarned = true;
-              showToast("Grant Accessibility permission for Illustrator to use Numpad 1–9.", "warning");
+              showToast("Grant Accessibility permission to Adobe Illustrator in System Settings.", "warning");
             } else if ((line === "ERR:TAP_FAILED" || line === "ERR:HOOK_FAILED") && !numpadWarned) {
               numpadWarned = true;
               showToast("Numpad listener could not start.", "warning");
@@ -778,6 +789,11 @@
       }
 
       if (platform === "darwin") {
+        var prebuiltBin = path.join(extRoot, "client", "numpad", "artis-numpad-mac");
+        if (fs.existsSync(prebuiltBin)) {
+          attachOutput(cp.spawn(prebuiltBin, [], { stdio: ["ignore", "pipe", "ignore"] }));
+          return;
+        }
         var swiftSrc = path.join(extRoot, "client", "numpad", "numpad-mac.swift");
         if (!fs.existsSync(swiftSrc)) return;
         var binPath = path.join(os.tmpdir(), "artis-numpad-mac");
@@ -808,7 +824,12 @@
           "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", psPath
         ], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true }));
       }
-    } catch (e) {}
+    } catch (e) {
+      if (!numpadWarned) {
+        numpadWarned = true;
+        showToast("Numpad error: " + e.message, "warning");
+      }
+    }
   }
 
   function syncNumpadToggleUI() {
