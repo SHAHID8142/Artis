@@ -29,6 +29,7 @@
       <nav class="tab-bar" role="tablist" aria-label="Artis tools">
         <button class="tab-btn" role="tab" id="tab-quick" aria-selected="true" aria-controls="panel-quick">Quick</button>
         <button class="tab-btn" role="tab" id="tab-prep" aria-selected="false" aria-controls="panel-prep">Prep</button>
+        <button class="tab-btn" role="tab" id="tab-print" aria-selected="false" aria-controls="panel-print">Print</button>
         <button class="tab-btn" role="tab" id="tab-color" aria-selected="false" aria-controls="panel-color">Color</button>
       </nav>
 
@@ -241,7 +242,82 @@
         </div>
       </section>
 
-      <!-- 5. COLOR LIMITER & CMYK CHANNELS -->
+      <!-- 3. PRINT & PREPRESS TOOLS (Modular) -->
+      <section class="tab-panel" id="panel-print" role="tabpanel" aria-labelledby="tab-print" hidden>
+        <!-- 3.1 Print Job Profile Switcher -->
+        <div class="tool-group" data-feature="printProfileSwitcher">
+          <select class="select" id="print-profile" aria-label="Print Job Profile" data-tip="Print Job Profile preset">
+            <option value="offset">Offset / Digital Sheet</option>
+            <option value="stickers">Stickers &amp; Packaging</option>
+            <option value="largeformat">Large Format / Banner</option>
+            <option value="dtf">DTF / Sublimation</option>
+          </select>
+          <input class="input input-num-xs" id="print-bleed" type="number" value="3" min="0" step="0.5" aria-label="Bleed (mm)" data-tip="Bleed (mm)" />
+          <input class="input input-num-xs" id="print-min-ppi" type="number" value="300" min="72" max="1200" step="10" aria-label="Min PPI" data-tip="Target Min PPI" />
+          <input class="input input-num-xs" id="print-tac" type="number" value="300" min="100" max="400" step="10" aria-label="TAC Ink Limit %" data-tip="TAC Ink Limit (%)" />
+        </div>
+
+        <!-- 3.2 One-Click Client Proof & Dimension Generator -->
+        <div class="tool-group" data-feature="clientProofGenerator">
+          <select class="select" id="proof-unit" aria-label="Proof dimension unit" data-tip="Dimension unit">
+            <option value="mm">mm</option>
+            <option value="cm">cm</option>
+            <option value="in">in</option>
+            <option value="ft">ft</option>
+          </select>
+          <select class="select" id="proof-format" aria-label="Proof export format" data-tip="Proof format">
+            <option value="JPG">JPG</option>
+            <option value="PNG">PNG</option>
+          </select>
+          <select class="select" id="proof-scope" aria-label="Proof dimension scope" data-tip="Dimension target">
+            <option value="artboard">Artboard</option>
+            <option value="selection">Selection</option>
+          </select>
+          <label class="checkbox-inline" data-tip="Auto-remove temporary ARTIS_PROOF layer after export">
+            <input type="checkbox" id="proof-autoclean" checked />
+            <span>Auto-clean</span>
+          </label>
+          <button type="button" class="btn btn-outline btn-accent" id="btn-generate-proof" data-tip="Generate dimensioned client proof in /Proofs">Proof</button>
+        </div>
+
+        <!-- 3.3 Prepress Preflight + Auto-Fixer -->
+        <div class="tool-group" data-feature="prepressPreflight">
+          <input class="input input-num-xs" id="preflight-hairline" type="number" value="0.25" min="0.05" max="5" step="0.05" aria-label="Hairline threshold (pt)" data-tip="Hairline threshold (pt)" />
+          <button type="button" class="btn btn-outline" id="btn-preflight-scan" data-tip="Scan document for prepress issues">Scan</button>
+          <button type="button" class="btn btn-outline" id="btn-preflight-fix-all" data-tip="Auto-fix all safe issues (CMYK, Hairlines, Small Dark Text)">Fix All</button>
+          <div class="preflight-chips" id="preflight-issues-list">
+            <span class="swatch-tag">Click Scan</span>
+          </div>
+        </div>
+
+        <!-- 3.4 Safe Print-Copy Export -->
+        <div class="tool-group" data-feature="safePrintCopyExport">
+          <select class="select" id="printcopy-format" aria-label="Print copy format" data-tip="Print-ready copy format">
+            <option value="PDFX4">PDF/X-4</option>
+            <option value="PDFX1A">PDF/X-1a</option>
+            <option value="AI">AI Copy</option>
+          </select>
+          <label class="checkbox-inline" data-tip="Outline all live fonts in print copy">
+            <input type="checkbox" id="printcopy-outline" checked />
+            <span>Outline</span>
+          </label>
+          <label class="checkbox-inline" data-tip="Expand appearances &amp; strokes in print copy">
+            <input type="checkbox" id="printcopy-expand" checked />
+            <span>Expand</span>
+          </label>
+          <label class="checkbox-inline" data-tip="Remove hidden &amp; empty layers in print copy">
+            <input type="checkbox" id="printcopy-clean" checked />
+            <span>Clean</span>
+          </label>
+          <label class="checkbox-inline" data-tip="Delete off-artboard stray items in print copy">
+            <input type="checkbox" id="printcopy-trim" checked />
+            <span>Trim</span>
+          </label>
+          <button type="button" class="btn btn-outline btn-accent" id="btn-export-printcopy" data-tip="Export safe _PRINT copy without modifying master">Print Copy</button>
+        </div>
+      </section>
+
+      <!-- 4. COLOR LIMITER & CMYK CHANNELS -->
       <section class="tab-panel" id="panel-color" role="tabpanel" aria-labelledby="tab-color" hidden>
         <div class="tool-group">
           <button type="button" class="btn btn-outline" id="btn-preset-cmy" data-tip="Preset: 3-Color CMY (keep C, M, Y and convert K to CMY)">3-Color CMY</button>
@@ -350,5 +426,6 @@
   <div id="artis-tooltip" class="artis-tooltip" role="tooltip" aria-hidden="true"></div>
   <script src="CSInterface.js"></script>
   <script src="app.js"></script>
+  <script src="print-tools.js"></script>
 </body>
 </html>

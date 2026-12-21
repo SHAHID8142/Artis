@@ -1,4 +1,12 @@
 (function () {
+  /* Feature Toggles: set any tool to false to disable & hide it cleanly */
+  var ARTIS_FEATURES = {
+    printProfileSwitcher: true,
+    clientProofGenerator: true,
+    prepressPreflight: true,
+    safePrintCopyExport: true
+  };
+
   var cs = new CSInterface();
   var shell = document.querySelector(".native-shell");
   var toastStack = document.getElementById("artis-toast-stack");
@@ -73,7 +81,8 @@
       return JSON.stringify(a);
     }).join(", ");
 
-    cs.evalScript("WB_" + fnName + "(" + serializedArgs + ")", function (rawResult) {
+    var targetCall = (fnName.indexOf("Artis_") === 0) ? fnName : ("WB_" + fnName);
+    cs.evalScript(targetCall + "(" + serializedArgs + ")", function (rawResult) {
       setBusyState(false, triggerBtn);
 
       if (!rawResult || rawResult === "EvalScript error.") {
@@ -828,6 +837,20 @@
   }
 
   window.addEventListener("beforeunload", stopNumpadListener);
+
+  /* Apply feature-toggle visibility & expose modular bridge */
+  var featureEls = document.querySelectorAll("[data-feature]");
+  for (var fi = 0; fi < featureEls.length; fi++) {
+    var fKey = featureEls[fi].getAttribute("data-feature");
+    if (ARTIS_FEATURES[fKey] === false) {
+      featureEls[fi].hidden = true;
+    }
+  }
+  window.ArtisBridge = {
+    features: ARTIS_FEATURES,
+    evalHost: evalHost,
+    showToast: showToast
+  };
 
   /* Init */
   initCustomDropdowns();
