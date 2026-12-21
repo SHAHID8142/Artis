@@ -26,6 +26,8 @@
   var optBlackCmy100 = document.getElementById("opt-black-cmy100");
   var optExpandEffects = document.getElementById("opt-expand-effects");
   var optTraceImages = document.getElementById("opt-trace-images");
+  var optPsDither = document.getElementById("opt-ps-dither");
+  var btnPsColors = document.getElementById("btn-ps-colors");
   var labelTraceImages = document.getElementById("label-trace-images");
 
   var isMac = /Mac|iPod|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
@@ -351,6 +353,16 @@
       }
 
       runHostAction(btnApplyColorLimit, "applyColorLimit", [keptKeys, doBlack, doExpand, doTrace]);
+    });
+  }
+
+  if (btnPsColors) {
+    btnPsColors.addEventListener("click", function () {
+      var checked = Array.prototype.slice.call(colorChipsList.querySelectorAll('input[type="checkbox"]:checked'));
+      var keptKeys = checked.map(function (cb) { return cb.value; }).join("|");
+      var doBlack = optBlackCmy100 ? optBlackCmy100.checked : true;
+      var doDither = optPsDither ? optPsDither.checked : false;
+      runHostAction(btnPsColors, "sendRastersToPhotoshop", [keptKeys, doBlack, doDither]);
     });
   }
 

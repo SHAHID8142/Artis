@@ -874,6 +874,206 @@ function WB_convertSpotsToProcess() {
   }
 }
 
+function _collectRasterTargets(item, outList) {
+  if (item.locked || item.hidden) return;
+  if (item.typename === "PlacedItem" || item.typename === "RasterItem") {
+    outList.push(item);
+  } else if (item.typename === "GroupItem") {
+    for (var i = 0; i < item.pageItems.length; i++) {
+      _collectRasterTargets(item.pageItems[i], outList);
+    }
+  }
+}
+
+function _exportEmbeddedRasterToTemp(rasterItem, outPngFile) {
+  var b = rasterItem.geometricBounds;
+  var w = Math.max(1, b[2] - b[0]);
+  var h = Math.max(1, b[1] - b[3]);
+  var tmpDoc = app.documents.add(DocumentColorSpace.RGB, w, h);
+  var dup = rasterItem.duplicate(tmpDoc.activeLayer, ElementPlacement.PLACEATBEGINNING);
+  dup.left = 0;
+  dup.top = h;
+  var opts = new ExportOptionsPNG24();
+  opts.artBoardClipping = true;
+  opts.transparency = true;
+  opts.horizontalScale = 100;
+  opts.verticalScale = 100;
+  tmpDoc.exportFile(outPngFile, ExportType.PNG24, opts);
+  tmpDoc.close(SaveOptions.DONOTSAVECHANGES);
+}
+
+function WB_sendRastersToPhotoshop(keptKeysJoined, blackToCmy100, useDither) {
+  try {
+    var doc = _getDoc();
+    if (!doc) return _json(false, "Open a document first.");
+
+    if (typeof BridgeTalk === "undefined") {
+      return _json(false, "BridgeTalk is not available in this environment.");
+    }
+    if (!BridgeTalk.isRunning("photoshop")) {
+      BridgeTalk.launch("photoshop");
+      return _json(false, "Launching Photoshop — click Images -> Photoshop again once it opens.");
+    }
+
+    var targets = [];
+    var useSel = doc.selection && doc.selection.length > 0;
+    if (useSel) {
+      for (var i = 0; i < doc.selection.length; i++) {
+        _collectRasterTargets(doc.selection[i], targets);
+      }
+    } else {
+      for (var l = 0; l < doc.layers.length; l++) {
+        if (doc.layers[l].locked || !doc.layers[l].visible) continue;
+        for (var p = 0; p < doc.layers[l].pageItems.length; p++) {
+          _collectRasterTargets(doc.layers[l].pageItems[p], targets);
+        }
+      }
+    }
+    if (targets.length === 0) {
+      return _json(false, "No raster or placed images found.");
+    }
+
+    /* Resolve RGB palette from keptKeysJoined */
+    var allMap = {};
+    var meta = { rasterCount: 0 };
+    if (useSel) {
+      for (var s = 0; s < doc.selection.length; s++) _collectColors(doc.selection[s], allMap, meta);
+    } else {
+      for (var li = 0; li < doc.layers.length; li++) {
+        if (doc.layers[li].locked || !doc.layers[li].visible) continue;
+        for (var pi = 0; pi < doc.layers[li].pageItems.length; pi++) {
+          _collectColors(doc.layers[li].pageItems[pi], allMap, meta);
+        }
+      }
+    }
+
+    var keptKeysArr = keptKeysJoined ? String(keptKeysJoined).split("|") : [];
+    var paletteRgb = [];
+    for (var k = 0; k < keptKeysArr.length; k++) {
+      var key = keptKeysArr[k];
+      if (!key) continue;
+      if (allMap[key]) {
+        paletteRgb.push(_colorToRgbTuple(allMap[key].color));
+      } else if (key.indexOf("SPOT:") === 0) {
+        try {
+          var sp = doc.spots.getByName(key.substring(5));
+          paletteRgb.push(_colorToRgbTuple(sp.color));
+        } catch (spErr) {}
+      }
+    }
+    if (blackToCmy100 === true || blackToCmy100 === "true") {
+      paletteRgb.push([0, 0, 0]);
+    }
+    if (paletteRgb.length < 2) {
+      return _json(false, "Keep at least 2 colors (or 1 color + Black) for Photoshop.");
+    }
+
+    var jobList = [];
+    var stamp = new Date().getTime();
+    for (var t = 0; t < targets.length; t++) {
+      var it = targets[t];
+      if (it.typename === "PlacedItem" && it.file && it.file.exists) {
+        var base = it.file.name.replace(/\.[^\.]+$/, "");
+        var outP = new File(it.file.parent.fsName + "/" + base + "-artis.png");
+        jobList.push({ item: it, isEmbedded: false, srcPath: it.file.fsName, outPath: outP.fsName });
+      } else if (it.typename === "RasterItem") {
+        var tmpSrc = new File(Folder.temp.fsName + "/artis_in_" + stamp + "_" + t + ".png");
+        var tmpOut = new File(Folder.temp.fsName + "/artis_out_" + stamp + "_" + t + ".png");
+        _exportEmbeddedRasterToTemp(it, tmpSrc);
+        jobList.push({ item: it, isEmbedded: true, srcPath: tmpSrc.fsName, outPath: tmpOut.fsName });
+      }
+    }
+    if (jobList.length === 0) {
+      return _json(false, "Could not prepare images for Photoshop.");
+    }
+
+    var paletteJson = "[";
+    for (var pr = 0; pr < paletteRgb.length; pr++) {
+      paletteJson += "[" + paletteRgb[pr][0] + "," + paletteRgb[pr][1] + "," + paletteRgb[pr][2] + "]";
+      if (pr < paletteRgb.length - 1) paletteJson += ",";
+    }
+    paletteJson += "]";
+
+    var jobsJson = "[";
+    for (var j = 0; j < jobList.length; j++) {
+      jobsJson += '{"src":"' + _esc(jobList[j].srcPath.replace(/\\/g, "/")) + '","out":"' + _esc(jobList[j].outPath.replace(/\\/g, "/")) + '"}';
+      if (j < jobList.length - 1) jobsJson += ",";
+    }
+    jobsJson += "]";
+
+    var ditherFlag = (useDither === true || useDither === "true") ? "true" : "false";
+    var psScript =
+      "var jobs = " + jobsJson + ";\n" +
+      "var pal = " + paletteJson + ";\n" +
+      "var useDither = " + ditherFlag + ";\n" +
+      "function convertToPalette(doc, pal, useDither) {\n" +
+      "  if (doc.mode != DocumentMode.RGB) doc.changeMode(DocumentMode.RGB);\n" +
+      "  var desc = new ActionDescriptor();\n" +
+      "  var idxDesc = new ActionDescriptor();\n" +
+      "  idxDesc.putEnumerated(stringIDToTypeID('palette'), stringIDToTypeID('palette'), stringIDToTypeID('custom'));\n" +
+      "  idxDesc.putInteger(stringIDToTypeID('colors'), pal.length);\n" +
+      "  idxDesc.putEnumerated(stringIDToTypeID('dither'), stringIDToTypeID('dither'), stringIDToTypeID(useDither ? 'diffusion' : 'none'));\n" +
+      "  if (useDither) idxDesc.putInteger(stringIDToTypeID('ditherAmount'), 75);\n" +
+      "  var list = new ActionList();\n" +
+      "  for (var i = 0; i < pal.length; i++) {\n" +
+      "    var cDesc = new ActionDescriptor();\n" +
+      "    cDesc.putDouble(stringIDToTypeID('red'), pal[i][0]);\n" +
+      "    cDesc.putDouble(stringIDToTypeID('grain'), pal[i][1]);\n" +
+      "    cDesc.putDouble(stringIDToTypeID('blue'), pal[i][2]);\n" +
+      "    list.putObject(stringIDToTypeID('RGBColor'), cDesc);\n" +
+      "  }\n" +
+      "  idxDesc.putList(stringIDToTypeID('colorTable'), list);\n" +
+      "  desc.putObject(stringIDToTypeID('to'), stringIDToTypeID('indexedColorMode'), idxDesc);\n" +
+      "  executeAction(stringIDToTypeID('convertMode'), desc, DialogModes.NO);\n" +
+      "  doc.changeMode(DocumentMode.RGB);\n" +
+      "}\n" +
+      "for (var k = 0; k < jobs.length; k++) {\n" +
+      "  var fIn = new File(jobs[k].src);\n" +
+      "  if (!fIn.exists) continue;\n" +
+      "  var d = app.open(fIn);\n" +
+      "  convertToPalette(d, pal, useDither);\n" +
+      "  var pngOpts = new PNGSaveOptions();\n" +
+      "  pngOpts.interlaced = false;\n" +
+      "  d.saveAs(new File(jobs[k].out), pngOpts, true, Extension.LOWERCASE);\n" +
+      "  d.close(SaveOptions.DONOTSAVECHANGES);\n" +
+      "}\n" +
+      "'OK';";
+
+    var bt = new BridgeTalk();
+    bt.target = "photoshop";
+    bt.body = psScript;
+    bt.onResult = function () {
+      try {
+        for (var u = 0; u < jobList.length; u++) {
+          var jb = jobList[u];
+          var outF = new File(jb.outPath);
+          if (!outF.exists) continue;
+          if (!jb.isEmbedded) {
+            jb.item.relink(outF);
+          } else {
+            var oldItem = jb.item;
+            var placed = oldItem.layer.placedItems.add();
+            placed.file = outF;
+            placed.left = oldItem.left;
+            placed.top = oldItem.top;
+            placed.width = oldItem.width;
+            placed.height = oldItem.height;
+            placed.move(oldItem, ElementPlacement.PLACEBEFORE);
+            placed.embed();
+            oldItem.remove();
+          }
+        }
+        app.redraw();
+      } catch (cbErr) {}
+    };
+    bt.send();
+
+    return _json(true, "Sent " + jobList.length + " image(s) to Photoshop (" + paletteRgb.length + " colors).");
+  } catch (e) {
+    return _json(false, "Photoshop color limit failed: " + e.message);
+  }
+}
+
 function _toGrayColor(c) {
   var g = new GrayColor();
   if (c.typename === "RGBColor") {
