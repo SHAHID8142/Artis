@@ -232,27 +232,58 @@
       <!-- 5. COLOR LIMITER & CMYK CHANNELS -->
       <section class="tab-panel" id="panel-color" role="tabpanel" aria-labelledby="tab-color" hidden>
         <div class="tool-group">
-          <label class="cmyk-pill" data-tip="Keep Cyan channel (uncheck to remove Cyan)">
+          <button type="button" class="btn btn-outline" id="btn-preset-cmy" data-tip="Preset: 3-Color CMY (keep C, M, Y and convert K to CMY)">3-Color CMY</button>
+          <label class="cmyk-pill" data-tip="Keep Cyan channel">
             <input type="checkbox" id="ch-c" checked />
             <span class="cmyk-dot cmyk-c"></span>
             <span>C</span>
           </label>
-          <label class="cmyk-pill" data-tip="Keep Magenta channel (uncheck to remove Magenta)">
+          <label class="cmyk-pill" data-tip="Keep Magenta channel">
             <input type="checkbox" id="ch-m" checked />
             <span class="cmyk-dot cmyk-m"></span>
             <span>M</span>
           </label>
-          <label class="cmyk-pill" data-tip="Keep Yellow channel (uncheck to remove Yellow)">
+          <label class="cmyk-pill" data-tip="Keep Yellow channel">
             <input type="checkbox" id="ch-y" checked />
             <span class="cmyk-dot cmyk-y"></span>
             <span>Y</span>
           </label>
-          <label class="cmyk-pill" data-tip="Keep Black (K) channel (uncheck to remove Black)">
+          <label class="cmyk-pill" data-tip="Keep Black (K) channel (uncheck to convert or strip K)">
             <input type="checkbox" id="ch-k" checked />
             <span class="cmyk-dot cmyk-k"></span>
             <span>K</span>
           </label>
-          <button type="button" class="btn btn-outline btn-accent" id="btn-apply-cmyk-channels" data-tip="Remove unchecked CMYK channels across vectors, gradients, text &amp; images">Apply CMYK</button>
+          <select class="select" id="cmyk-mode" aria-label="CMYK channel action mode" data-tip="How disabled channels are handled">
+            <option value="composite">K→CMY (Preserve Black)</option>
+            <option value="strip">Strip / Zero</option>
+          </select>
+          <input class="input input-num-xs" id="cmyk-mix" type="number" value="100" min="0" max="100" step="5" aria-label="Composite CMY mix %" data-tip="Composite Black CMY mix (%)" />
+          <select class="select" id="cmyk-scope" aria-label="CMYK processing scope" data-tip="Target scope">
+            <option value="auto">Auto Scope</option>
+            <option value="selection">Selection</option>
+            <option value="document">Full Doc</option>
+          </select>
+          <label class="checkbox-inline" data-tip="Include vector paths &amp; shapes">
+            <input type="checkbox" id="cmyk-tgt-vectors" checked />
+            <span>Vec</span>
+          </label>
+          <label class="checkbox-inline" data-tip="Include text frames">
+            <input type="checkbox" id="cmyk-tgt-text" checked />
+            <span>Text</span>
+          </label>
+          <label class="checkbox-inline" data-tip="Include gradients">
+            <input type="checkbox" id="cmyk-tgt-gradients" checked />
+            <span>Grad</span>
+          </label>
+          <label class="checkbox-inline" data-tip="Include linked images (PlacedItem via Photoshop)">
+            <input type="checkbox" id="cmyk-tgt-linked" checked />
+            <span>Link</span>
+          </label>
+          <label class="checkbox-inline" data-tip="Include embedded images (RasterItem via Photoshop)">
+            <input type="checkbox" id="cmyk-tgt-embedded" checked />
+            <span>Emb</span>
+          </label>
+          <button type="button" class="btn btn-outline btn-accent" id="btn-apply-cmyk-channels" data-tip="Run CMYK conversion / channel removal across selected targets">Apply CMYK</button>
         </div>
 
         <div class="tool-group">

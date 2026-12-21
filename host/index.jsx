@@ -121,10 +121,15 @@ function _getRulerUnitInfo(doc) {
   return { label: "pt", ptFactor: 1 };
 }
 
-function _collectEditableRoots(doc, warnings) {
-  var useSel = doc.selection && doc.selection.length > 0;
+function _collectEditableRoots(doc, warnings, scopeMode) {
+  var mode = scopeMode || "auto";
+  var hasSel = doc.selection && doc.selection.length > 0;
+  var useSel = (mode === "selection") || (mode === "auto" && hasSel);
   var roots = [];
   if (useSel) {
+    if (!hasSel) {
+      return { scope: "selection", roots: roots, emptySelection: true };
+    }
     for (var i = 0; i < doc.selection.length; i++) {
       roots.push(doc.selection[i]);
     }
@@ -1386,96 +1391,204 @@ function WB_removeUnusedSwatches() {
   }
 }
 
+function _clamp100(v) {
+  if (v < 0) return 0;
+  if (v > 100) return 100;
+  return v;
+}
+
+function _makeCmyk(c, m, y, k) {
+  var col = new CMYKColor();
+  col.cyan = _clamp100(c);
+  col.magenta = _clamp100(m);
+  col.yellow = _clamp100(y);
+  col.black = _clamp100(k);
+  return col;
+}
+
 function _toCmykColor(c) {
-  c = _unwrapColor(c);
-  if (!c) return null;
+  if (!c || c.typename === "NoColor") return null;
   if (c.typename === "CMYKColor") {
-    var copy = new CMYKColor();
-    copy.cyan = c.cyan;
-    copy.magenta = c.magenta;
-    copy.yellow = c.yellow;
-    copy.black = c.black;
-    return copy;
+    return _makeCmyk(c.cyan, c.magenta, c.yellow, c.black);
   }
   if (c.typename === "GrayColor") {
-    var gc = new CMYKColor();
-    gc.cyan = 0; gc.magenta = 0; gc.yellow = 0; gc.black = c.gray;
-    return gc;
+    return _makeCmyk(0, 0, 0, c.gray);
   }
   if (c.typename === "RGBColor") {
     var r = c.red / 255, g = c.green / 255, b = c.blue / 255;
     var k = 1 - Math.max(r, Math.max(g, b));
-    var rc = new CMYKColor();
     if (k >= 0.9999) {
-      rc.cyan = 0; rc.magenta = 0; rc.yellow = 0; rc.black = 100;
-    } else {
-      rc.cyan = Math.round(((1 - r - k) / (1 - k)) * 1000) / 10;
-      rc.magenta = Math.round(((1 - g - k) / (1 - k)) * 1000) / 10;
-      rc.yellow = Math.round(((1 - b - k) / (1 - k)) * 1000) / 10;
-      rc.black = Math.round(k * 1000) / 10;
+      return _makeCmyk(0, 0, 0, 100);
     }
-    return rc;
+    return _makeCmyk(
+      Math.round(((1 - r - k) / (1 - k)) * 1000) / 10,
+      Math.round(((1 - g - k) / (1 - k)) * 1000) / 10,
+      Math.round(((1 - b - k) / (1 - k)) * 1000) / 10,
+      Math.round(k * 1000) / 10
+    );
+  }
+  if (c.typename === "SpotColor" && c.spot && c.spot.color) {
+    var base = _toCmykColor(c.spot.color);
+    if (!base) return null;
+    var tint = c.tint / 100;
+    return _makeCmyk(base.cyan * tint, base.magenta * tint, base.yellow * tint, base.black * tint);
   }
   return null;
 }
 
-function _stripCmykChannels(c, keepC, keepM, keepY, keepK, stats) {
+function _isGradientInList(list, grad) {
+  for (var i = 0; i < list.length; i++) {
+    if (list[i] === grad) return true;
+  }
+  return false;
+}
+
+function _convertCmykColorAdvanced(c, opts, stats, processedGradients) {
   if (!c || c.typename === "NoColor") return null;
-  if (c.typename === "GradientColor" && c.gradient) {
-    for (var s = 0; s < c.gradient.gradientStops.length; s++) {
-      var stop = c.gradient.gradientStops[s];
-      var sc = _stripCmykChannels(stop.color, keepC, keepM, keepY, keepK, stats);
-      if (sc) {
-        stop.color = sc;
-        stats.vectors++;
+
+  var type = c.typename;
+  var keepC = opts.keepC;
+  var keepM = opts.keepM;
+  var keepY = opts.keepY;
+  var keepK = opts.keepK;
+  var compositeK = (opts.mode === "composite") && !keepK;
+  var mix = opts.cmyMix / 100;
+
+  if (type === "GradientColor" && c.gradient) {
+    if (!opts.targets.gradients) return null;
+    var grad = c.gradient;
+    if (!_isGradientInList(processedGradients, grad)) {
+      processedGradients.push(grad);
+      var stops = grad.gradientStops;
+      for (var s = 0; s < stops.length; s++) {
+        var sc = _convertCmykColorAdvanced(stops[s].color, opts, stats, processedGradients);
+        if (sc) stops[s].color = sc;
       }
+      stats.gradientsConverted++;
     }
     return null;
   }
+
+  if (compositeK) {
+    if (type === "CMYKColor") {
+      var needRedistribute = c.black > 0;
+      var needStrip = (!keepC && c.cyan > 0) || (!keepM && c.magenta > 0) || (!keepY && c.yellow > 0);
+      if (!needRedistribute && !needStrip) return null;
+      var nc = c.cyan + c.black * (1 - c.cyan / 100) * mix;
+      var nm = c.magenta + c.black * (1 - c.magenta / 100) * mix;
+      var ny = c.yellow + c.black * (1 - c.yellow / 100) * mix;
+      stats.colorsConverted++;
+      return _makeCmyk(keepC ? nc : 0, keepM ? nm : 0, keepY ? ny : 0, 0);
+    }
+    if (type === "GrayColor") {
+      var g = c.gray * mix;
+      stats.colorsConverted++;
+      return _makeCmyk(keepC ? g : 0, keepM ? g : 0, keepY ? g : 0, 0);
+    }
+    if (type === "RGBColor") {
+      var cr = (1 - c.red / 255) * 100;
+      var mr = (1 - c.green / 255) * 100;
+      var yr = (1 - c.blue / 255) * 100;
+      stats.colorsConverted++;
+      return _makeCmyk(keepC ? cr : 0, keepM ? mr : 0, keepY ? yr : 0, 0);
+    }
+    if (type === "SpotColor" && c.spot && c.spot.color) {
+      var spotConverted = _convertCmykColorAdvanced(c.spot.color, opts, stats, processedGradients);
+      if (spotConverted && spotConverted.typename === "CMYKColor") {
+        var tint = c.tint / 100;
+        return _makeCmyk(
+          spotConverted.cyan * tint,
+          spotConverted.magenta * tint,
+          spotConverted.yellow * tint,
+          spotConverted.black * tint
+        );
+      }
+      stats.skipped++;
+      return null;
+    }
+    stats.skipped++;
+    return null;
+  }
+
+  // Strip / Zero mode (or composite mode when K is still kept)
   var cmyk = _toCmykColor(c);
-  if (!cmyk) return null;
-  var changed = false;
+  if (!cmyk) {
+    stats.skipped++;
+    return null;
+  }
+  var changed = (type !== "CMYKColor");
   if (!keepC && cmyk.cyan > 0) { cmyk.cyan = 0; changed = true; }
   if (!keepM && cmyk.magenta > 0) { cmyk.magenta = 0; changed = true; }
   if (!keepY && cmyk.yellow > 0) { cmyk.yellow = 0; changed = true; }
   if (!keepK && cmyk.black > 0) { cmyk.black = 0; changed = true; }
-  if (!changed && c.typename !== "CMYKColor") changed = true;
-  return changed ? cmyk : null;
+  if (!changed) return null;
+  stats.colorsConverted++;
+  return cmyk;
 }
 
-function _stripCmykInItem(item, keepC, keepM, keepY, keepK, stats, rasters) {
-  if (item.locked || item.hidden) return;
-  if (item.typename === "PathItem") {
-    if (item.filled) {
-      var nf = _stripCmykChannels(item.fillColor, keepC, keepM, keepY, keepK, stats);
-      if (nf) { item.fillColor = nf; stats.vectors++; }
-    }
-    if (item.stroked) {
-      var ns = _stripCmykChannels(item.strokeColor, keepC, keepM, keepY, keepK, stats);
-      if (ns) { item.strokeColor = ns; stats.vectors++; }
-    }
-  } else if (item.typename === "TextFrame") {
-    try {
-      var ca = item.textRange.characterAttributes;
-      if (ca.fillColor && ca.fillColor.typename !== "NoColor") {
-        var ntf = _stripCmykChannels(ca.fillColor, keepC, keepM, keepY, keepK, stats);
-        if (ntf) { ca.fillColor = ntf; stats.vectors++; }
-      }
-      if (ca.strokeColor && ca.strokeColor.typename !== "NoColor") {
-        var nts = _stripCmykChannels(ca.strokeColor, keepC, keepM, keepY, keepK, stats);
-        if (nts) { ca.strokeColor = nts; stats.vectors++; }
-      }
-    } catch (e1) {}
-  } else if (item.typename === "GroupItem") {
+function _processCmykItem(item, opts, stats, processedGradients, placedQueue, rasterQueue) {
+  if (!item || item.locked || item.hidden) return;
+  var t = item.typename;
+
+  if (t === "GroupItem") {
     for (var i = 0; i < item.pageItems.length; i++) {
-      _stripCmykInItem(item.pageItems[i], keepC, keepM, keepY, keepK, stats, rasters);
+      _processCmykItem(item.pageItems[i], opts, stats, processedGradients, placedQueue, rasterQueue);
     }
-  } else if (item.typename === "CompoundPathItem") {
+  } else if (t === "CompoundPathItem") {
     for (var j = 0; j < item.pathItems.length; j++) {
-      _stripCmykInItem(item.pathItems[j], keepC, keepM, keepY, keepK, stats, rasters);
+      _processCmykItem(item.pathItems[j], opts, stats, processedGradients, placedQueue, rasterQueue);
     }
-  } else if (item.typename === "PlacedItem" || item.typename === "RasterItem") {
-    rasters.push(item);
+  } else if (t === "PathItem") {
+    try {
+      if (item.filled && item.fillColor && item.fillColor.typename !== "NoColor") {
+        if (item.fillColor.typename === "GradientColor") {
+          if (opts.targets.gradients) {
+            _convertCmykColorAdvanced(item.fillColor, opts, stats, processedGradients);
+          }
+        } else if (opts.targets.vectors) {
+          var nf = _convertCmykColorAdvanced(item.fillColor, opts, stats, processedGradients);
+          if (nf) item.fillColor = nf;
+        }
+      }
+      if (item.stroked && item.strokeColor && item.strokeColor.typename !== "NoColor") {
+        if (item.strokeColor.typename === "GradientColor") {
+          if (opts.targets.gradients) {
+            _convertCmykColorAdvanced(item.strokeColor, opts, stats, processedGradients);
+          }
+        } else if (opts.targets.vectors) {
+          var ns = _convertCmykColorAdvanced(item.strokeColor, opts, stats, processedGradients);
+          if (ns) item.strokeColor = ns;
+        }
+      }
+    } catch (ePath) {
+      stats.skipped++;
+    }
+  } else if (t === "TextFrame") {
+    if (!opts.targets.text) return;
+    try {
+      var chars = item.textRange.characters;
+      for (var k = 0; k < chars.length; k++) {
+        var ca = chars[k].characterAttributes;
+        try {
+          if (ca.fillColor && ca.fillColor.typename !== "NoColor") {
+            var ntf = _convertCmykColorAdvanced(ca.fillColor, opts, stats, processedGradients);
+            if (ntf) ca.fillColor = ntf;
+          }
+        } catch (e1) {}
+        try {
+          if (ca.strokeColor && ca.strokeColor.typename !== "NoColor") {
+            var nts = _convertCmykColorAdvanced(ca.strokeColor, opts, stats, processedGradients);
+            if (nts) ca.strokeColor = nts;
+          }
+        } catch (e2) {}
+      }
+    } catch (eText) {
+      stats.skipped++;
+    }
+  } else if (t === "PlacedItem") {
+    if (opts.targets.linked) placedQueue.push(item);
+  } else if (t === "RasterItem") {
+    if (opts.targets.embedded) rasterQueue.push(item);
   }
 }
 
@@ -1684,126 +1797,356 @@ function WB_sendRastersToPhotoshop(keptKeysJoined, blackToCmy100, useDither, tar
   }
 }
 
-function WB_removeCmykChannels(keepC, keepM, keepY, keepK) {
+var _cachedPhotoshopTarget = null;
+
+function _parseTargetVersion(specifier) {
+  var match = String(specifier).match(/(\d+(?:\.\d+)?)/);
+  return match ? parseFloat(match[1]) : 0;
+}
+
+function _getPhotoshopTarget() {
+  if (_cachedPhotoshopTarget) return _cachedPhotoshopTarget;
+  try {
+    var targets = BridgeTalk.getTargets();
+    var bestTarget = null;
+    var bestVersion = -1;
+    if (targets && targets.length) {
+      for (var i = 0; i < targets.length; i++) {
+        var t = String(targets[i]);
+        if (t.toLowerCase().indexOf("photoshop") === 0) {
+          if (BridgeTalk.isRunning(t)) {
+            _cachedPhotoshopTarget = t;
+            return t;
+          }
+          var ver = _parseTargetVersion(t);
+          if (!bestTarget || ver > bestVersion) {
+            bestTarget = t;
+            bestVersion = ver;
+          }
+        }
+      }
+    }
+    if (bestTarget) {
+      _cachedPhotoshopTarget = bestTarget;
+      return bestTarget;
+    }
+  } catch (e) {}
+  _cachedPhotoshopTarget = "photoshop";
+  return _cachedPhotoshopTarget;
+}
+
+function _ensurePhotoshopRunning() {
+  var psTarget = _getPhotoshopTarget();
+  if (!BridgeTalk.isRunning(psTarget)) {
+    BridgeTalk.launch(psTarget);
+    var waited = 0;
+    while (!BridgeTalk.isRunning(psTarget) && waited < 20000) {
+      $.sleep(500);
+      waited += 500;
+    }
+  }
+  return BridgeTalk.isRunning(psTarget);
+}
+
+function _getRasterItemPPI(doc, item) {
+  try {
+    var m = item.matrix;
+    if (m) {
+      var scaleX = Math.sqrt(m.mValueA * m.mValueA + m.mValueB * m.mValueB);
+      var scaleY = Math.sqrt(m.mValueC * m.mValueC + m.mValueD * m.mValueD);
+      var ppiX = (scaleX > 0) ? (72 / scaleX) : 0;
+      var ppiY = (scaleY > 0) ? (72 / scaleY) : 0;
+      var effectivePPI = Math.max(ppiX, ppiY);
+      if (isFinite(effectivePPI) && effectivePPI > 0) {
+        return Math.max(72, Math.min(2400, Math.round(effectivePPI)));
+      }
+    }
+  } catch (matrixErr) {}
+
+  try {
+    var detectedPPI = Number(item.resolution);
+    if (isFinite(detectedPPI) && detectedPPI > 0) {
+      return Math.max(72, Math.min(2400, Math.round(detectedPPI)));
+    }
+  } catch (resolutionErr) {}
+
+  try {
+    var docPPI = Number(doc.rasterEffectSettings.resolution);
+    if (isFinite(docPPI) && docPPI >= 72 && docPPI <= 2400) {
+      return Math.round(docPPI);
+    }
+  } catch (docErr) {}
+
+  return 300;
+}
+
+function _exportEmbeddedRasterCmykTiff(item, outTiffFile, ppi) {
+  var itemW = Math.max(1, item.width);
+  var itemH = Math.max(1, item.height);
+  var tempDoc = app.documents.add(DocumentColorSpace.CMYK, itemW, itemH);
+  try {
+    var dup = item.duplicate(tempDoc, ElementPlacement.PLACEATBEGINNING);
+    dup.left = 0;
+    dup.top = itemH;
+    var exportOpts = new ExportOptionsTIFF();
+    exportOpts.imageColorSpace = ImageColorSpace.CMYK;
+    exportOpts.resolution = ppi;
+    exportOpts.lZWCompression = true;
+    tempDoc.exportFile(outTiffFile, ExportType.TIFF, exportOpts);
+  } finally {
+    tempDoc.close(SaveOptions.DONOTSAVECHANGES);
+  }
+}
+
+function _processImageCmykInPhotoshop(inputPath, outputPath, opts) {
+  if (!_ensurePhotoshopRunning()) {
+    throw new Error("Could not launch Adobe Photoshop.");
+  }
+
+  var safeIn = inputPath.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  var safeOut = outputPath.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  var doCompositeK = (opts.mode === "composite") && !opts.keepK;
+  var mixParsed = Number(opts.cmyMix);
+  var mixVal = isNaN(mixParsed) ? 100 : Math.max(0, Math.min(100, mixParsed));
+
+  var lines = [
+    'app.displayDialogs = DialogModes.NO;',
+    'var inFile = new File("' + safeIn + '");',
+    'var outFile = new File("' + safeOut + '");',
+    'var psDoc = app.open(inFile);',
+    'psDoc.flatten();',
+    'if (psDoc.mode == DocumentMode.BITMAP || psDoc.mode == DocumentMode.INDEXEDCOLOR) {',
+    '  psDoc.changeMode(ChangeMode.RGB);',
+    '}',
+    'if (psDoc.mode != DocumentMode.CMYK) { psDoc.changeMode(ChangeMode.CMYK); }',
+    'var comps = psDoc.componentChannels;'
+  ];
+
+  if (doCompositeK) {
+    lines.push(
+      'function applyBlackTo(targetCh) {',
+      '  psDoc.activeChannels = [targetCh];',
+      '  var desc = new ActionDescriptor();',
+      '  var withDesc = new ActionDescriptor();',
+      '  var ref = new ActionReference();',
+      '  ref.putEnumerated(charIDToTypeID("Chnl"), charIDToTypeID("Chnl"), charIDToTypeID("Blck"));',
+      '  withDesc.putReference(charIDToTypeID("T   "), ref);',
+      '  withDesc.putEnumerated(charIDToTypeID("Clcl"), charIDToTypeID("BlnM"), charIDToTypeID("Mltp"));',
+      '  desc.putObject(charIDToTypeID("With"), charIDToTypeID("Clcl"), withDesc);',
+      (mixVal < 100 ? '  desc.putUnitDouble(charIDToTypeID("Opct"), charIDToTypeID("#Prc"), ' + mixVal + ');' : ''),
+      '  executeAction(charIDToTypeID("AppI"), desc, DialogModes.NO);',
+      '}'
+    );
+    if (opts.keepC) lines.push('applyBlackTo(comps[0]);');
+    if (opts.keepM) lines.push('applyBlackTo(comps[1]);');
+    if (opts.keepY) lines.push('applyBlackTo(comps[2]);');
+  }
+
+  lines.push(
+    'var clearWhite = new SolidColor();',
+    'clearWhite.rgb.red = 255; clearWhite.rgb.green = 255; clearWhite.rgb.blue = 255;',
+    'function clearChannel(ch) {',
+    '  psDoc.activeChannels = [ch];',
+    '  psDoc.selection.selectAll();',
+    '  psDoc.selection.fill(clearWhite);',
+    '  psDoc.selection.deselect();',
+    '}'
+  );
+  if (!opts.keepC) lines.push('clearChannel(comps[0]);');
+  if (!opts.keepM) lines.push('clearChannel(comps[1]);');
+  if (!opts.keepY) lines.push('clearChannel(comps[2]);');
+  if (!opts.keepK) lines.push('clearChannel(comps[3]);');
+
+  lines.push(
+    'psDoc.activeChannels = comps;',
+    'var tiffOpts = new TiffSaveOptions();',
+    'tiffOpts.imageCompression = TIFFEncoding.TIFFLZW;',
+    'tiffOpts.embedColorProfile = false;',
+    'tiffOpts.layers = false;',
+    'psDoc.saveAs(outFile, tiffOpts, true, Extension.LOWERCASE);',
+    'psDoc.close(SaveOptions.DONOTSAVECHANGES);',
+    '"OK";'
+  );
+
+  var bt = new BridgeTalk();
+  bt.target = _getPhotoshopTarget();
+  bt.body = lines.join("\n");
+
+  var result = null;
+  var errorMsg = null;
+  bt.onResult = function (resObj) { result = resObj.body; };
+  bt.onError = function (errObj) { errorMsg = errObj.body; };
+  bt.send(120);
+
+  if (errorMsg) {
+    throw new Error("Photoshop error: " + errorMsg);
+  }
+  if (result !== "OK") {
+    throw new Error("Photoshop did not complete image conversion.");
+  }
+}
+
+function WB_removeCmykChannels(keepC, keepM, keepY, keepK, optionsObj) {
   try {
     var doc = _requireDoc();
     if (!doc) return _err("Open a document first.");
 
     var warnings = [];
     if (doc.documentColorSpace !== DocumentColorSpace.CMYK) {
-      warnings.push("Document is RGB; converted affected colors to CMYK.");
+      if (typeof app.executeMenuCommand === "function") {
+        app.executeMenuCommand("doc-color-cmyk");
+        warnings.push("Switched document color mode from RGB to CMYK.");
+      } else {
+        return _err("Switch Document Color Mode to CMYK (File > Document Color Mode > CMYK Color) and retry.");
+      }
     }
 
-    var kC = keepC === true || keepC === "true";
-    var kM = keepM === true || keepM === "true";
-    var kY = keepY === true || keepY === "true";
-    var kK = keepK === true || keepK === "true";
+    var rawOpts = optionsObj || {};
+    var opts = {
+      keepC: keepC === true || keepC === "true",
+      keepM: keepM === true || keepM === "true",
+      keepY: keepY === true || keepY === "true",
+      keepK: keepK === true || keepK === "true",
+      mode: (rawOpts.mode === "strip") ? "strip" : "composite",
+      cmyMix: (typeof rawOpts.cmyMix !== "undefined" && !isNaN(Number(rawOpts.cmyMix))) ? Math.max(0, Math.min(100, Number(rawOpts.cmyMix))) : 100,
+      scope: rawOpts.scope || "auto",
+      targets: {
+        vectors: rawOpts.targets ? (rawOpts.targets.vectors !== false) : true,
+        text: rawOpts.targets ? (rawOpts.targets.text !== false) : true,
+        gradients: rawOpts.targets ? (rawOpts.targets.gradients !== false) : true,
+        linked: rawOpts.targets ? (rawOpts.targets.linked !== false) : true,
+        embedded: rawOpts.targets ? (rawOpts.targets.embedded !== false) : true
+      }
+    };
 
     var removeNames = [];
-    if (!kC) removeNames.push("Cyan");
-    if (!kM) removeNames.push("Magenta");
-    if (!kY) removeNames.push("Yellow");
-    if (!kK) removeNames.push("Black");
+    if (!opts.keepC) removeNames.push("Cyan");
+    if (!opts.keepM) removeNames.push("Magenta");
+    if (!opts.keepY) removeNames.push("Yellow");
+    if (!opts.keepK) removeNames.push("Black");
     if (removeNames.length === 0) {
-      return _err("Uncheck at least one CMYK channel to remove.");
+      return _err("Uncheck at least one CMYK channel to process.");
     }
 
-    var target = _collectEditableRoots(doc, warnings);
-    var stats = { vectors: 0 };
-    var rasters = [];
+    var target = _collectEditableRoots(doc, warnings, opts.scope);
+    if (target.emptySelection) {
+      return _err("Select at least one object or switch Scope to Full Document.");
+    }
+
+    var stats = {
+      colorsConverted: 0,
+      gradientsConverted: 0,
+      placedImagesConverted: 0,
+      rasterImagesConverted: 0,
+      skipped: 0
+    };
+    var processedGradients = [];
+    var placedQueue = [];
+    var rasterQueue = [];
+
     for (var i = 0; i < target.roots.length; i++) {
-      _stripCmykInItem(target.roots[i], kC, kM, kY, kK, stats, rasters);
+      _processCmykItem(target.roots[i], opts, stats, processedGradients, placedQueue, rasterQueue);
     }
 
-    var imgMsg = "";
-    if (rasters.length > 0) {
+    var totalImages = placedQueue.length + rasterQueue.length;
+    if (totalImages > 0) {
       if (typeof BridgeTalk === "undefined") {
-        warnings.push("BridgeTalk unavailable for " + rasters.length + " image(s).");
-      } else if (!BridgeTalk.isRunning("photoshop")) {
-        BridgeTalk.launch("photoshop");
-        warnings.push("Photoshop is launching — click Apply CMYK again once open to process " + rasters.length + " image(s).");
+        warnings.push("BridgeTalk unavailable for " + totalImages + " image(s).");
       } else {
-        var jobList = [];
-        var stamp = new Date().getTime();
-        for (var t = 0; t < rasters.length; t++) {
-          var it = rasters[t];
-          if (it.typename === "PlacedItem" && it.file && it.file.exists) {
-            var base = it.file.name.replace(/\.[^\.]+$/, "");
-            var outTif = new File(it.file.parent.fsName + "/" + base + "-cmyk.tif");
-            jobList.push({ item: it, isEmbedded: false, isTiff: true, srcPath: it.file.fsName, outPath: outTif.fsName });
-          } else if (it.typename === "RasterItem") {
-            var tmpSrc = new File(Folder.temp.fsName + "/artis_cmyk_in_" + stamp + "_" + t + ".psd");
-            var tmpOut = new File(Folder.temp.fsName + "/artis_cmyk_out_" + stamp + "_" + t + ".psd");
-            _exportEmbeddedRasterCmykPsd(it, tmpSrc);
-            jobList.push({ item: it, isEmbedded: true, isTiff: false, srcPath: tmpSrc.fsName, outPath: tmpOut.fsName });
+        var suffix = (opts.mode === "composite" && !opts.keepK) ? "_CMY.tif" : "_cmyk.tif";
+
+        for (var p = 0; p < placedQueue.length; p++) {
+          var pItem = placedQueue[p];
+          try {
+            var srcFile = pItem.file;
+            if (!srcFile || !srcFile.exists) {
+              stats.skipped++;
+              continue;
+            }
+            var baseName = srcFile.name.replace(/\.[^\.]+$/, "");
+            var outFile = new File(srcFile.parent.fsName + "/" + baseName + suffix);
+            var oldW = pItem.width;
+            var oldH = pItem.height;
+            var oldLeft = pItem.left;
+            var oldTop = pItem.top;
+
+            _processImageCmykInPhotoshop(srcFile.fsName, outFile.fsName, opts);
+
+            if (outFile.exists) {
+              pItem.file = outFile;
+              pItem.width = oldW;
+              pItem.height = oldH;
+              pItem.left = oldLeft;
+              pItem.top = oldTop;
+              stats.placedImagesConverted++;
+            } else {
+              warnings.push("Output missing for: " + srcFile.name);
+            }
+          } catch (pe) {
+            warnings.push("Linked image error: " + pe.message);
           }
         }
 
-        if (jobList.length > 0) {
-          var jobPayloads = [];
-          for (var j = 0; j < jobList.length; j++) {
-            jobPayloads.push({
-              src: jobList[j].srcPath.replace(/\\/g, "/"),
-              out: jobList[j].outPath.replace(/\\/g, "/"),
-              isTiff: !!jobList[j].isTiff
-            });
+        var tempFolder = Folder.temp;
+        var stamp = new Date().getTime();
+        for (var r = 0; r < rasterQueue.length; r++) {
+          var rItem = rasterQueue[r];
+          try {
+            var itemLeft = rItem.left;
+            var itemTop = rItem.top;
+            var itemW = rItem.width;
+            var itemH = rItem.height;
+            var itemOpacity = rItem.opacity;
+            var itemBlend = rItem.blendingMode;
+
+            var rawTiff = new File(tempFolder.fsName + "/artis_raw_" + stamp + "_" + r + ".tif");
+            var cmyTiff = new File(tempFolder.fsName + "/artis_cmy_" + stamp + "_" + r + ".tif");
+            var sourcePPI = _getRasterItemPPI(doc, rItem);
+
+            _exportEmbeddedRasterCmykTiff(rItem, rawTiff, sourcePPI);
+            _processImageCmykInPhotoshop(rawTiff.fsName, cmyTiff.fsName, opts);
+
+            if (cmyTiff.exists) {
+              app.activeDocument = doc;
+              var placed = doc.placedItems.add();
+              placed.file = cmyTiff;
+              placed.left = itemLeft;
+              placed.top = itemTop;
+              placed.width = itemW;
+              placed.height = itemH;
+              placed.opacity = itemOpacity;
+              placed.blendingMode = itemBlend;
+              placed.move(rItem, ElementPlacement.PLACEBEFORE);
+              placed.embed();
+              rItem.remove();
+              stats.rasterImagesConverted++;
+            } else {
+              warnings.push("Failed to process embedded image #" + (r + 1));
+            }
+
+            if (rawTiff.exists) rawTiff.remove();
+            if (cmyTiff.exists) cmyTiff.remove();
+          } catch (re) {
+            app.activeDocument = doc;
+            warnings.push("Embedded image error: " + re.message);
           }
-
-          var psScript =
-            "var jobs = " + _serialize(jobPayloads) + ";\n" +
-            "var rem = " + _serialize(removeNames) + ";\n" +
-            "var white = new SolidColor();\n" +
-            "white.cmyk.cyan = 0; white.cmyk.magenta = 0; white.cmyk.yellow = 0; white.cmyk.black = 0;\n" +
-            "for (var k = 0; k < jobs.length; k++) {\n" +
-            "  var fIn = new File(jobs[k].src);\n" +
-            "  if (!fIn.exists) continue;\n" +
-            "  var d = app.open(fIn);\n" +
-            "  if (d.mode != DocumentMode.CMYK) d.changeMode(DocumentMode.CMYK);\n" +
-            "  for (var c = 0; c < rem.length; c++) {\n" +
-            "    try {\n" +
-            "      var ch = d.channels.getByName(rem[c]);\n" +
-            "      d.activeChannels = [ch];\n" +
-            "      d.selection.selectAll();\n" +
-            "      d.selection.fill(white, ColorBlendMode.NORMAL, 100, false);\n" +
-            "      d.selection.deselect();\n" +
-            "    } catch (ce) {}\n" +
-            "  }\n" +
-            "  d.activeChannels = d.componentChannels;\n" +
-            "  if (jobs[k].isTiff) {\n" +
-            "    var tifOpts = new TiffSaveOptions();\n" +
-            "    tifOpts.imageCompression = TIFFEncoding.TIFFLZW;\n" +
-            "    tifOpts.alphaChannels = true;\n" +
-            "    tifOpts.layers = true;\n" +
-            "    d.saveAs(new File(jobs[k].out), tifOpts, true, Extension.LOWERCASE);\n" +
-            "  } else {\n" +
-            "    var psdOpts = new PhotoshopSaveOptions();\n" +
-            "    psdOpts.alphaChannels = true;\n" +
-            "    psdOpts.layers = true;\n" +
-            "    d.saveAs(new File(jobs[k].out), psdOpts, true, Extension.LOWERCASE);\n" +
-            "  }\n" +
-            "  d.close(SaveOptions.DONOTSAVECHANGES);\n" +
-            "}\n" +
-            "'OK';";
-
-          var bt = new BridgeTalk();
-          bt.target = "photoshop";
-          bt.body = psScript;
-          bt.onResult = function () {
-            try { _applyPhotoshopResults(jobList); } catch (cbErr) {}
-          };
-          bt.send();
-          imgMsg = " + " + jobList.length + " image(s) sent to Photoshop";
         }
       }
     }
 
     _refocusDoc(doc);
-    return _ok("Removed [" + removeNames.join(", ") + "] on " + stats.vectors + " vector/text color(s)" + imgMsg + ".", warnings, {
-      vectors: stats.vectors,
-      images: rasters.length
-    });
+    var modeLabel = (opts.mode === "composite" && !opts.keepK) ? "K->CMY" : "Strip [" + removeNames.join(",") + "]";
+    var parts = [
+      stats.colorsConverted + " color(s)",
+      stats.gradientsConverted + " gradient(s)"
+    ];
+    if (stats.placedImagesConverted > 0) parts.push(stats.placedImagesConverted + " linked");
+    if (stats.rasterImagesConverted > 0) parts.push(stats.rasterImagesConverted + " embedded");
+    if (stats.skipped > 0) parts.push(stats.skipped + " skipped");
+
+    return _ok(modeLabel + " (" + target.scope + "): " + parts.join(", ") + ".", warnings, stats);
   } catch (e) {
-    return _err("CMYK channel removal failed: " + e.message);
+    return _err("CMYK conversion failed: " + e.message);
   }
 }
 

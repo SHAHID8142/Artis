@@ -26,6 +26,15 @@
   var chM = document.getElementById("ch-m");
   var chY = document.getElementById("ch-y");
   var chK = document.getElementById("ch-k");
+  var btnPresetCmy = document.getElementById("btn-preset-cmy");
+  var cmykMode = document.getElementById("cmyk-mode");
+  var cmykMix = document.getElementById("cmyk-mix");
+  var cmykScope = document.getElementById("cmyk-scope");
+  var cmykTgtVectors = document.getElementById("cmyk-tgt-vectors");
+  var cmykTgtText = document.getElementById("cmyk-tgt-text");
+  var cmykTgtGradients = document.getElementById("cmyk-tgt-gradients");
+  var cmykTgtLinked = document.getElementById("cmyk-tgt-linked");
+  var cmykTgtEmbedded = document.getElementById("cmyk-tgt-embedded");
   var btnApplyCmyk = document.getElementById("btn-apply-cmyk-channels");
 
   var isBusy = false;
@@ -374,13 +383,56 @@
     });
   }
 
+  function syncCmykMixState() {
+    if (!cmykMix || !cmykMode || !chK) return;
+    var active = (cmykMode.value === "composite") && !chK.checked;
+    cmykMix.disabled = !active;
+  }
+
+  if (cmykMode) cmykMode.addEventListener("change", syncCmykMixState);
+  if (chK) chK.addEventListener("change", syncCmykMixState);
+  syncCmykMixState();
+
+  if (btnPresetCmy) {
+    btnPresetCmy.addEventListener("click", function () {
+      if (chC) chC.checked = true;
+      if (chM) chM.checked = true;
+      if (chY) chY.checked = true;
+      if (chK) chK.checked = false;
+      if (cmykMode) cmykMode.value = "composite";
+      syncCmykMixState();
+      showToast("Preset: 3-Color CMY (K→CMY, K=0%)", "idle");
+    });
+  }
+
   if (btnApplyCmyk) {
     btnApplyCmyk.addEventListener("click", function () {
       var kC = chC ? chC.checked : true;
       var kM = chM ? chM.checked : true;
       var kY = chY ? chY.checked : true;
       var kK = chK ? chK.checked : true;
-      evalHost("removeCmykChannels", [kC, kM, kY, kK], btnApplyCmyk);
+      var targets = {
+        vectors: cmykTgtVectors ? cmykTgtVectors.checked : true,
+        text: cmykTgtText ? cmykTgtText.checked : true,
+        gradients: cmykTgtGradients ? cmykTgtGradients.checked : true,
+        linked: cmykTgtLinked ? cmykTgtLinked.checked : true,
+        embedded: cmykTgtEmbedded ? cmykTgtEmbedded.checked : true
+      };
+      if (!targets.vectors && !targets.text && !targets.gradients && !targets.linked && !targets.embedded) {
+        showToast("Enable at least one target type (Vec, Text, Grad, Link, Emb).", "error");
+        return;
+      }
+      var mixParsed = cmykMix ? parseFloat(cmykMix.value) : 100;
+      var optionsObj = {
+        mode: cmykMode ? cmykMode.value : "composite",
+        cmyMix: isNaN(mixParsed) ? 100 : Math.max(0, Math.min(100, mixParsed)),
+        scope: cmykScope ? cmykScope.value : "auto",
+        targets: targets
+      };
+      if (targets.linked || targets.embedded) {
+        showToast("Processing CMYK (including images via Photoshop)...", "idle");
+      }
+      evalHost("removeCmykChannels", [kC, kM, kY, kK, optionsObj], btnApplyCmyk);
     });
   }
 
