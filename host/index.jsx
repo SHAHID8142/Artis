@@ -1554,7 +1554,7 @@ function _applyPhotoshopResults(jobList) {
   app.redraw();
 }
 
-function WB_sendRastersToPhotoshop(keptKeysJoined, blackToCmy100, useDither) {
+function WB_sendRastersToPhotoshop(keptKeysJoined, blackToCmy100, useDither, targetCount) {
   try {
     var doc = _requireDoc();
     if (!doc) return _err("Open a document first.");
@@ -1588,11 +1588,12 @@ function WB_sendRastersToPhotoshop(keptKeysJoined, blackToCmy100, useDither) {
       }
     }
     if (blackToCmy100 === true || blackToCmy100 === "true") {
-      paletteRgb.push([0, 0, 0]);
+      if (paletteRgb.length > 0) paletteRgb.push([0, 0, 0]);
     }
-    if (paletteRgb.length < 2) {
-      return _err("Keep at least 2 colors (or 1 color + Black) for Photoshop.", warnings);
+    if (paletteRgb.length === 1) {
+      paletteRgb.push([255, 255, 255]);
     }
+    var adaptiveN = Math.max(2, Math.min(256, parseInt(targetCount, 10) || 3));
 
     var jobList = [];
     var stamp = new Date().getTime();
@@ -1623,33 +1624,43 @@ function WB_sendRastersToPhotoshop(keptKeysJoined, blackToCmy100, useDither) {
     var psScript =
       "var jobs = " + _serialize(jobPayloads) + ";\n" +
       "var pal = " + _serialize(paletteRgb) + ";\n" +
+      "var adaptiveN = " + adaptiveN + ";\n" +
       "var useDither = " + ditherFlag + ";\n" +
-      "function convertToPalette(doc, pal, useDither) {\n" +
+      "function convertToPalette(doc, pal, adaptiveN, useDither) {\n" +
       "  if (doc.mode != DocumentMode.RGB) doc.changeMode(DocumentMode.RGB);\n" +
-      "  var desc = new ActionDescriptor();\n" +
-      "  var idxDesc = new ActionDescriptor();\n" +
-      "  idxDesc.putEnumerated(stringIDToTypeID('palette'), stringIDToTypeID('palette'), stringIDToTypeID('custom'));\n" +
-      "  idxDesc.putInteger(stringIDToTypeID('colors'), pal.length);\n" +
-      "  idxDesc.putEnumerated(stringIDToTypeID('dither'), stringIDToTypeID('dither'), stringIDToTypeID(useDither ? 'diffusion' : 'none'));\n" +
-      "  if (useDither) idxDesc.putInteger(stringIDToTypeID('ditherAmount'), 75);\n" +
-      "  var list = new ActionList();\n" +
-      "  for (var i = 0; i < pal.length; i++) {\n" +
-      "    var cDesc = new ActionDescriptor();\n" +
-      "    cDesc.putDouble(stringIDToTypeID('red'), pal[i][0]);\n" +
-      "    cDesc.putDouble(stringIDToTypeID('grain'), pal[i][1]);\n" +
-      "    cDesc.putDouble(stringIDToTypeID('blue'), pal[i][2]);\n" +
-      "    list.putObject(stringIDToTypeID('RGBColor'), cDesc);\n" +
+      "  if (pal.length >= 2) {\n" +
+      "    var desc = new ActionDescriptor();\n" +
+      "    var idxDesc = new ActionDescriptor();\n" +
+      "    idxDesc.putEnumerated(stringIDToTypeID('palette'), stringIDToTypeID('palette'), stringIDToTypeID('custom'));\n" +
+      "    idxDesc.putInteger(stringIDToTypeID('colors'), pal.length);\n" +
+      "    idxDesc.putEnumerated(stringIDToTypeID('dither'), stringIDToTypeID('dither'), stringIDToTypeID(useDither ? 'diffusion' : 'none'));\n" +
+      "    if (useDither) idxDesc.putInteger(stringIDToTypeID('ditherAmount'), 75);\n" +
+      "    var list = new ActionList();\n" +
+      "    for (var i = 0; i < pal.length; i++) {\n" +
+      "      var cDesc = new ActionDescriptor();\n" +
+      "      cDesc.putDouble(stringIDToTypeID('red'), pal[i][0]);\n" +
+      "      cDesc.putDouble(stringIDToTypeID('grain'), pal[i][1]);\n" +
+      "      cDesc.putDouble(stringIDToTypeID('blue'), pal[i][2]);\n" +
+      "      list.putObject(stringIDToTypeID('RGBColor'), cDesc);\n" +
+      "    }\n" +
+      "    idxDesc.putList(stringIDToTypeID('colorTable'), list);\n" +
+      "    desc.putObject(stringIDToTypeID('to'), stringIDToTypeID('indexedColorMode'), idxDesc);\n" +
+      "    executeAction(stringIDToTypeID('convertMode'), desc, DialogModes.NO);\n" +
+      "  } else {\n" +
+      "    var opts = new IndexedConversionOptions();\n" +
+      "    opts.palette = Palette.LOCALADAPTIVE;\n" +
+      "    opts.colors = adaptiveN;\n" +
+      "    opts.dither = useDither ? Dither.DIFFUSION : Dither.NONE;\n" +
+      "    if (useDither) opts.ditherAmount = 75;\n" +
+      "    doc.changeMode(ChangeMode.INDEXEDCOLOR, opts);\n" +
       "  }\n" +
-      "  idxDesc.putList(stringIDToTypeID('colorTable'), list);\n" +
-      "  desc.putObject(stringIDToTypeID('to'), stringIDToTypeID('indexedColorMode'), idxDesc);\n" +
-      "  executeAction(stringIDToTypeID('convertMode'), desc, DialogModes.NO);\n" +
       "  doc.changeMode(DocumentMode.RGB);\n" +
       "}\n" +
       "for (var k = 0; k < jobs.length; k++) {\n" +
       "  var fIn = new File(jobs[k].src);\n" +
       "  if (!fIn.exists) continue;\n" +
       "  var d = app.open(fIn);\n" +
-      "  convertToPalette(d, pal, useDither);\n" +
+      "  convertToPalette(d, pal, adaptiveN, useDither);\n" +
       "  var pngOpts = new PNGSaveOptions();\n" +
       "  pngOpts.interlaced = false;\n" +
       "  d.saveAs(new File(jobs[k].out), pngOpts, true, Extension.LOWERCASE);\n" +
@@ -1666,7 +1677,8 @@ function WB_sendRastersToPhotoshop(keptKeysJoined, blackToCmy100, useDither) {
     bt.send();
 
     _refocusDoc(doc);
-    return _ok("Sent " + jobList.length + " image(s) to Photoshop (" + paletteRgb.length + " colors).", warnings);
+    var colorCountLabel = paletteRgb.length >= 2 ? paletteRgb.length + " custom colors" : adaptiveN + " adaptive colors";
+    return _ok("Sent " + jobList.length + " image(s) to Photoshop (" + colorCountLabel + ").", warnings);
   } catch (e) {
     return _err("Photoshop color limit failed: " + e.message);
   }

@@ -390,7 +390,8 @@
       var keptKeys = checked.map(function (cb) { return cb.value; }).join("|");
       var doBlack = optBlackCmy100 ? optBlackCmy100.checked : true;
       var doDither = optPsDither ? optPsDither.checked : false;
-      evalHost("sendRastersToPhotoshop", [keptKeys, doBlack, doDither], btnPsColors);
+      var targetN = Math.max(2, parseInt(colorLimitCount ? colorLimitCount.value : "3", 10) || 3);
+      evalHost("sendRastersToPhotoshop", [keptKeys, doBlack, doDither, targetN], btnPsColors);
     });
   }
 
