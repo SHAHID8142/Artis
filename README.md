@@ -15,7 +15,7 @@ A compact, dockable CEP toolbar panel for **Adobe Illustrator** (CC 2014 / 18.0 
 - **Document & Selection:** Find & Replace, Fit artboard to artwork, **Fit artwork to artboard (keep ratio)**, Expand appearance, Select same fill / stroke / fill & stroke.
 - **Layout & Effects:** Center on artboard, Remove all guides, Toggle page tiling, Apply drop shadow, Offset path.
 - **Batch Export:** Export all or active artboards to **PNG** (24-bit transparent), **SVG**, **PDF**, or **JPG** with prefix and `1x`–`12x` scale dropdown.
-- **Align & Grid:** Clickable `1`–`9` Artboard Align grid, Reset Quick order, Center H/V, Match width/height (with Constrain Proportions lock), Distribute H/V by gap, Swap positions, Grid duplicate (`Rows × Cols`), Add margin guides.
+- **Align & Grid:** Clickable `1`–`9` Artboard Align grid, Reset Quick order, Match width/height (with Constrain Proportions lock), Distribute H/V by gap, Swap positions, Grid duplicate (`Rows × Cols`), Add margin guides.
 - **Type:** `UPPERCASE`, `lowercase`, `Title Case`, `Sentence case`, Split text by line, Merge text frames, Select same font, Remove empty text frames.
 
 ### Prep
