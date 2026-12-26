@@ -30,6 +30,7 @@
 
   var elCreaseEn = document.getElementById("reg-crease-en");
   var elCreaseStyle = document.getElementById("reg-crease-style");
+  var elCreaseDash = document.getElementById("reg-crease-dash");
   var elCreaseColor = document.getElementById("reg-crease-color");
   var elCreaseAxis = document.getElementById("reg-crease-axis");
   var elCreaseMode = document.getElementById("reg-crease-mode");
@@ -43,6 +44,10 @@
   var btnCreaseClear = document.getElementById("btn-crease-clear");
   var btnCreaseAdd = document.getElementById("btn-crease-add");
 
+  var elCmykBadges = document.getElementById("reg-cmyk-badges");
+  var elGripperEn = document.getElementById("reg-gripper-en");
+  var elGripperEdge = document.getElementById("reg-gripper-edge");
+  var elCenterCross = document.getElementById("reg-center-cross");
   var elTargetEn = document.getElementById("reg-target-en");
   var elTargetPlace = document.getElementById("reg-target-place");
   var elTargetSize = document.getElementById("reg-target-size");
@@ -52,6 +57,7 @@
   var elSlugEn = document.getElementById("reg-slug-en");
   var elSlugEdge = document.getElementById("reg-slug-edge");
   var elSlugNote = document.getElementById("reg-slug-note");
+  var elSlugMeta = document.getElementById("reg-slug-meta");
 
   var elPreviewBox = document.getElementById("reg-preview-box");
   var elLiveSummary = document.getElementById("reg-live-summary");
@@ -61,42 +67,54 @@
   var presetBtns = Array.prototype.slice.call(document.querySelectorAll("[data-reg-preset]"));
 
   var currentUnit = "mm";
-  var creases = [{ axis: "V", mode: "pct", val: 50 }];
+  var creases = [];
   var CREASE_KEY = "artis_reg_creases";
   var previewTimer = null;
 
   var REG_PRESETS = {
+    press_standard: {
+      label: "Press Standard (4×2 + CMYK + G▼P)",
+      scope: "auto", cutEn: true, cutStyle: "bracket", cutX: 4, cutY: 2, cutGapMm: 0,
+      bleedEn: false, bleedMm: 3, creaseEn: false, creaseDash: "dotted", creases: [],
+      cmykBadges: "4corners", gripperEn: true, gripperEdge: "bottom", centerCross: true,
+      regEn: false, regPlace: "4sides", barEn: false, barEdge: "top", slugEn: true
+    },
     gang_sheet: {
       label: "Gang Sheet 5×2",
-      scope: "active", cutEn: true, cutStyle: "corners", cutX: 5, cutY: 2, cutGapMm: 0,
-      bleedEn: true, bleedMm: 3, creaseEn: false, creases: [],
-      regEn: true, regPlace: "4sides", barEn: true, barEdge: "top", slugEn: true
+      scope: "active", cutEn: true, cutStyle: "bracket", cutX: 5, cutY: 2, cutGapMm: 0,
+      bleedEn: true, bleedMm: 3, creaseEn: false, creaseDash: "dashed", creases: [],
+      cmykBadges: "4corners", gripperEn: true, gripperEdge: "bottom", centerCross: true,
+      regEn: false, regPlace: "4sides", barEn: false, barEdge: "top", slugEn: true
     },
     bifold: {
       label: "Bi-Fold Brochure",
-      scope: "active", cutEn: true, cutStyle: "corners", cutX: 1, cutY: 1, cutGapMm: 0,
-      bleedEn: true, bleedMm: 3, creaseEn: true, creaseStyle: "ticks",
+      scope: "active", cutEn: true, cutStyle: "bracket", cutX: 1, cutY: 1, cutGapMm: 0,
+      bleedEn: true, bleedMm: 3, creaseEn: true, creaseStyle: "ticks", creaseDash: "dotted",
       creases: [{ axis: "V", mode: "pct", val: 50 }],
-      regEn: true, regPlace: "4sides", barEn: true, barEdge: "top", slugEn: true
+      cmykBadges: "4corners", gripperEn: true, gripperEdge: "bottom", centerCross: false,
+      regEn: false, regPlace: "4sides", barEn: false, barEdge: "top", slugEn: true
     },
     trifold: {
       label: "Tri-Fold Brochure",
-      scope: "active", cutEn: true, cutStyle: "corners", cutX: 1, cutY: 1, cutGapMm: 0,
-      bleedEn: true, bleedMm: 3, creaseEn: true, creaseStyle: "ticks",
+      scope: "active", cutEn: true, cutStyle: "bracket", cutX: 1, cutY: 1, cutGapMm: 0,
+      bleedEn: true, bleedMm: 3, creaseEn: true, creaseStyle: "ticks", creaseDash: "dotted",
       creases: [{ axis: "V", mode: "pct", val: 33.33 }, { axis: "V", mode: "pct", val: 66.67 }],
-      regEn: true, regPlace: "4sides", barEn: true, barEdge: "top", slugEn: true
+      cmykBadges: "4corners", gripperEn: true, gripperEdge: "bottom", centerCross: false,
+      regEn: false, regPlace: "4sides", barEn: false, barEdge: "top", slugEn: true
     },
     packaging: {
       label: "Packaging / Box",
-      scope: "auto", cutEn: true, cutStyle: "corners", cutX: 1, cutY: 1, cutGapMm: 0,
-      bleedEn: true, bleedMm: 3, creaseEn: true, creaseStyle: "both",
+      scope: "auto", cutEn: true, cutStyle: "bracket", cutX: 1, cutY: 1, cutGapMm: 0,
+      bleedEn: true, bleedMm: 3, creaseEn: true, creaseStyle: "both", creaseDash: "dashed",
       creases: [{ axis: "V", mode: "pct", val: 50 }, { axis: "H", mode: "pct", val: 50 }],
-      regEn: true, regPlace: "all8", barEn: true, barEdge: "top", slugEn: true
+      cmykBadges: "4corners", gripperEn: true, gripperEdge: "bottom", centerCross: true,
+      regEn: true, regPlace: "4sides", barEn: false, barEdge: "top", slugEn: true
     },
     sticker: {
       label: "Stickers (Each Selected)",
       scope: "each_selected", cutEn: true, cutStyle: "corners", cutX: 1, cutY: 1, cutGapMm: 0,
-      bleedEn: true, bleedMm: 2, creaseEn: false, creases: [],
+      bleedEn: true, bleedMm: 2, creaseEn: false, creaseDash: "dotted", creases: [],
+      cmykBadges: "off", gripperEn: false, gripperEdge: "bottom", centerCross: false,
       regEn: false, regPlace: "4corners", barEn: false, barEdge: "top", slugEn: false
     }
   };
@@ -196,35 +214,40 @@
       strokePt: elStrokePt ? (parseFloat(elStrokePt.value) || 0.25) : 0.25,
       lockLayer: elLock ? elLock.checked : true,
       cutEnabled: elCutEn ? elCutEn.checked : true,
-      cutStyle: elCutStyle ? elCutStyle.value : "corners",
+      cutStyle: elCutStyle ? elCutStyle.value : "bracket",
       cutColor: elCutColor ? elCutColor.value : "registration",
       cutX: elCutX ? Math.max(1, parseInt(elCutX.value, 10) || 1) : 1,
       cutY: elCutY ? Math.max(1, parseInt(elCutY.value, 10) || 1) : 1,
       cutGap: elCutGap ? (parseFloat(elCutGap.value) || 0) : 0,
       cutLen: elCutLen ? (parseFloat(elCutLen.value) || 5) : 5,
       cutOffset: elCutOff ? (parseFloat(elCutOff.value) || 0) : 3,
-      bleedEnabled: elBleedEn ? elBleedEn.checked : true,
+      bleedEnabled: elBleedEn ? elBleedEn.checked : false,
       bleed: elBleedVal ? (parseFloat(elBleedVal.value) || 0) : 3,
       bleedGuide: elBleedGuide ? elBleedGuide.checked : true,
-      creaseEnabled: elCreaseEn ? elCreaseEn.checked : true,
+      creaseEnabled: elCreaseEn ? elCreaseEn.checked : false,
       creaseStyle: elCreaseStyle ? elCreaseStyle.value : "ticks",
+      creaseDash: elCreaseDash ? elCreaseDash.value : "dotted",
       creaseColor: elCreaseColor ? elCreaseColor.value : "spot",
       creases: creases,
-      regEnabled: elTargetEn ? elTargetEn.checked : true,
+      cmykBadges: elCmykBadges ? elCmykBadges.value : "4corners",
+      gripperEnabled: elGripperEn ? elGripperEn.checked : true,
+      gripperEdge: elGripperEdge ? elGripperEdge.value : "bottom",
+      centerCross: elCenterCross ? elCenterCross.checked : true,
+      regEnabled: elTargetEn ? elTargetEn.checked : false,
       regPlace: elTargetPlace ? elTargetPlace.value : "4sides",
       regSize: elTargetSize ? (parseFloat(elTargetSize.value) || 3.5) : 3.5,
-      barEnabled: elBarEn ? elBarEn.checked : true,
+      barEnabled: elBarEn ? elBarEn.checked : false,
       barEdge: elBarEdge ? elBarEdge.value : "top",
       barStyle: elBarStyle ? elBarStyle.value : "cmyk_tints",
       slugEnabled: elSlugEn ? elSlugEn.checked : true,
       slugEdge: elSlugEdge ? elSlugEdge.value : "bottom",
-      slugNote: elSlugNote ? elSlugNote.value.trim() : "",
-      slugPlates: true
+      slugNote: elSlugNote ? elSlugNote.value.trim() : "Details/instructions for the press.",
+      slugMeta: elSlugMeta ? elSlugMeta.checked : false
     };
   }
 
   /* ========================================================================
-   * LIVE SVG BLUEPRINT PREVIEW
+   * LIVE SVG BLUEPRINT PREVIEW (MATCHES PRESS REFERENCE)
    * ====================================================================== */
   function renderPreview() {
     syncCardStates();
@@ -235,8 +258,8 @@
     svg.setAttribute("viewBox", "0 0 220 136");
     svg.setAttribute("class", "reg-preview-svg");
 
-    var L = 36, T = 26, W = 148, H = 84, R = L + W, B = T + H;
-    var gap = 5, len = 10;
+    var L = 32, T = 22, W = 156, H = 90, R = L + W, B = T + H;
+    var gap = 4, len = 8;
 
     function addLine(x1, y1, x2, y2, stroke, sw, dash) {
       var l = document.createElementNS(ns, "line");
@@ -247,129 +270,154 @@
       svg.appendChild(l);
     }
 
+    function addBracket(x, y, dx, dy) {
+      var poly = document.createElementNS(ns, "polyline");
+      poly.setAttribute("points", (x + dx * len) + "," + y + " " + x + "," + y + " " + x + "," + (y + dy * len));
+      poly.setAttribute("fill", "none"); poly.setAttribute("stroke", "#d8d8d8"); poly.setAttribute("stroke-width", "1.1");
+      svg.appendChild(poly);
+    }
+
+    function addCmykStack(cx, yTop) {
+      var cols = ["#00aeef", "#ec008c", "#fff200", "#111111"];
+      for (var i = 0; i < 4; i++) {
+        var r = document.createElementNS(ns, "rect");
+        r.setAttribute("x", String(cx - 2.5)); r.setAttribute("y", String(yTop + i * 5.2));
+        r.setAttribute("width", "5"); r.setAttribute("height", "4.4"); r.setAttribute("rx", "1");
+        r.setAttribute("fill", cols[i]); r.setAttribute("stroke", "#666"); r.setAttribute("stroke-width", "0.5");
+        svg.appendChild(r);
+      }
+    }
+
     function addBullseye(cx, cy) {
       var c = document.createElementNS(ns, "circle");
-      c.setAttribute("cx", String(cx)); c.setAttribute("cy", String(cy)); c.setAttribute("r", "3.2");
+      c.setAttribute("cx", String(cx)); c.setAttribute("cy", String(cy)); c.setAttribute("r", "3");
       c.setAttribute("fill", "none"); c.setAttribute("stroke", "#f26711"); c.setAttribute("stroke-width", "0.9");
       svg.appendChild(c);
-      addLine(cx - 5, cy, cx + 5, cy, "#f26711", 0.8);
-      addLine(cx, cy - 5, cx, cy + 5, "#f26711", 0.8);
+      addLine(cx - 4.5, cy, cx + 4.5, cy, "#f26711", 0.8);
+      addLine(cx, cy - 4.5, cx, cy + 4.5, "#f26711", 0.8);
     }
 
     // Bleed box
     if (p.bleedEnabled && p.bleed > 0) {
       var br = document.createElementNS(ns, "rect");
-      br.setAttribute("x", String(L - 4)); br.setAttribute("y", String(T - 4));
-      br.setAttribute("width", String(W + 8)); br.setAttribute("height", String(H + 8));
+      br.setAttribute("x", String(L - 3)); br.setAttribute("y", String(T - 3));
+      br.setAttribute("width", String(W + 6)); br.setAttribute("height", String(H + 6));
       br.setAttribute("fill", "none"); br.setAttribute("stroke", "#00aeef");
-      br.setAttribute("stroke-width", "0.8"); br.setAttribute("stroke-dasharray", "3,2");
+      br.setAttribute("stroke-width", "0.75"); br.setAttribute("stroke-dasharray", "3,2");
       svg.appendChild(br);
     }
 
-    // Artwork trim rect
+    // Trim rect
     var art = document.createElementNS(ns, "rect");
     art.setAttribute("x", String(L)); art.setAttribute("y", String(T));
     art.setAttribute("width", String(W)); art.setAttribute("height", String(H));
-    art.setAttribute("fill", "rgba(255,255,255,0.06)");
-    art.setAttribute("stroke", p.cutEnabled && p.cutStyle === "full_box" ? "#e4e4e4" : "rgba(160,160,160,0.45)");
-    art.setAttribute("stroke-width", "1");
+    art.setAttribute("fill", "rgba(255,255,255,0.05)");
+    art.setAttribute("stroke", p.cutEnabled && p.cutStyle === "full_box" ? "#e4e4e4" : "rgba(160,160,160,0.35)");
+    art.setAttribute("stroke-width", "0.9");
     svg.appendChild(art);
+
+    var hasBotG = p.gripperEnabled && p.gripperEdge === "bottom";
+    var hasTopG = p.gripperEnabled && p.gripperEdge === "top";
 
     // Cut marks + X x Y grid
     if (p.cutEnabled) {
       var col = "#d8d8d8";
-      addLine(L - gap - len, T, L - gap, T, col, 1); addLine(L, T - gap - len, L, T - gap, col, 1);
-      addLine(R + gap, T, R + gap + len, T, col, 1); addLine(R, T - gap - len, R, T - gap, col, 1);
-      addLine(L - gap - len, B, L - gap, B, col, 1); addLine(L, B + gap, L, B + gap + len, col, 1);
-      addLine(R + gap, B, R + gap + len, B, col, 1); addLine(R, B + gap, R, B + gap + len, col, 1);
+      if (p.cutStyle === "bracket") {
+        addBracket(L - gap, T - gap, -1, -1);
+        addBracket(R + gap, T - gap, 1, -1);
+        addBracket(L - gap, B + gap, -1, 1);
+        addBracket(R + gap, B + gap, 1, 1);
+      } else {
+        addLine(L - gap - len, T, L - gap, T, col, 1); addLine(L, T - gap - len, L, T - gap, col, 1);
+        addLine(R + gap, T, R + gap + len, T, col, 1); addLine(R, T - gap - len, R, T - gap, col, 1);
+        addLine(L - gap - len, B, L - gap, B, col, 1); addLine(L, B + gap, L, B + gap + len, col, 1);
+        addLine(R + gap, B, R + gap + len, B, col, 1); addLine(R, B + gap, R, B + gap + len, col, 1);
+      }
 
       var cx = Math.min(12, p.cutX);
       var cy = Math.min(12, p.cutY);
-      var hasG = p.cutGap > 0;
       for (var i = 1; i < cx; i++) {
         var x = L + (W * i) / cx;
-        addLine(x, T - gap - len, x, T - gap, col, 0.9);
-        addLine(x, B + gap, x, B + gap + len, col, 0.9);
-        addLine(x, T, x, B, "rgba(216,216,216,0.28)", 0.7, "2,2");
-        if (hasG) {
-          addLine(x + 2, T - gap - len, x + 2, T - gap, col, 0.7);
-          addLine(x + 2, B + gap, x + 2, B + gap + len, col, 0.7);
-        }
+        var isMid = Math.abs(x - (L + W / 2)) < 2;
+        if (!(hasTopG && isMid)) addLine(x, T - gap - len, x, T - gap, col, 0.9);
+        if (!(hasBotG && isMid)) addLine(x, B + gap, x, B + gap + len, col, 0.9);
       }
       for (var j = 1; j < cy; j++) {
         var y = T + (H * j) / cy;
         addLine(L - gap - len, y, L - gap, y, col, 0.9);
         addLine(R + gap, y, R + gap + len, y, col, 0.9);
-        addLine(L, y, R, y, "rgba(216,216,216,0.28)", 0.7, "2,2");
-        if (hasG) {
-          addLine(L - gap - len, y + 2, L - gap, y + 2, col, 0.7);
-          addLine(R + gap, y + 2, R + gap + len, y + 2, col, 0.7);
-        }
       }
     }
 
-    // Creases
+    // 4-Corner CMYK Badges
+    if (p.cmykBadges !== "off") {
+      if (p.cmykBadges === "4corners" || p.cmykBadges === "top2") {
+        addCmykStack(L - 7, T + 2); addCmykStack(R + 7, T + 2);
+      }
+      if (p.cmykBadges === "4corners" || p.cmykBadges === "bottom2") {
+        addCmykStack(L - 7, B - 22); addCmykStack(R + 7, B - 22);
+      }
+    }
+
+    // Center Crosshair (+)
+    if (p.centerCross) {
+      addLine(L + W / 2 - 5, T + H / 2, L + W / 2 + 5, T + H / 2, "#e4e4e4", 0.9);
+      addLine(L + W / 2, T + H / 2 - 5, L + W / 2, T + H / 2 + 5, "#e4e4e4", 0.9);
+    }
+
+    // G ▼ P Gripper Mark
+    if (p.gripperEnabled) {
+      var gy = hasTopG ? (T - 8) : (B + 8);
+      var gx = L + W / 2;
+      addLine(gx - 22, gy, gx + 22, gy, "#e4e4e4", 1);
+      var gt = document.createElementNS(ns, "text");
+      gt.setAttribute("x", String(gx)); gt.setAttribute("y", String(hasTopG ? (gy - 2) : (gy + 8)));
+      gt.setAttribute("text-anchor", "middle"); gt.setAttribute("font-size", "7"); gt.setAttribute("fill", "#e4e4e4");
+      gt.textContent = hasTopG ? "G ▲ P" : "G ▼ P";
+      svg.appendChild(gt);
+    }
+
+    // Creases (Dotted / Dashed)
     if (p.creaseEnabled && p.creases.length > 0) {
       var crCol = (p.creaseColor === "cyan") ? "#00aeef" : (p.creaseColor === "registration" ? "#e4e4e4" : "#ec008c");
+      var dStr = (p.creaseDash === "dotted") ? "1.2,2" : ((p.creaseDash === "long") ? "5,2.5" : "3,2");
       for (var k = 0; k < p.creases.length; k++) {
         var cr = p.creases[k];
         var frac = (cr.mode === "pct") ? (Math.max(0, Math.min(100, Number(cr.val) || 0)) / 100) : 0.5;
         if (cr.axis === "V") {
           var vx = L + W * frac;
           if (p.creaseStyle !== "dashed") {
-            addLine(vx, T - gap - len, vx, T - gap, crCol, 1.1, "3,2");
-            addLine(vx, B + gap, vx, B + gap + len, crCol, 1.1, "3,2");
+            addLine(vx, T - gap - len, vx, T - gap, crCol, 1.1, dStr);
+            addLine(vx, B + gap, vx, B + gap + len, crCol, 1.1, dStr);
           }
-          if (p.creaseStyle !== "ticks") addLine(vx, T, vx, B, crCol, 1, "4,2");
+          if (p.creaseStyle !== "ticks") addLine(vx, T, vx, B, crCol, 1, dStr);
         } else {
           var hy = T + H * frac;
           if (p.creaseStyle !== "dashed") {
-            addLine(L - gap - len, hy, L - gap, hy, crCol, 1.1, "3,2");
-            addLine(R + gap, hy, R + gap + len, hy, crCol, 1.1, "3,2");
+            addLine(L - gap - len, hy, L - gap, hy, crCol, 1.1, dStr);
+            addLine(R + gap, hy, R + gap + len, hy, crCol, 1.1, dStr);
           }
-          if (p.creaseStyle !== "ticks") addLine(L, hy, R, hy, crCol, 1, "4,2");
+          if (p.creaseStyle !== "ticks") addLine(L, hy, R, hy, crCol, 1, dStr);
         }
       }
     }
 
-    // Registration targets
+    // Optional Bullseyes
     if (p.regEnabled) {
       var rp = p.regPlace;
       if (rp === "4sides" || rp === "all8" || rp === "tb") {
-        addBullseye((L + R) / 2, T - 12); addBullseye((L + R) / 2, B + 12);
+        if (!hasTopG) addBullseye((L + R) / 2, T - 10);
+        if (!hasBotG) addBullseye((L + R) / 2, B + 10);
       }
       if (rp === "4sides" || rp === "all8" || rp === "lr") {
         addBullseye(L - 12, (T + B) / 2); addBullseye(R + 12, (T + B) / 2);
       }
-      if (rp === "4corners" || rp === "all8") {
-        addBullseye(L - 12, T - 12); addBullseye(R + 12, T - 12);
-        addBullseye(L - 12, B + 12); addBullseye(R + 12, B + 12);
-      }
     }
 
-    // Color bar
-    if (p.barEnabled) {
-      var barCols = ["#00aeef", "#ec008c", "#fff200", "#1e1e1e", "#6dcff6", "#f49ac1", "#fff799", "#808080"];
-      var isHoriz = (p.barEdge === "top" || p.barEdge === "bottom");
-      for (var b = 0; b < 8; b++) {
-        var rBar = document.createElementNS(ns, "rect");
-        if (isHoriz) {
-          rBar.setAttribute("x", String(L + 16 + b * 10));
-          rBar.setAttribute("y", String(p.barEdge === "top" ? 4 : 126));
-        } else {
-          rBar.setAttribute("x", String(p.barEdge === "left" ? 6 : 206));
-          rBar.setAttribute("y", String(T + 4 + b * 9));
-        }
-        rBar.setAttribute("width", "8"); rBar.setAttribute("height", "6");
-        rBar.setAttribute("fill", barCols[b]);
-        svg.appendChild(rBar);
-      }
-    }
-
-    // Slug bar indicator
+    // Press details indicator
     if (p.slugEnabled) {
-      var sy = (p.slugEdge === "top") ? 13 : 122;
-      addLine(L + 10, sy, L + 90, sy, "#888", 2);
+      var sy = (p.slugEdge === "top") ? 13 : (B + 12);
+      addLine(L + 2, sy, L + 54, sy, "#888", 1.8);
     }
 
     elPreviewBox.innerHTML = "";
@@ -378,10 +426,10 @@
     if (elLiveSummary) {
       var parts = [];
       if (p.cutEnabled) parts.push("Cut " + p.cutX + "×" + p.cutY);
-      if (p.bleedEnabled && p.bleed > 0) parts.push("Bleed " + p.bleed + p.unit);
+      if (p.cmykBadges !== "off") parts.push("CMYK(" + p.cmykBadges + ")");
+      if (p.gripperEnabled) parts.push("G▼P");
+      if (p.centerCross) parts.push("+");
       if (p.creaseEnabled && p.creases.length) parts.push(p.creases.length + " Crease");
-      if (p.regEnabled) parts.push("Reg " + p.regPlace);
-      if (p.barEnabled) parts.push("Bar(" + p.barEdge + ")");
       elLiveSummary.textContent = parts.length ? parts.join(" · ") : "No marks enabled";
     }
   }
@@ -404,12 +452,17 @@
     if (elBleedVal) elBleedVal.value = String(fromPt(toPt(pr.bleedMm, "mm"), currentUnit));
     if (elCreaseEn) elCreaseEn.checked = pr.creaseEn;
     if (pr.creaseStyle && elCreaseStyle) { elCreaseStyle.value = pr.creaseStyle; if (elCreaseStyle._syncCustomTrigger) elCreaseStyle._syncCustomTrigger(); }
+    if (pr.creaseDash && elCreaseDash) { elCreaseDash.value = pr.creaseDash; if (elCreaseDash._syncCustomTrigger) elCreaseDash._syncCustomTrigger(); }
     creases = pr.creases.map(function (c) { return { axis: c.axis, mode: c.mode, val: c.val }; });
-    if (elTargetEn) elTargetEn.checked = pr.regEn;
+    if (elCmykBadges && pr.cmykBadges) { elCmykBadges.value = pr.cmykBadges; if (elCmykBadges._syncCustomTrigger) elCmykBadges._syncCustomTrigger(); }
+    if (elGripperEn) elGripperEn.checked = !!pr.gripperEn;
+    if (elGripperEdge && pr.gripperEdge) { elGripperEdge.value = pr.gripperEdge; if (elGripperEdge._syncCustomTrigger) elGripperEdge._syncCustomTrigger(); }
+    if (elCenterCross) elCenterCross.checked = !!pr.centerCross;
+    if (elTargetEn) elTargetEn.checked = !!pr.regEn;
     if (elTargetPlace) { elTargetPlace.value = pr.regPlace; if (elTargetPlace._syncCustomTrigger) elTargetPlace._syncCustomTrigger(); }
-    if (elBarEn) elBarEn.checked = pr.barEn;
+    if (elBarEn) elBarEn.checked = !!pr.barEn;
     if (elBarEdge) { elBarEdge.value = pr.barEdge; if (elBarEdge._syncCustomTrigger) elBarEdge._syncCustomTrigger(); }
-    if (elSlugEn) elSlugEn.checked = pr.slugEn;
+    if (elSlugEn) elSlugEn.checked = !!pr.slugEn;
     saveCreases();
     renderCreases();
     renderPreview();
@@ -424,10 +477,11 @@
         "reg-scope", "reg-unit", "reg-stroke-pt", "reg-lock",
         "reg-cut-en", "reg-cut-style", "reg-cut-color", "reg-cut-x", "reg-cut-y", "reg-cut-gap", "reg-cut-len", "reg-cut-off",
         "reg-bleed-en", "reg-bleed-val", "reg-bleed-guide",
-        "reg-crease-en", "reg-crease-style", "reg-crease-color",
+        "reg-crease-en", "reg-crease-style", "reg-crease-dash", "reg-crease-color",
+        "reg-cmyk-badges", "reg-gripper-en", "reg-gripper-edge", "reg-center-cross",
         "reg-target-en", "reg-target-place", "reg-target-size",
         "reg-bar-en", "reg-bar-edge", "reg-bar-style",
-        "reg-slug-en", "reg-slug-edge", "reg-slug-note"
+        "reg-slug-en", "reg-slug-edge", "reg-slug-note", "reg-slug-meta"
       ]);
     }
 
@@ -442,8 +496,9 @@
 
     [
       elScope, elCutEn, elCutStyle, elCutColor, elBleedEn, elBleedGuide,
-      elCreaseEn, elCreaseStyle, elCreaseColor, elTargetEn, elTargetPlace,
-      elBarEn, elBarEdge, elBarStyle, elSlugEn, elSlugEdge
+      elCreaseEn, elCreaseStyle, elCreaseDash, elCreaseColor,
+      elCmykBadges, elGripperEn, elGripperEdge, elCenterCross,
+      elTargetEn, elTargetPlace, elBarEn, elBarEdge, elBarStyle, elSlugEn, elSlugEdge, elSlugMeta
     ].forEach(function (el) {
       if (el) el.addEventListener("change", renderPreview);
     });
