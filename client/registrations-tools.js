@@ -16,6 +16,9 @@
   var elCutEn = document.getElementById("reg-cut-en");
   var elCutStyle = document.getElementById("reg-cut-style");
   var elCutColor = document.getElementById("reg-cut-color");
+  var elCutX = document.getElementById("reg-cut-x");
+  var elCutY = document.getElementById("reg-cut-y");
+  var elCutGap = document.getElementById("reg-cut-gap");
   var elCutLen = document.getElementById("reg-cut-len");
   var elCutOff = document.getElementById("reg-cut-off");
   var elBleedEn = document.getElementById("reg-bleed-en");
@@ -71,7 +74,7 @@
     return Math.round(v * 1000) / 1000;
   }
 
-  var UNIT_INPUTS = [elCutLen, elCutOff, elBleedVal, elTargetSize];
+  var UNIT_INPUTS = [elCutGap, elCutLen, elCutOff, elBleedVal, elTargetSize];
 
   function switchUnit(newUnit) {
     if (newUnit === currentUnit) return;
@@ -147,6 +150,9 @@
       cutEnabled: elCutEn ? elCutEn.checked : true,
       cutStyle: elCutStyle ? elCutStyle.value : "corners",
       cutColor: elCutColor ? elCutColor.value : "registration",
+      cutX: elCutX ? (parseInt(elCutX.value, 10) || 1) : 1,
+      cutY: elCutY ? (parseInt(elCutY.value, 10) || 1) : 1,
+      cutGap: elCutGap ? (parseFloat(elCutGap.value) || 0) : 0,
       cutLen: elCutLen ? (parseFloat(elCutLen.value) || 5) : 5,
       cutOffset: elCutOff ? (parseFloat(elCutOff.value) || 0) : 3,
       bleedEnabled: elBleedEn ? elBleedEn.checked : true,
@@ -175,7 +181,7 @@
     if (typeof bridge.initPersistedControls === "function") {
       bridge.initPersistedControls([
         "reg-scope", "reg-unit", "reg-stroke-pt", "reg-lock",
-        "reg-cut-en", "reg-cut-style", "reg-cut-color", "reg-cut-len", "reg-cut-off",
+        "reg-cut-en", "reg-cut-style", "reg-cut-color", "reg-cut-x", "reg-cut-y", "reg-cut-gap", "reg-cut-len", "reg-cut-off",
         "reg-bleed-en", "reg-bleed-val", "reg-bleed-guide",
         "reg-crease-en", "reg-crease-style", "reg-crease-color",
         "reg-target-en", "reg-target-place", "reg-target-size",

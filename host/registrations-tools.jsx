@@ -108,13 +108,49 @@ function _regDrawOnRect(doc, layer, rect, o, targetLabel) {
   var cutColor = _regGetColor(doc, o.cutColor || "registration", null, null);
   var creaseColor = _regGetColor(doc, o.creaseColor || "spot", "ARTIS_CREASE", _makeCmyk(0, 100, 0, 0));
 
-  // 1. Cutting / Trim Marks
+  // 1. Cutting / Trim Marks (with manual X x Y Cut Grid support)
   if (o.cutEnabled) {
     var style = o.cutStyle || "corners";
+    var cutX = Math.max(1, Math.min(50, parseInt(o.cutX, 10) || 1));
+    var cutY = Math.max(1, Math.min(50, parseInt(o.cutY, 10) || 1));
+    var cutGapPt = Math.max(0, _regUnitToPt(o.cutGap, unit));
+
     _regCorner(layer, L, T, -1, 1, gap, cutLen, cutColor, wt);
     _regCorner(layer, R, T, 1, 1, gap, cutLen, cutColor, wt);
     _regCorner(layer, L, B, -1, -1, gap, cutLen, cutColor, wt);
     _regCorner(layer, R, B, 1, -1, gap, cutLen, cutColor, wt);
+
+    if (cutX > 1) {
+      var cellW = (W - (cutX - 1) * cutGapPt) / cutX;
+      for (var cxIdx = 1; cxIdx < cutX; cxIdx++) {
+        var xLeft = L + cxIdx * cellW + (cxIdx - 1) * cutGapPt;
+        var xRight = xLeft + cutGapPt;
+        _regLine(layer, xLeft, T + gap, xLeft, T + gap + cutLen, cutColor, wt, false);
+        _regLine(layer, xLeft, B - gap, xLeft, B - gap - cutLen, cutColor, wt, false);
+        if (style === "full_box") _regLine(layer, xLeft, B, xLeft, T, cutColor, wt, false);
+        if (cutGapPt > 0.01) {
+          _regLine(layer, xRight, T + gap, xRight, T + gap + cutLen, cutColor, wt, false);
+          _regLine(layer, xRight, B - gap, xRight, B - gap - cutLen, cutColor, wt, false);
+          if (style === "full_box") _regLine(layer, xRight, B, xRight, T, cutColor, wt, false);
+        }
+      }
+    }
+
+    if (cutY > 1) {
+      var cellH = (H - (cutY - 1) * cutGapPt) / cutY;
+      for (var cyIdx = 1; cyIdx < cutY; cyIdx++) {
+        var yTop = T - cyIdx * cellH - (cyIdx - 1) * cutGapPt;
+        var yBot = yTop - cutGapPt;
+        _regLine(layer, L - gap, yTop, L - gap - cutLen, yTop, cutColor, wt, false);
+        _regLine(layer, R + gap, yTop, R + gap + cutLen, yTop, cutColor, wt, false);
+        if (style === "full_box") _regLine(layer, L, yTop, R, yTop, cutColor, wt, false);
+        if (cutGapPt > 0.01) {
+          _regLine(layer, L - gap, yBot, L - gap - cutLen, yBot, cutColor, wt, false);
+          _regLine(layer, R + gap, yBot, R + gap + cutLen, yBot, cutColor, wt, false);
+          if (style === "full_box") _regLine(layer, L, yBot, R, yBot, cutColor, wt, false);
+        }
+      }
+    }
 
     if (style === "corners_center") {
       var mx = (L + R) / 2;
