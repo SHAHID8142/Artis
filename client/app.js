@@ -7,7 +7,8 @@
     safePrintCopyExport: true,
     tacInkAudit: true,
     registrationsTab: true,
-    formaImposition: true
+    formaImposition: true,
+    cornersTab: true
   };
 
   var cs = new CSInterface();
