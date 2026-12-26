@@ -27,8 +27,8 @@ A compact, dockable CEP toolbar panel for **Adobe Illustrator** (CC 2014 / 18.0 
 - **Client Proof & Dimension Generator:** Draws dimension lines/arrows (`mm`, `cm`, `in`, `ft`) and job info bar on `ARTIS_PROOF`, exports JPG/PNG to `/Proofs`, and auto-cleans the temporary layer.
 - **Prepress Preflight + Auto-Fixer:** Single-pass scan for RGB doc mode, RGB/Spot colors, low-PPI images, broken links, live text, hairline strokes, and small dark text without overprint, with per-issue **Select** and **Fix** / **Fix All**.
 - **Safe Print-Copy Export:** Exports `<name>_PRINT.pdf` (**PDF/X-4** / **PDF/X-1a**) or `_PRINT.ai` from a non-destructive duplicate without modifying the editable master.
-- **Press & Finishing Marks Studio:** Configurable **Cut** (corner trim), **Crease** (`Center V/H`, `Cross H+V`, `Tri-Fold V/H` in `ARTIS_CREASE` spot), **Reg** (4-side bullseye targets), **Bleed** marks & guide, **Color Bar**, and **Slug** (`C/M/Y/K` separation letters) across `Active AB`, `All ABs`, or `Selection`, with `Len`, `Offset`, `Wt`, `Lock`, `Show/Hide`, and `Clear`.
-- **TAC/K=0% Audit:** Audits max TAC % and `K=0%` compliance.
+- **Print:** Job Profile Switcher, Client Proof & Dimension Generator, Prepress Preflight + Auto-Fixer, Safe Print-Copy Export, and TAC/K=0% Audit.
+- **Registrations:** Dedicated tab with live-convertible units (`mm`/`in`/`pt`/`cm`), Target Scope (`Auto`, `Active AB`, `All ABs`, `Selection`, `Each Selected`, `Both`), Cut & Bleed marks, interactive Crease Manager (`1/2 V`, `1/2 H`, `Tri V`, custom offset/`%`), 4-side/8-point Registration targets, Color Bars, Job Slug, and `Show/Hide` / `Clear`.
 
 ### Color
 - **3-Color CMY & Channel Removal:** `3-Color CMY` preset + `K→CMY (Preserve Black)` mode (redistributes K into C/M/Y across vectors, text, gradients, spots, and high-res Photoshop LZW TIFFs) or `Strip / Zero` mode, with CMY mix %, Scope (`Auto`, `Selection`, `Full Doc`), and target filters (`Vec`, `Text`, `Grad`, `Link`, `Emb`).

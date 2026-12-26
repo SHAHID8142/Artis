@@ -1,5 +1,6 @@
 // Artis ES3 ExtendScript Engine
 //@include "print-tools.jsx"
+//@include "registrations-tools.jsx"
 //@include "forma-tools.jsx"
 
 /* ============================================================================

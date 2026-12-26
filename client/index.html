@@ -30,6 +30,7 @@
         <button class="tab-btn" role="tab" id="tab-quick" aria-selected="true" aria-controls="panel-quick">Quick</button>
         <button class="tab-btn" role="tab" id="tab-prep" aria-selected="false" aria-controls="panel-prep">Prep</button>
         <button class="tab-btn" role="tab" id="tab-print" aria-selected="false" aria-controls="panel-print">Print</button>
+        <button class="tab-btn" role="tab" id="tab-registrations" aria-selected="false" aria-controls="panel-registrations" data-feature="registrationsTab">Registrations</button>
         <button class="tab-btn" role="tab" id="tab-forma" aria-selected="false" aria-controls="panel-forma" data-feature="formaImposition">Forma</button>
         <button class="tab-btn" role="tab" id="tab-color" aria-selected="false" aria-controls="panel-color">Color</button>
       </nav>
@@ -331,50 +332,160 @@
           <button type="button" class="btn btn-outline btn-accent" id="btn-export-printcopy" data-tip="Export safe _PRINT copy without modifying master">Print Copy</button>
         </div>
 
-        <!-- 3.5 Press & Finishing Marks Studio -->
-        <div class="tool-group forma-sec-grid" data-feature="bleedCropMarks">
-          <div class="forma-row">
-            <select class="select" id="marks-scope" aria-label="Marks target scope" data-tip="Where to place marks">
-              <option value="active">Active AB</option>
-              <option value="all">All ABs</option>
-              <option value="selection">Selection</option>
-            </select>
-            <select class="select" id="marks-crease-mode" aria-label="Creasing marks mode" data-tip="Creasing / Folding tick placement">
-              <option value="none">No Crease</option>
-              <option value="center_v" selected>Crease: Center V</option>
-              <option value="center_h">Crease: Center H</option>
-              <option value="cross_hv">Crease: Cross H+V</option>
-              <option value="trifold_v">Crease: Tri-Fold V</option>
-              <option value="trifold_h">Crease: Tri-Fold H</option>
-            </select>
-            <label class="num-field">
-              <span class="num-field-label">Len mm</span>
-              <input class="input input-num-xs" id="marks-len" type="number" value="5" min="1" max="25" step="0.5" aria-label="Mark length mm" data-tip="Mark length (mm)" />
-            </label>
-            <label class="num-field">
-              <span class="num-field-label">Offset mm</span>
-              <input class="input input-num-xs" id="marks-offset" type="number" value="3" min="0" max="25" step="0.5" aria-label="Mark offset mm" data-tip="Offset from trim (mm)" />
-            </label>
-            <label class="num-field">
-              <span class="num-field-label">Wt pt</span>
-              <input class="input input-num-xs" id="marks-weight" type="number" value="0.25" min="0.1" max="2" step="0.05" aria-label="Stroke weight pt" data-tip="Mark stroke weight (pt)" />
-            </label>
-          </div>
-          <div class="forma-row">
-            <label class="checkbox-inline" data-tip="Corner cutting / trim marks"><input type="checkbox" id="marks-cut" checked /><span>Cut</span></label>
-            <label class="checkbox-inline" data-tip="Dashed creasing / folding ticks (ARTIS_CREASE spot)"><input type="checkbox" id="marks-crease" checked /><span>Crease</span></label>
-            <label class="checkbox-inline" data-tip="4-side bullseye registration targets"><input type="checkbox" id="marks-reg" checked /><span>Reg</span></label>
-            <label class="checkbox-inline" data-tip="Outer bleed marks &amp; non-printing bleed guide"><input type="checkbox" id="marks-bleed" checked /><span>Bleed</span></label>
-            <label class="checkbox-inline" data-tip="CMYK + tint + overprint color control bar"><input type="checkbox" id="marks-bar" checked /><span>Color Bar</span></label>
-            <label class="checkbox-inline" data-tip="Job info &amp; C/M/Y/K separation slug"><input type="checkbox" id="marks-slug" checked /><span>Slug</span></label>
-            <label class="checkbox-inline" data-tip="Lock ARTIS_MARKS layer after applying"><input type="checkbox" id="marks-lock" checked /><span>Lock</span></label>
-            <button type="button" class="btn btn-outline btn-accent" id="btn-bleed-marks" data-tip="Apply or update ARTIS_MARKS layer">Apply Marks</button>
-            <button type="button" class="btn btn-outline" id="btn-marks-toggle" data-tip="Show or hide ARTIS_MARKS layer">Show/Hide</button>
-            <button type="button" class="btn btn-outline" id="btn-marks-clear" data-tip="Delete ARTIS_MARKS layer">Clear</button>
-          </div>
-        </div>
+        <!-- 3.5 TAC / K=0% Audit -->
         <div class="tool-group" data-feature="tacInkAudit">
           <button type="button" class="btn btn-outline" id="btn-tac-audit" data-tip="Audit max TAC ink % and verify K=0%">TAC / K=0%</button>
+        </div>
+      </section>
+
+      <!-- 4. REGISTRATIONS (CUTTING, CREASING, REG & PRINT MARKS) -->
+      <section class="tab-panel" id="panel-registrations" role="tabpanel" aria-labelledby="tab-registrations" data-feature="registrationsTab" hidden>
+        <!-- Section 1: Target, Unit & Layer -->
+        <div class="tool-group forma-sec-grid">
+          <div class="forma-row">
+            <select class="select" id="reg-scope" aria-label="Target scope" data-tip="Where to place marks (Artboard or Selection)">
+              <option value="auto">Auto (Selection / Artboard)</option>
+              <option value="active">Active Artboard</option>
+              <option value="all">All Artboards</option>
+              <option value="selection">Selection (Combined)</option>
+              <option value="each_selected">Each Selected Item</option>
+              <option value="both">Both (Selection + Artboard)</option>
+            </select>
+            <select class="select" id="reg-unit" aria-label="Measurement unit" data-tip="Change measurement unit (auto-converts values)">
+              <option value="mm">mm</option>
+              <option value="in">in</option>
+              <option value="pt">pt</option>
+              <option value="cm">cm</option>
+            </select>
+            <label class="num-field">
+              <span class="num-field-label">Wt pt</span>
+              <input class="input input-num-xs" id="reg-stroke-pt" type="number" value="0.25" min="0.1" max="5" step="0.05" aria-label="Stroke weight pt" />
+            </label>
+            <label class="checkbox-inline" data-tip="Lock ARTIS_MARKS layer after applying">
+              <input type="checkbox" id="reg-lock" checked />
+              <span>Lock</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Section 2: Cutting & Bleed Marks -->
+        <div class="tool-group forma-sec-grid">
+          <div class="forma-row">
+            <label class="checkbox-inline" data-tip="Enable corner/box cutting marks">
+              <input type="checkbox" id="reg-cut-en" checked />
+              <span>Cut</span>
+            </label>
+            <select class="select" id="reg-cut-style" aria-label="Cut mark style">
+              <option value="corners">Corners</option>
+              <option value="corners_center">Corners + Center</option>
+              <option value="full_box">Full Cut Box</option>
+            </select>
+            <select class="select" id="reg-cut-color" aria-label="Cut mark color">
+              <option value="registration">[Registration]</option>
+              <option value="k100">K100 Only</option>
+            </select>
+            <label class="num-field">
+              <span class="num-field-label">Len</span>
+              <input class="input input-num-xs" id="reg-cut-len" type="number" value="5" min="0.5" step="any" aria-label="Cut mark length" />
+            </label>
+            <label class="num-field">
+              <span class="num-field-label">Offset</span>
+              <input class="input input-num-xs" id="reg-cut-off" type="number" value="3" min="0" step="any" aria-label="Cut mark offset" />
+            </label>
+            <label class="checkbox-inline" data-tip="Add outer bleed marks">
+              <input type="checkbox" id="reg-bleed-en" checked />
+              <span>Bleed</span>
+            </label>
+            <label class="num-field">
+              <span class="num-field-label">Bleed</span>
+              <input class="input input-num-xs" id="reg-bleed-val" type="number" value="3" min="0" step="any" aria-label="Bleed size" />
+            </label>
+            <label class="checkbox-inline" data-tip="Add non-printing bleed guide box">
+              <input type="checkbox" id="reg-bleed-guide" checked />
+              <span>Guide</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Section 3: Creasing / Folding Marks Manager -->
+        <div class="tool-group forma-sec-grid">
+          <div class="forma-row">
+            <label class="checkbox-inline" data-tip="Enable creasing / scoring marks">
+              <input type="checkbox" id="reg-crease-en" checked />
+              <span>Crease</span>
+            </label>
+            <select class="select" id="reg-crease-style" aria-label="Crease mark style">
+              <option value="ticks">Outer Ticks</option>
+              <option value="dashed">Full Dashed</option>
+              <option value="both">Ticks + Dashed</option>
+            </select>
+            <select class="select" id="reg-crease-color" aria-label="Crease mark color">
+              <option value="spot">ARTIS_CREASE (Magenta)</option>
+              <option value="registration">[Registration]</option>
+              <option value="cyan">100% Cyan</option>
+            </select>
+            <button type="button" class="btn btn-outline" id="btn-crease-center-v" data-tip="Set Center Vertical crease (50%)">1/2 V</button>
+            <button type="button" class="btn btn-outline" id="btn-crease-center-h" data-tip="Set Center Horizontal crease (50%)">1/2 H</button>
+            <button type="button" class="btn btn-outline" id="btn-crease-trifold" data-tip="Set Tri-Fold Vertical creases (1/3, 2/3)">Tri V</button>
+            <button type="button" class="btn btn-outline" id="btn-crease-clear" data-tip="Clear all creases">Clear</button>
+          </div>
+          <div class="forma-row">
+            <select class="select" id="reg-crease-axis" aria-label="New crease axis">
+              <option value="V">Vertical (X)</option>
+              <option value="H">Horizontal (Y)</option>
+            </select>
+            <select class="select" id="reg-crease-mode" aria-label="New crease position mode">
+              <option value="unit">Offset</option>
+              <option value="pct">%</option>
+            </select>
+            <label class="num-field">
+              <span class="num-field-label">Pos</span>
+              <input class="input input-num-xs" id="reg-crease-pos" type="number" value="50" min="0" step="any" aria-label="Crease position" />
+            </label>
+            <button type="button" class="btn btn-outline" id="btn-crease-add">+ Add Crease</button>
+            <div class="preflight-chips" id="reg-crease-list"></div>
+          </div>
+        </div>
+
+        <!-- Section 4: Registration Targets, Color Bar, Slug & Actions -->
+        <div class="tool-group forma-sec-grid">
+          <div class="forma-row">
+            <label class="checkbox-inline"><input type="checkbox" id="reg-target-en" checked /><span>Reg</span></label>
+            <select class="select" id="reg-target-place" aria-label="Registration target placement">
+              <option value="4sides">4 Sides</option>
+              <option value="4corners">4 Corners</option>
+              <option value="all8">All 8</option>
+              <option value="lr">Left / Right</option>
+              <option value="tb">Top / Bottom</option>
+            </select>
+            <label class="num-field">
+              <span class="num-field-label">Reg Sz</span>
+              <input class="input input-num-xs" id="reg-target-size" type="number" value="3.5" min="1" step="any" aria-label="Reg target size" />
+            </label>
+            <label class="checkbox-inline"><input type="checkbox" id="reg-bar-en" checked /><span>Bar</span></label>
+            <select class="select" id="reg-bar-edge" aria-label="Color bar edge">
+              <option value="top">Top</option>
+              <option value="bottom">Bottom</option>
+              <option value="left">Left</option>
+              <option value="right">Right</option>
+            </select>
+            <select class="select" id="reg-bar-style" aria-label="Color bar style">
+              <option value="cmyk_tints">CMYK + Tints</option>
+              <option value="cmyk_solids">CMYK Solids</option>
+              <option value="cmyk_gray">CMYK + Gray</option>
+            </select>
+            <label class="checkbox-inline"><input type="checkbox" id="reg-slug-en" checked /><span>Slug</span></label>
+            <select class="select" id="reg-slug-edge" aria-label="Slug edge">
+              <option value="bottom">Bottom</option>
+              <option value="top">Top</option>
+            </select>
+            <input class="input input-xs" id="reg-slug-note" type="text" placeholder="Job note" aria-label="Slug job note" />
+          </div>
+          <div class="forma-row">
+            <button type="button" class="btn btn-outline btn-accent" id="btn-reg-apply">Apply Marks</button>
+            <button type="button" class="btn btn-outline" id="btn-reg-toggle">Show / Hide</button>
+            <button type="button" class="btn btn-outline" id="btn-reg-clear">Clear Marks</button>
+          </div>
         </div>
       </section>
 
@@ -675,6 +786,7 @@
   <script src="CSInterface.js"></script>
   <script src="app.js"></script>
   <script src="print-tools.js"></script>
+  <script src="registrations-tools.js"></script>
   <script src="forma-math.js"></script>
   <script src="forma-preview.js"></script>
   <script src="forma-tools.js"></script>

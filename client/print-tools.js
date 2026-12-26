@@ -214,66 +214,8 @@
   })();
 
   /* ========================================================================
-   * 5. PRESS & FINISHING MARKS STUDIO + TAC / K=0% AUDIT
+   * 5. TAC / K=0% AUDIT
    * ====================================================================== */
-  var ArtisBleedMarks = (function () {
-    var btnApply = document.getElementById("btn-bleed-marks");
-    var btnToggle = document.getElementById("btn-marks-toggle");
-    var btnClear = document.getElementById("btn-marks-clear");
-
-    function getOpts() {
-      var prof = ArtisPrintProfile.getValues();
-      var elScope = document.getElementById("marks-scope");
-      var elCreaseMode = document.getElementById("marks-crease-mode");
-      var elLen = document.getElementById("marks-len");
-      var elOff = document.getElementById("marks-offset");
-      var elWt = document.getElementById("marks-weight");
-      var elCut = document.getElementById("marks-cut");
-      var elCrease = document.getElementById("marks-crease");
-      var elReg = document.getElementById("marks-reg");
-      var elBleed = document.getElementById("marks-bleed");
-      var elBar = document.getElementById("marks-bar");
-      var elSlug = document.getElementById("marks-slug");
-      var elLock = document.getElementById("marks-lock");
-
-      return {
-        scope: elScope ? elScope.value : "active",
-        creaseMode: elCreaseMode ? elCreaseMode.value : "center_v",
-        markLenMm: elLen ? (parseFloat(elLen.value) || 5) : 5,
-        offsetMm: elOff ? (parseFloat(elOff.value) || 3) : 3,
-        strokePt: elWt ? (parseFloat(elWt.value) || 0.25) : 0.25,
-        bleedMm: prof.bleed,
-        cutMarks: elCut ? elCut.checked : true,
-        creaseMarks: elCrease ? elCrease.checked : true,
-        regMarks: elReg ? elReg.checked : true,
-        bleedMarks: elBleed ? elBleed.checked : true,
-        colorBar: elBar ? elBar.checked : true,
-        slug: elSlug ? elSlug.checked : true,
-        lockLayer: elLock ? elLock.checked : true
-      };
-    }
-
-    function init() {
-      if (!features.bleedCropMarks) return;
-      if (btnApply) {
-        btnApply.addEventListener("click", function () {
-          evalHost("Artis_PrintMarks_apply", [getOpts()], btnApply);
-        });
-      }
-      if (btnToggle) {
-        btnToggle.addEventListener("click", function () {
-          evalHost("Artis_PrintMarks_toggle", [], btnToggle);
-        });
-      }
-      if (btnClear) {
-        btnClear.addEventListener("click", function () {
-          evalHost("Artis_PrintMarks_clear", [], btnClear);
-        });
-      }
-    }
-    return { init: init };
-  })();
-
   var ArtisTacAudit = (function () {
     var btnAudit = document.getElementById("btn-tac-audit");
     function init() {
@@ -291,16 +233,13 @@
   ArtisClientProof.init();
   ArtisPreflight.init();
   ArtisPrintCopy.init();
-  ArtisBleedMarks.init();
   ArtisTacAudit.init();
   if (typeof bridge.initPersistedControls === "function") {
     bridge.initPersistedControls([
       "print-profile", "print-bleed", "print-min-ppi", "print-tac",
       "proof-unit", "proof-format", "proof-scope", "proof-autoclean",
       "preflight-hairline",
-      "printcopy-format", "printcopy-outline", "printcopy-expand", "printcopy-clean", "printcopy-trim",
-      "marks-scope", "marks-crease-mode", "marks-len", "marks-offset", "marks-weight",
-      "marks-cut", "marks-crease", "marks-reg", "marks-bleed", "marks-bar", "marks-slug", "marks-lock"
+      "printcopy-format", "printcopy-outline", "printcopy-expand", "printcopy-clean", "printcopy-trim"
     ]);
   }
 })();
