@@ -625,29 +625,222 @@ function Artis_PrintCopy_export(opts) {
 }
 
 /* ----------------------------------------------------------------------------
- * 4. BLEED & CROP MARKS GENERATOR (Artis_BleedMarks_*)
+ * 4. PRESS & FINISHING MARKS STUDIO (Artis_PrintMarks_*, Artis_BleedMarks_*)
  * -------------------------------------------------------------------------- */
 
-function _artisAddRegCropMark(layer, x1, y1, x2, y2, regColor) {
+function _artisGetRegColor(doc) {
+  try {
+    for (var i = 0; i < doc.spots.length; i++) {
+      if (doc.spots[i].colorType === ColorModel.REGISTRATION) {
+        var sc = new SpotColor();
+        sc.spot = doc.spots[i];
+        sc.tint = 100;
+        return sc;
+      }
+    }
+  } catch (e1) {}
+  try {
+    var regSpot = doc.spots.getByName("[Registration]");
+    var sc2 = new SpotColor();
+    sc2.spot = regSpot;
+    sc2.tint = 100;
+    return sc2;
+  } catch (e2) {}
+  return _makeCmyk(100, 100, 100, 100);
+}
+
+function _artisGetCreaseColor(doc) {
+  try {
+    var sp = doc.spots.getByName("ARTIS_CREASE");
+    var sc = new SpotColor();
+    sc.spot = sp;
+    sc.tint = 100;
+    return sc;
+  } catch (e1) {}
+  try {
+    var newSpot = doc.spots.add();
+    newSpot.name = "ARTIS_CREASE";
+    newSpot.colorType = ColorModel.SPOT;
+    newSpot.color = _makeCmyk(0, 100, 0, 0);
+    var sc2 = new SpotColor();
+    sc2.spot = newSpot;
+    sc2.tint = 100;
+    return sc2;
+  } catch (e2) {
+    return _makeCmyk(0, 100, 0, 0);
+  }
+}
+
+function _artisAddMarkLine(layer, x1, y1, x2, y2, color, weightPt, dashed) {
   var p = layer.pathItems.add();
   p.setEntirePath([[x1, y1], [x2, y2]]);
   p.filled = false;
   p.stroked = true;
-  p.strokeColor = regColor;
-  p.strokeWidth = 0.35;
+  p.strokeColor = color;
+  p.strokeWidth = weightPt || 0.25;
+  if (dashed) {
+    p.strokeDashes = [3, 2];
+  }
   return p;
 }
 
-function Artis_BleedMarks_add(opts) {
+function _artisDrawBullseyeReg(layer, cx, cy, regColor, weightPt) {
+  var r = 4.5;
+  var c = layer.pathItems.ellipse(cy + r, cx - r, r * 2, r * 2);
+  c.filled = false;
+  c.stroked = true;
+  c.strokeColor = regColor;
+  c.strokeWidth = weightPt || 0.25;
+  _artisAddMarkLine(layer, cx - r - 2.5, cy, cx + r + 2.5, cy, regColor, weightPt, false);
+  _artisAddMarkLine(layer, cx, cy - r - 2.5, cx, cy + r + 2.5, regColor, weightPt, false);
+}
+
+function _artisDrawCornerPair(layer, x, y, dxSign, dySign, gap, len, color, wt) {
+  _artisAddMarkLine(layer, x + dxSign * gap, y, x + dxSign * (gap + len), y, color, wt, false);
+  _artisAddMarkLine(layer, x, y + dySign * gap, x, y + dySign * (gap + len), color, wt, false);
+}
+
+function _artisDrawMarksOnRect(doc, layer, rect, o, regColor, creaseColor, indexLabel) {
+  var L = rect[0], T = rect[1], R = rect[2], B = rect[3];
+  var W = R - L;
+  var H = T - B;
+  if (W <= 0 || H <= 0) return;
+
+  var mmToPt = 72 / 25.4;
+  var bleedPt = Math.max(0, (Number(o.bleedMm) || 0) * mmToPt);
+  var markLen = Math.max(4, (Number(o.markLenMm) || 5) * mmToPt);
+  var offsetPt = Math.max(1, (Number(o.offsetMm) || 3) * mmToPt);
+  var gap = Math.max(offsetPt, bleedPt + 1.5);
+  var wt = Math.max(0.1, Number(o.strokePt) || 0.25);
+
+  // 1. Cutting / Trim Marks (4 corners, 8 hairlines)
+  if (o.cutMarks) {
+    _artisDrawCornerPair(layer, L, T, -1, 1, gap, markLen, regColor, wt);
+    _artisDrawCornerPair(layer, R, T, 1, 1, gap, markLen, regColor, wt);
+    _artisDrawCornerPair(layer, L, B, -1, -1, gap, markLen, regColor, wt);
+    _artisDrawCornerPair(layer, R, B, 1, -1, gap, markLen, regColor, wt);
+  }
+
+  // 2. Bleed Marks + Non-printing Bleed Guide
+  if (o.bleedMarks && bleedPt > 0) {
+    _artisDrawCornerPair(layer, L - bleedPt, T + bleedPt, -1, 1, 2, markLen * 0.7, regColor, wt);
+    _artisDrawCornerPair(layer, R + bleedPt, T + bleedPt, 1, 1, 2, markLen * 0.7, regColor, wt);
+    _artisDrawCornerPair(layer, L - bleedPt, B - bleedPt, -1, -1, 2, markLen * 0.7, regColor, wt);
+    _artisDrawCornerPair(layer, R + bleedPt, B - bleedPt, 1, -1, 2, markLen * 0.7, regColor, wt);
+
+    var bleedBox = layer.pathItems.rectangle(T + bleedPt, L - bleedPt, W + bleedPt * 2, H + bleedPt * 2);
+    bleedBox.filled = false;
+    bleedBox.stroked = false;
+    bleedBox.guides = true;
+  }
+
+  // 3. Creasing / Folding / Scoring Marks (outer dashed ticks in ARTIS_CREASE spot)
+  if (o.creaseMarks && o.creaseMode !== "none") {
+    var vFracs = [];
+    var hFracs = [];
+    if (o.creaseMode === "center_v" || o.creaseMode === "cross_hv") vFracs.push(0.5);
+    if (o.creaseMode === "center_h" || o.creaseMode === "cross_hv") hFracs.push(0.5);
+    if (o.creaseMode === "trifold_v") { vFracs.push(1 / 3); vFracs.push(2 / 3); }
+    if (o.creaseMode === "trifold_h") { hFracs.push(1 / 3); hFracs.push(2 / 3); }
+
+    for (var vi = 0; vi < vFracs.length; vi++) {
+      var cx = L + W * vFracs[vi];
+      _artisAddMarkLine(layer, cx, T + gap, cx, T + gap + markLen, creaseColor, wt, true);
+      _artisAddMarkLine(layer, cx, B - gap, cx, B - gap - markLen, creaseColor, wt, true);
+    }
+    for (var hi = 0; hi < hFracs.length; hi++) {
+      var cy = B + H * hFracs[hi];
+      _artisAddMarkLine(layer, L - gap, cy, L - gap - markLen, cy, creaseColor, wt, true);
+      _artisAddMarkLine(layer, R + gap, cy, R + gap + markLen, cy, creaseColor, wt, true);
+    }
+  }
+
+  // 4. Color Registration Targets (4-side centers outside bleed)
+  if (o.regMarks) {
+    var regOff = gap + markLen * 0.65;
+    _artisDrawBullseyeReg(layer, (L + R) / 2, T + regOff, regColor, wt);
+    _artisDrawBullseyeReg(layer, (L + R) / 2, B - regOff, regColor, wt);
+    _artisDrawBullseyeReg(layer, L - regOff, (T + B) / 2, regColor, wt);
+    _artisDrawBullseyeReg(layer, R + regOff, (T + B) / 2, regColor, wt);
+  }
+
+  // 5. CMYK + Tint + Overprint Color Control Bar (top edge outside bleed)
+  if (o.colorBar) {
+    var barColors = [
+      _makeCmyk(100, 0, 0, 0), _makeCmyk(50, 0, 0, 0),
+      _makeCmyk(0, 100, 0, 0), _makeCmyk(0, 50, 0, 0),
+      _makeCmyk(0, 0, 100, 0), _makeCmyk(0, 0, 50, 0),
+      _makeCmyk(0, 0, 0, 100), _makeCmyk(0, 0, 0, 50),
+      _makeCmyk(100, 100, 0, 0), _makeCmyk(100, 0, 100, 0), _makeCmyk(0, 100, 100, 0),
+      _makeCmyk(50, 40, 40, 0)
+    ];
+    var patchSz = 9;
+    var barStartX = L + 16;
+    var barTopY = T + gap + markLen + patchSz + 2;
+    var maxPatches = Math.max(4, Math.min(24, Math.floor((W - 32) / patchSz)));
+    for (var cb = 0; cb < maxPatches; cb++) {
+      var pRect = layer.pathItems.rectangle(barTopY, barStartX + cb * patchSz, patchSz, patchSz);
+      pRect.filled = true;
+      pRect.fillColor = barColors[cb % barColors.length];
+      pRect.stroked = false;
+    }
+  }
+
+  // 6. Color-Separated Job Slug (bottom edge outside bleed)
+  if (o.slug) {
+    var wMm = Math.round((W / mmToPt) * 10) / 10;
+    var hMm = Math.round((H / mmToPt) * 10) / 10;
+    var modeStr = (doc.documentColorSpace === DocumentColorSpace.CMYK) ? "CMYK" : "RGB";
+    var now = new Date();
+    var dateStr = now.getFullYear() + "-" + ("0" + (now.getMonth() + 1)).slice(-2) + "-" + ("0" + now.getDate()).slice(-2);
+
+    var slugY = B - gap - markLen - 2;
+    var slugTxt = layer.textFrames.add();
+    slugTxt.contents = doc.name + "  |  " + indexLabel + "  |  " + wMm + "x" + hMm + " mm  |  " + modeStr + "  |  " + dateStr;
+    slugTxt.textRange.characterAttributes.size = 6.5;
+    slugTxt.textRange.characterAttributes.fillColor = regColor;
+    slugTxt.left = L + 12;
+    slugTxt.top = slugY;
+
+    var seps = [
+      { ch: "C", col: _makeCmyk(100, 0, 0, 0) },
+      { ch: "M", col: _makeCmyk(0, 100, 0, 0) },
+      { ch: "Y", col: _makeCmyk(0, 0, 100, 0) },
+      { ch: "K", col: _makeCmyk(0, 0, 0, 100) }
+    ];
+    for (var s = 0; s < seps.length; s++) {
+      var stf = layer.textFrames.add();
+      stf.contents = seps[s].ch;
+      stf.textRange.characterAttributes.size = 7;
+      stf.textRange.characterAttributes.fillColor = seps[s].col;
+      stf.left = slugTxt.left + slugTxt.width + 10 + s * 9;
+      stf.top = slugY + 0.5;
+    }
+  }
+}
+
+function Artis_PrintMarks_apply(opts) {
   try {
     var doc = _requireDoc();
     if (!doc) return _err("Open a document first.");
 
     var o = opts || {};
-    var bleedMm = Math.max(0, Number(o.bleedMm) || 0);
-    var bleedPt = (bleedMm * 72) / 25.4;
-    var markLen = 14;
-    var markGap = Math.max(4, bleedPt + 2);
+    var scope = o.scope || "active"; // "active" | "all" | "selection"
+    var targets = [];
+
+    if (scope === "selection") {
+      if (!doc.selection || doc.selection.typename === "TextRange" || doc.selection.length === 0) {
+        return _err("Select at least one object for Selection scope.");
+      }
+      targets.push({ rect: _getSelectionBounds(doc.selection), label: "Selection" });
+    } else if (scope === "all") {
+      for (var i = 0; i < doc.artboards.length; i++) {
+        targets.push({ rect: doc.artboards[i].artboardRect, label: "AB " + (i + 1) });
+      }
+    } else {
+      var idx = doc.artboards.getActiveArtboardIndex();
+      targets.push({ rect: doc.artboards[idx].artboardRect, label: "AB " + (idx + 1) });
+    }
 
     for (var li = doc.layers.length - 1; li >= 0; li--) {
       if (doc.layers[li].name === "ARTIS_MARKS") {
@@ -658,45 +851,63 @@ function Artis_BleedMarks_add(opts) {
 
     var marksLayer = doc.layers.add();
     marksLayer.name = "ARTIS_MARKS";
+    var regColor = _artisGetRegColor(doc);
+    var creaseColor = _artisGetCreaseColor(doc);
 
-    var regColor = null;
-    try {
-      var regSpot = doc.spots.getByName("[Registration]");
-      regColor = new SpotColor();
-      regColor.spot = regSpot;
-      regColor.tint = 100;
-    } catch (eReg) {
-      regColor = _makeCmyk(100, 100, 100, 100);
+    for (var t = 0; t < targets.length; t++) {
+      _artisDrawMarksOnRect(doc, marksLayer, targets[t].rect, o, regColor, creaseColor, targets[t].label);
     }
 
-    var ab = doc.artboards[doc.artboards.getActiveArtboardIndex()].artboardRect;
-    var L = ab[0], T = ab[1], R = ab[2], B = ab[3];
-
-    // 8 Trim/Crop Marks at artboard corners
-    _artisAddRegCropMark(marksLayer, L - markGap - markLen, T, L - markGap, T, regColor);
-    _artisAddRegCropMark(marksLayer, L, T + markGap, L, T + markGap + markLen, regColor);
-
-    _artisAddRegCropMark(marksLayer, R + markGap, T, R + markGap + markLen, T, regColor);
-    _artisAddRegCropMark(marksLayer, R, T + markGap, R, T + markGap + markLen, regColor);
-
-    _artisAddRegCropMark(marksLayer, L - markGap - markLen, B, L - markGap, B, regColor);
-    _artisAddRegCropMark(marksLayer, L, B - markGap, L, B - markGap - markLen, regColor);
-
-    _artisAddRegCropMark(marksLayer, R + markGap, B, R + markGap + markLen, B, regColor);
-    _artisAddRegCropMark(marksLayer, R, B - markGap, R, B - markGap - markLen, regColor);
-
-    if (bleedPt > 0) {
-      var bleedBox = marksLayer.pathItems.rectangle(T + bleedPt, L - bleedPt, (R - L) + bleedPt * 2, (T - B) + bleedPt * 2);
-      bleedBox.filled = false;
-      bleedBox.stroked = false;
-      bleedBox.guides = true;
-    }
-
+    marksLayer.locked = (o.lockLayer !== false);
     _refocusDoc(doc);
-    return _ok("Added crop marks" + (bleedMm > 0 ? " + " + bleedMm + "mm bleed guide" : "") + " on ARTIS_MARKS.");
+    return _ok("Applied print marks on " + targets.length + " target(s) (ARTIS_MARKS).");
   } catch (e) {
-    return _err("Bleed & crop marks failed: " + e.message);
+    return _err("Print marks failed: " + e.message);
   }
+}
+
+function Artis_PrintMarks_toggle() {
+  try {
+    var doc = _requireDoc();
+    if (!doc) return _err("Open a document first.");
+    for (var i = 0; i < doc.layers.length; i++) {
+      if (doc.layers[i].name === "ARTIS_MARKS") {
+        doc.layers[i].visible = !doc.layers[i].visible;
+        _refocusDoc(doc);
+        return _ok("ARTIS_MARKS " + (doc.layers[i].visible ? "shown." : "hidden."));
+      }
+    }
+    return _err("No ARTIS_MARKS layer found.");
+  } catch (e) {
+    return _err("Toggle marks failed: " + e.message);
+  }
+}
+
+function Artis_PrintMarks_clear() {
+  try {
+    var doc = _requireDoc();
+    if (!doc) return _err("Open a document first.");
+    var removed = 0;
+    for (var i = doc.layers.length - 1; i >= 0; i--) {
+      if (doc.layers[i].name === "ARTIS_MARKS") {
+        doc.layers[i].locked = false;
+        doc.layers[i].remove();
+        removed++;
+      }
+    }
+    _refocusDoc(doc);
+    return removed > 0 ? _ok("Removed ARTIS_MARKS layer.") : _ok("No ARTIS_MARKS layer to remove.");
+  } catch (e) {
+    return _err("Clear marks failed: " + e.message);
+  }
+}
+
+function Artis_BleedMarks_add(opts) {
+  var o = opts || {};
+  o.cutMarks = true;
+  o.bleedMarks = true;
+  o.lockLayer = true;
+  return Artis_PrintMarks_apply(o);
 }
 
 /* ----------------------------------------------------------------------------
