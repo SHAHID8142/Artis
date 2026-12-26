@@ -45,6 +45,7 @@
   var btnCreaseAdd = document.getElementById("btn-crease-add");
 
   var elCmykBadges = document.getElementById("reg-cmyk-badges");
+  var elSmartPlates = document.getElementById("reg-smart-plates");
   var elGripperEn = document.getElementById("reg-gripper-en");
   var elGripperEdge = document.getElementById("reg-gripper-edge");
   var elCenterCross = document.getElementById("reg-center-cross");
@@ -230,6 +231,7 @@
       creaseColor: elCreaseColor ? elCreaseColor.value : "spot",
       creases: creases,
       cmykBadges: elCmykBadges ? elCmykBadges.value : "4corners",
+      smartPlates: elSmartPlates ? elSmartPlates.checked : true,
       gripperEnabled: elGripperEn ? elGripperEn.checked : true,
       gripperEdge: elGripperEdge ? elGripperEdge.value : "bottom",
       centerCross: elCenterCross ? elCenterCross.checked : true,
@@ -426,7 +428,7 @@
     if (elLiveSummary) {
       var parts = [];
       if (p.cutEnabled) parts.push("Cut " + p.cutX + "×" + p.cutY);
-      if (p.cmykBadges !== "off") parts.push("CMYK(" + p.cmykBadges + ")");
+      if (p.cmykBadges !== "off") parts.push((p.smartPlates ? "Auto Plates" : "CMYK") + "(" + p.cmykBadges + ")");
       if (p.gripperEnabled) parts.push("G▼P");
       if (p.centerCross) parts.push("+");
       if (p.creaseEnabled && p.creases.length) parts.push(p.creases.length + " Crease");
@@ -478,7 +480,7 @@
         "reg-cut-en", "reg-cut-style", "reg-cut-color", "reg-cut-x", "reg-cut-y", "reg-cut-gap", "reg-cut-len", "reg-cut-off",
         "reg-bleed-en", "reg-bleed-val", "reg-bleed-guide",
         "reg-crease-en", "reg-crease-style", "reg-crease-dash", "reg-crease-color",
-        "reg-cmyk-badges", "reg-gripper-en", "reg-gripper-edge", "reg-center-cross",
+        "reg-cmyk-badges", "reg-smart-plates", "reg-gripper-en", "reg-gripper-edge", "reg-center-cross",
         "reg-target-en", "reg-target-place", "reg-target-size",
         "reg-bar-en", "reg-bar-edge", "reg-bar-style",
         "reg-slug-en", "reg-slug-edge", "reg-slug-note", "reg-slug-meta"
@@ -497,7 +499,7 @@
     [
       elScope, elCutEn, elCutStyle, elCutColor, elBleedEn, elBleedGuide,
       elCreaseEn, elCreaseStyle, elCreaseDash, elCreaseColor,
-      elCmykBadges, elGripperEn, elGripperEdge, elCenterCross,
+      elCmykBadges, elSmartPlates, elGripperEn, elGripperEdge, elCenterCross,
       elTargetEn, elTargetPlace, elBarEn, elBarEdge, elBarStyle, elSlugEn, elSlugEdge, elSlugMeta
     ].forEach(function (el) {
       if (el) el.addEventListener("change", renderPreview);

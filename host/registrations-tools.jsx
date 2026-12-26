@@ -111,31 +111,132 @@ function _regBullseye(layer, cx, cy, r, color, wt) {
   _regLine(layer, cx, cy - r - 2.5, cx, cy + r + 2.5, color, wt, null, false);
 }
 
-// Rounded [C][M][Y][K] vertical badge stack (matches reference Image 1 & 3)
-function _regDrawCmykBadges(layer, xCenter, yTop, badgeSz, borderColor) {
+// Smart Plate & Spot Color Detector (scans target items/artboard, skips ARTIS_MARKS)
+function _regRecordColor(c, plates) {
+  if (!c || c.typename === "NoColor") return;
+  if (c.typename === "GradientColor" && c.gradient) {
+    var stops = c.gradient.gradientStops;
+    for (var i = 0; i < stops.length; i++) _regRecordColor(stops[i].color, plates);
+    return;
+  }
+  if (c.typename === "SpotColor" && c.spot) {
+    try {
+      if (c.spot.colorType === ColorModel.REGISTRATION) return;
+    } catch (eR) {}
+    var sName = String(c.spot.name || "Spot");
+    if (sName === "[Registration]" || sName === "ARTIS_CREASE") return;
+    if (!plates.spotMap[sName]) {
+      var cm = _toCmykColor(c.spot.color);
+      var cmykStr = cm
+        ? ("C" + Math.round(cm.cyan) + " M" + Math.round(cm.magenta) + " Y" + Math.round(cm.yellow) + " K" + Math.round(cm.black))
+        : "Spot";
+      var sc = new SpotColor();
+      sc.spot = c.spot;
+      sc.tint = 100;
+      plates.spotMap[sName] = true;
+      plates.spots.push({ name: sName, spot: c.spot, cmykStr: cmykStr, fill: sc });
+    }
+    return;
+  }
+  var cmVal = _toCmykColor(c);
+  if (!cmVal) return;
+  if (cmVal.cyan > 0.1) plates.hasC = true;
+  if (cmVal.magenta > 0.1) plates.hasM = true;
+  if (cmVal.yellow > 0.1) plates.hasY = true;
+  if (cmVal.black > 0.1) plates.hasK = true;
+}
+
+function _regScanItemPlates(item, plates) {
+  if (!item || item.hidden || item.locked || item.guides) return;
+  var t = item.typename;
+  if (t === "GroupItem") {
+    for (var i = 0; i < item.pageItems.length; i++) _regScanItemPlates(item.pageItems[i], plates);
+  } else if (t === "CompoundPathItem") {
+    for (var j = 0; j < item.pathItems.length; j++) _regScanItemPlates(item.pathItems[j], plates);
+  } else if (t === "PathItem") {
+    if (item.filled) _regRecordColor(item.fillColor, plates);
+    if (item.stroked) _regRecordColor(item.strokeColor, plates);
+  } else if (t === "TextFrame") {
+    try {
+      var chars = item.textRange.characters;
+      for (var k = 0; k < chars.length; k++) {
+        var ca = chars[k].characterAttributes;
+        if (ca.fillColor) _regRecordColor(ca.fillColor, plates);
+        if (ca.strokeColor) _regRecordColor(ca.strokeColor, plates);
+      }
+    } catch (e1) {}
+  } else if (t === "PlacedItem" || t === "RasterItem") {
+    plates.hasRaster = true;
+  }
+}
+
+function _regRectIntersects(a, b) {
+  return (a[2] >= b[0]) && (a[0] <= b[2]) && (a[1] >= b[3]) && (a[3] <= b[1]);
+}
+
+function _regDetectTargetPlates(doc, rect, scopeItems) {
+  var plates = { hasC: false, hasM: false, hasY: false, hasK: false, hasRaster: false, spots: [], spotMap: {} };
+  if (scopeItems && scopeItems.length > 0) {
+    for (var s = 0; s < scopeItems.length; s++) _regScanItemPlates(scopeItems[s], plates);
+  } else {
+    for (var l = 0; l < doc.layers.length; l++) {
+      var lyr = doc.layers[l];
+      if (!lyr.visible || lyr.name === "ARTIS_MARKS") continue;
+      for (var p = 0; p < lyr.pageItems.length; p++) {
+        var it = lyr.pageItems[p];
+        try {
+          if (_regRectIntersects(_regItemBounds(it), rect)) {
+            _regScanItemPlates(it, plates);
+          }
+        } catch (eI) {}
+      }
+    }
+  }
+  if (!plates.hasC && !plates.hasM && !plates.hasY && !plates.hasK && plates.spots.length === 0) {
+    plates.hasC = true; plates.hasM = true; plates.hasY = true; plates.hasK = true;
+  }
+  return plates;
+}
+
+function _regBuildBadgeItems(plates, smartPlates) {
+  var items = [];
+  if (!smartPlates) {
+    items.push({ ch: "C", fill: _makeCmyk(100, 0, 0, 0) });
+    items.push({ ch: "M", fill: _makeCmyk(0, 100, 0, 0) });
+    items.push({ ch: "Y", fill: _makeCmyk(0, 0, 100, 0) });
+    items.push({ ch: "K", fill: _makeCmyk(0, 0, 0, 100) });
+  } else {
+    if (plates.hasC) items.push({ ch: "C", fill: _makeCmyk(100, 0, 0, 0) });
+    if (plates.hasM) items.push({ ch: "M", fill: _makeCmyk(0, 100, 0, 0) });
+    if (plates.hasY) items.push({ ch: "Y", fill: _makeCmyk(0, 0, 100, 0) });
+    if (plates.hasK) items.push({ ch: "K", fill: _makeCmyk(0, 0, 0, 100) });
+  }
+  for (var s = 0; s < plates.spots.length; s++) {
+    items.push({ ch: "S" + (s + 1), fill: plates.spots[s].fill, spotInfo: plates.spots[s] });
+  }
+  return items;
+}
+
+// Rounded [C][M][Y][K] + Spot vertical badge stack (matches reference Image 1 & 3)
+function _regDrawCmykBadges(layer, xCenter, yTop, badgeSz, borderColor, badgeItems) {
+  if (!badgeItems || badgeItems.length === 0) return;
   var white = _makeCmyk(0, 0, 0, 0);
-  var items = [
-    { ch: "C", fill: _makeCmyk(100, 0, 0, 0) },
-    { ch: "M", fill: _makeCmyk(0, 100, 0, 0) },
-    { ch: "Y", fill: _makeCmyk(0, 0, 100, 0) },
-    { ch: "K", fill: _makeCmyk(0, 0, 0, 100) }
-  ];
   var gap = Math.max(1.2, badgeSz * 0.16);
   var rad = Math.max(1, badgeSz * 0.22);
   var xLeft = xCenter - badgeSz / 2;
 
-  for (var i = 0; i < items.length; i++) {
+  for (var i = 0; i < badgeItems.length; i++) {
     var topY = yTop - i * (badgeSz + gap);
     var r = layer.pathItems.roundedRectangle(topY, xLeft, badgeSz, badgeSz, rad, rad);
     r.filled = true;
-    r.fillColor = items[i].fill;
+    r.fillColor = badgeItems[i].fill;
     r.stroked = true;
     r.strokeColor = borderColor;
     r.strokeWidth = Math.max(0.35, badgeSz * 0.08);
 
     var tf = layer.textFrames.add();
-    tf.contents = items[i].ch;
-    tf.textRange.characterAttributes.size = badgeSz * 0.72;
+    tf.contents = badgeItems[i].ch;
+    tf.textRange.characterAttributes.size = (badgeItems[i].ch.length > 1) ? (badgeSz * 0.56) : (badgeSz * 0.72);
     tf.textRange.characterAttributes.fillColor = white;
     tf.left = xCenter - tf.width / 2;
     tf.top = topY - (badgeSz - tf.height) / 2;
@@ -206,7 +307,7 @@ function _regCombinedBounds(sel) {
   return [left, top, right, bottom];
 }
 
-function _regDrawOnRect(doc, layer, rect, o, targetLabel) {
+function _regDrawOnRect(doc, layer, rect, o, targetLabel, scopeItems) {
   var L = rect[0], T = rect[1], R = rect[2], B = rect[3];
   var W = R - L;
   var H = T - B;
@@ -219,8 +320,24 @@ function _regDrawOnRect(doc, layer, rect, o, targetLabel) {
   var bleedPt = Math.max(0, _regUnitToPt(o.bleed, unit));
   var gap = Math.max(cutOff, bleedPt + 1.5);
 
+  var smartPlates = (o.smartPlates !== false);
+  var plates = _regDetectTargetPlates(doc, rect, scopeItems);
+  var badgeItems = _regBuildBadgeItems(plates, smartPlates);
+
+  // Keep registration/marks strictly on active process plates when smartPlates is on
+  // (e.g. 3-color CMY job with K=0% uses C100 M100 Y100 K0 so K plate stays 0%)
   var regColor = _regGetColor(doc, "registration", null, null);
-  var cutColor = _regGetColor(doc, o.cutColor || "registration", null, null);
+  var hasAnyProcess = plates.hasC || plates.hasM || plates.hasY || plates.hasK;
+  var allFourProcess = plates.hasC && plates.hasM && plates.hasY && plates.hasK;
+  if (smartPlates && hasAnyProcess && !allFourProcess && plates.spots.length === 0) {
+    regColor = _makeCmyk(
+      plates.hasC ? 100 : 0,
+      plates.hasM ? 100 : 0,
+      plates.hasY ? 100 : 0,
+      plates.hasK ? 100 : 0
+    );
+  }
+  var cutColor = (o.cutColor === "k100") ? _makeCmyk(0, 0, 0, 100) : regColor;
   var creaseColor = _regGetColor(doc, o.creaseColor || "spot", "ARTIS_CREASE", _makeCmyk(0, 100, 0, 0));
 
   var hasBottomGripper = (o.gripperEnabled && (o.gripperEdge || "bottom") === "bottom");
@@ -349,20 +466,20 @@ function _regDrawOnRect(doc, layer, rect, o, targetLabel) {
     }
   }
 
-  // 4. 4-Corner Rounded [C][M][Y][K] Badges (matches reference Image 1 & 3)
+  // 4. 4-Corner Rounded Active Plate [C][M][Y][K] + Spot Badges
   var badgeMode = o.cmykBadges || "4corners";
-  if (badgeMode !== "off") {
+  if (badgeMode !== "off" && badgeItems.length > 0) {
     var bSz = Math.max(5.5, Math.min(11, cutLen * 0.55));
-    var stackH = bSz * 4 + Math.max(1.2, bSz * 0.16) * 3;
+    var stackH = bSz * badgeItems.length + Math.max(1.2, bSz * 0.16) * (badgeItems.length - 1);
     var leftBadgeX = L - gap - cutLen * 0.45;
     var rightBadgeX = R + gap + cutLen * 0.45;
     if (badgeMode === "4corners" || badgeMode === "top2") {
-      _regDrawCmykBadges(layer, leftBadgeX, T - 4, bSz, regColor);
-      _regDrawCmykBadges(layer, rightBadgeX, T - 4, bSz, regColor);
+      _regDrawCmykBadges(layer, leftBadgeX, T - 4, bSz, regColor, badgeItems);
+      _regDrawCmykBadges(layer, rightBadgeX, T - 4, bSz, regColor, badgeItems);
     }
     if (badgeMode === "4corners" || badgeMode === "bottom2") {
-      _regDrawCmykBadges(layer, leftBadgeX, B + stackH + 4, bSz, regColor);
-      _regDrawCmykBadges(layer, rightBadgeX, B + stackH + 4, bSz, regColor);
+      _regDrawCmykBadges(layer, leftBadgeX, B + stackH + 4, bSz, regColor, badgeItems);
+      _regDrawCmykBadges(layer, rightBadgeX, B + stackH + 4, bSz, regColor, badgeItems);
     }
   }
 
@@ -403,26 +520,26 @@ function _regDrawOnRect(doc, layer, rect, o, targetLabel) {
     }
   }
 
-  // 8. Color Control Bar (optional)
+  // 8. Color Control Bar (respects active plates + detected Spots)
   if (o.barEnabled) {
     var bStyle = o.barStyle || "cmyk_tints";
     var patches = [];
-    if (bStyle === "cmyk_solids") {
-      patches = [_makeCmyk(100,0,0,0), _makeCmyk(0,100,0,0), _makeCmyk(0,0,100,0), _makeCmyk(0,0,0,100)];
-    } else if (bStyle === "cmyk_gray") {
-      patches = [
-        _makeCmyk(100,0,0,0), _makeCmyk(0,100,0,0), _makeCmyk(0,0,100,0), _makeCmyk(0,0,0,100),
-        _makeCmyk(50,40,40,0), _makeCmyk(25,19,19,0), _makeCmyk(75,64,64,0), _makeCmyk(0,0,0,50)
-      ];
-    } else {
-      patches = [
-        _makeCmyk(100,0,0,0), _makeCmyk(50,0,0,0),
-        _makeCmyk(0,100,0,0), _makeCmyk(0,50,0,0),
-        _makeCmyk(0,0,100,0), _makeCmyk(0,0,50,0),
-        _makeCmyk(0,0,0,100), _makeCmyk(0,0,0,50),
-        _makeCmyk(100,100,0,0), _makeCmyk(100,0,100,0), _makeCmyk(0,100,100,0)
-      ];
+    var useC = !smartPlates || plates.hasC;
+    var useM = !smartPlates || plates.hasM;
+    var useY = !smartPlates || plates.hasY;
+    var useK = !smartPlates || plates.hasK;
+
+    if (useC) { patches.push(_makeCmyk(100,0,0,0)); if (bStyle === "cmyk_tints") patches.push(_makeCmyk(50,0,0,0)); }
+    if (useM) { patches.push(_makeCmyk(0,100,0,0)); if (bStyle === "cmyk_tints") patches.push(_makeCmyk(0,50,0,0)); }
+    if (useY) { patches.push(_makeCmyk(0,0,100,0)); if (bStyle === "cmyk_tints") patches.push(_makeCmyk(0,0,50,0)); }
+    if (useK) { patches.push(_makeCmyk(0,0,0,100)); if (bStyle === "cmyk_tints" || bStyle === "cmyk_gray") patches.push(_makeCmyk(0,0,0,50)); }
+    if (bStyle === "cmyk_gray" && useC && useM && useY) {
+      patches.push(_makeCmyk(50,40,40,0)); patches.push(_makeCmyk(25,19,19,0));
     }
+    for (var spB = 0; spB < plates.spots.length; spB++) {
+      patches.push(plates.spots[spB].fill);
+    }
+    if (patches.length === 0) patches.push(regColor);
     var pSz = 9;
     var bEdge = o.barEdge || "top";
     if (bEdge === "top" || bEdge === "bottom") {
@@ -455,13 +572,20 @@ function _regDrawOnRect(doc, layer, rect, o, targetLabel) {
     var sEdge = o.slugEdge || "bottom";
     var slugY = (sEdge === "top") ? (T + gap + cutLen + 9) : (B - gap - 2);
 
+    var spotParts = [];
+    for (var spI = 0; spI < plates.spots.length; spI++) {
+      spotParts.push("S" + (spI + 1) + ": " + plates.spots[spI].name + " (" + plates.spots[spI].cmykStr + ")");
+    }
+    var spotSuffix = spotParts.length > 0 ? ("  |  " + spotParts.join("  ")) : "";
+
     var slugTxt = layer.textFrames.add();
-    slugTxt.contents = note + (o.slugMeta ? ("  |  " + doc.name + "  |  " + wU + "x" + hU + " " + unit + "  |  " + modeStr + "  |  " + dateStr) : "");
+    slugTxt.contents = note + spotSuffix + (o.slugMeta ? ("  |  " + doc.name + "  |  " + wU + "x" + hU + " " + unit + "  |  " + modeStr + "  |  " + dateStr) : "");
     slugTxt.textRange.characterAttributes.size = 6.5;
     slugTxt.textRange.characterAttributes.fillColor = regColor;
     slugTxt.left = L + 4;
     slugTxt.top = slugY;
   }
+  return { badgeCount: badgeItems.length, spotCount: plates.spots.length };
 }
 
 function Artis_Reg_apply(opts) {
@@ -477,29 +601,29 @@ function Artis_Reg_apply(opts) {
 
     if (scope === "auto") {
       if (hasSel) {
-        targets.push({ rect: _regCombinedBounds(doc.selection), label: "Selection" });
+        targets.push({ rect: _regCombinedBounds(doc.selection), label: "Selection", items: doc.selection });
       } else {
-        targets.push({ rect: doc.artboards[activeIdx].artboardRect, label: "AB " + (activeIdx + 1) });
+        targets.push({ rect: doc.artboards[activeIdx].artboardRect, label: "AB " + (activeIdx + 1), items: null });
       }
     } else if (scope === "both") {
-      targets.push({ rect: doc.artboards[activeIdx].artboardRect, label: "AB " + (activeIdx + 1) });
+      targets.push({ rect: doc.artboards[activeIdx].artboardRect, label: "AB " + (activeIdx + 1), items: null });
       if (hasSel) {
-        targets.push({ rect: _regCombinedBounds(doc.selection), label: "Selection" });
+        targets.push({ rect: _regCombinedBounds(doc.selection), label: "Selection", items: doc.selection });
       }
     } else if (scope === "selection") {
       if (!hasSel) return _err("Select at least one object for Selection scope.");
-      targets.push({ rect: _regCombinedBounds(doc.selection), label: "Selection" });
+      targets.push({ rect: _regCombinedBounds(doc.selection), label: "Selection", items: doc.selection });
     } else if (scope === "each_selected") {
       if (!hasSel) return _err("Select one or more objects for Each Selected scope.");
       for (var s = 0; s < doc.selection.length; s++) {
-        targets.push({ rect: _regItemBounds(doc.selection[s]), label: "Item " + (s + 1) });
+        targets.push({ rect: _regItemBounds(doc.selection[s]), label: "Item " + (s + 1), items: [doc.selection[s]] });
       }
     } else if (scope === "all") {
       for (var i = 0; i < doc.artboards.length; i++) {
-        targets.push({ rect: doc.artboards[i].artboardRect, label: "AB " + (i + 1) });
+        targets.push({ rect: doc.artboards[i].artboardRect, label: "AB " + (i + 1), items: null });
       }
     } else {
-      targets.push({ rect: doc.artboards[activeIdx].artboardRect, label: "AB " + (activeIdx + 1) });
+      targets.push({ rect: doc.artboards[activeIdx].artboardRect, label: "AB " + (activeIdx + 1), items: null });
     }
 
     for (var li = doc.layers.length - 1; li >= 0; li--) {
@@ -512,13 +636,15 @@ function Artis_Reg_apply(opts) {
     var marksLayer = doc.layers.add();
     marksLayer.name = "ARTIS_MARKS";
 
+    var totalSpots = 0;
     for (var t = 0; t < targets.length; t++) {
-      _regDrawOnRect(doc, marksLayer, targets[t].rect, o, targets[t].label);
+      var resInfo = _regDrawOnRect(doc, marksLayer, targets[t].rect, o, targets[t].label, targets[t].items);
+      if (resInfo && resInfo.spotCount) totalSpots += resInfo.spotCount;
     }
 
     marksLayer.locked = (o.lockLayer !== false);
     _refocusDoc(doc);
-    return _ok("Applied press marks on " + targets.length + " target(s) (ARTIS_MARKS).");
+    return _ok("Applied press marks on " + targets.length + " target(s)" + (totalSpots > 0 ? (" + " + totalSpots + " Spot(s) with CMYK.") : " (ARTIS_MARKS)."));
   } catch (e) {
     return _err("Registrations apply failed: " + e.message);
   }
