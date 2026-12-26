@@ -65,7 +65,7 @@ function _regGetColor(doc, colorKind, spotName, fallbackCmyk) {
   return _makeCmyk(100, 100, 100, 100);
 }
 
-function _regLine(layer, x1, y1, x2, y2, color, wt, dashed) {
+function _regLine(layer, x1, y1, x2, y2, color, wt, dashed, overprint) {
   var p = layer.pathItems.add();
   p.setEntirePath([[x1, y1], [x2, y2]]);
   p.filled = false;
@@ -73,7 +73,33 @@ function _regLine(layer, x1, y1, x2, y2, color, wt, dashed) {
   p.strokeColor = color;
   p.strokeWidth = wt || 0.25;
   if (dashed) p.strokeDashes = [3, 2];
+  if (overprint) {
+    try { p.strokeOverprint = true; } catch (eOv) {}
+  }
   return p;
+}
+
+function _regItemBounds(item) {
+  try {
+    if (item.typename === "GroupItem" && item.clipped) {
+      for (var i = 0; i < item.pathItems.length; i++) {
+        if (item.pathItems[i].clipping) return item.pathItems[i].geometricBounds;
+      }
+    }
+  } catch (e1) {}
+  return item.geometricBounds;
+}
+
+function _regCombinedBounds(sel) {
+  var left = Infinity, top = -Infinity, right = -Infinity, bottom = Infinity;
+  for (var i = 0; i < sel.length; i++) {
+    var b = _regItemBounds(sel[i]);
+    if (b[0] < left) left = b[0];
+    if (b[1] > top) top = b[1];
+    if (b[2] > right) right = b[2];
+    if (b[3] < bottom) bottom = b[3];
+  }
+  return [left, top, right, bottom];
 }
 
 function _regCorner(layer, x, y, dxSign, dySign, gap, len, color, wt) {
@@ -194,21 +220,21 @@ function _regDrawOnRect(doc, layer, rect, o, targetLabel) {
         var dx = isPct ? (W * (Number(cr.val) / 100)) : _regUnitToPt(cr.val, unit);
         var cx = L + dx;
         if (cStyle === "ticks" || cStyle === "both") {
-          _regLine(layer, cx, T + gap, cx, T + gap + cutLen, creaseColor, wt, true);
-          _regLine(layer, cx, B - gap, cx, B - gap - cutLen, creaseColor, wt, true);
+          _regLine(layer, cx, T + gap, cx, T + gap + cutLen, creaseColor, wt, true, true);
+          _regLine(layer, cx, B - gap, cx, B - gap - cutLen, creaseColor, wt, true, true);
         }
         if (cStyle === "dashed" || cStyle === "both") {
-          _regLine(layer, cx, B, cx, T, creaseColor, wt, true);
+          _regLine(layer, cx, B, cx, T, creaseColor, wt, true, true);
         }
       } else if (cr.axis === "H") {
         var dy = isPct ? (H * (Number(cr.val) / 100)) : _regUnitToPt(cr.val, unit);
         var cy = T - dy;
         if (cStyle === "ticks" || cStyle === "both") {
-          _regLine(layer, L - gap, cy, L - gap - cutLen, cy, creaseColor, wt, true);
-          _regLine(layer, R + gap, cy, R + gap + cutLen, cy, creaseColor, wt, true);
+          _regLine(layer, L - gap, cy, L - gap - cutLen, cy, creaseColor, wt, true, true);
+          _regLine(layer, R + gap, cy, R + gap + cutLen, cy, creaseColor, wt, true, true);
         }
         if (cStyle === "dashed" || cStyle === "both") {
-          _regLine(layer, L, cy, R, cy, creaseColor, wt, true);
+          _regLine(layer, L, cy, R, cy, creaseColor, wt, true, true);
         }
       }
     }
@@ -326,26 +352,26 @@ function Artis_Reg_apply(opts) {
 
     if (scope === "auto") {
       if (hasSel) {
-        targets.push({ rect: _getSelectionBounds(doc.selection), label: "Selection" });
+        targets.push({ rect: _regCombinedBounds(doc.selection), label: "Selection" });
       } else {
         targets.push({ rect: doc.artboards[activeIdx].artboardRect, label: "AB " + (activeIdx + 1) });
       }
     } else if (scope === "both") {
       targets.push({ rect: doc.artboards[activeIdx].artboardRect, label: "AB " + (activeIdx + 1) });
       if (hasSel) {
-        targets.push({ rect: _getSelectionBounds(doc.selection), label: "Selection" });
+        targets.push({ rect: _regCombinedBounds(doc.selection), label: "Selection" });
       }
     } else if (scope === "selection") {
       if (!hasSel) {
         return _err("Select at least one object for Selection scope.");
       }
-      targets.push({ rect: _getSelectionBounds(doc.selection), label: "Selection" });
+      targets.push({ rect: _regCombinedBounds(doc.selection), label: "Selection" });
     } else if (scope === "each_selected") {
       if (!hasSel) {
         return _err("Select one or more objects for Each Selected scope.");
       }
       for (var s = 0; s < doc.selection.length; s++) {
-        targets.push({ rect: doc.selection[s].geometricBounds, label: "Item " + (s + 1) });
+        targets.push({ rect: _regItemBounds(doc.selection[s]), label: "Item " + (s + 1) });
       }
     } else if (scope === "all") {
       for (var i = 0; i < doc.artboards.length; i++) {
@@ -391,6 +417,43 @@ function Artis_Reg_toggle() {
     return _err("No ARTIS_MARKS layer found.");
   } catch (e) {
     return _err("Toggle marks failed: " + e.message);
+  }
+}
+
+function Artis_Reg_creasesFromSelection(unit) {
+  try {
+    var doc = _requireDoc();
+    if (!doc) return _err("Open a document first.");
+    if (!doc.selection || doc.selection.typename === "TextRange" || doc.selection.length === 0) {
+      return _err("Select vertical/horizontal line(s) or guide(s) on the artboard first.");
+    }
+    var u = unit || "mm";
+    var ab = doc.artboards[doc.artboards.getActiveArtboardIndex()].artboardRect;
+    var abL = ab[0], abT = ab[1];
+    var found = [];
+
+    for (var i = 0; i < doc.selection.length; i++) {
+      var b = _regItemBounds(doc.selection[i]);
+      var w = b[2] - b[0];
+      var h = b[1] - b[3];
+      if (h >= w) {
+        var cx = (b[0] + b[2]) / 2;
+        var dxU = Math.round(_regPtToUnit(cx - abL, u) * 100) / 100;
+        if (dxU > 0) found.push({ axis: "V", mode: "unit", val: dxU });
+      } else {
+        var cy = (b[1] + b[3]) / 2;
+        var dyU = Math.round(_regPtToUnit(abT - cy, u) * 100) / 100;
+        if (dyU > 0) found.push({ axis: "H", mode: "unit", val: dyU });
+      }
+    }
+
+    if (found.length === 0) {
+      return _err("No valid crease lines inside active artboard.");
+    }
+    _refocusDoc(doc);
+    return _ok("Imported " + found.length + " crease position(s) from selection.", [], { creases: found });
+  } catch (e) {
+    return _err("Import creases failed: " + e.message);
   }
 }
 
