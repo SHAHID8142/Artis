@@ -225,11 +225,32 @@ body {
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 3px;
-  padding: 3px 5px;
+  padding: 4px 5px;
   background: rgba(128, 128, 128, 0.06);
   border: 1px solid var(--border-subtle);
   border-radius: 4px;
   max-width: 100%;
+}
+
+.tool-group[data-group-label] {
+  position: relative;
+  padding-top: 16px;
+}
+
+.tool-group[data-group-label]::before {
+  content: attr(data-group-label);
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  font-size: 8.5px;
+  font-weight: 600;
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
 }
 
 .tab-panel .tool-group.is-dragging {
@@ -959,11 +980,11 @@ textarea {
   border-bottom: 1px solid var(--border-subtle);
 }
 .reg-card-title {
-  font-size: 10px;
+  font-size: 8.5px;
   font-weight: 600;
-  color: var(--text-secondary);
+  color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
 }
 .reg-card-body {
   display: flex;
