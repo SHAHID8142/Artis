@@ -918,8 +918,7 @@
     }
 
     window.addEventListener("mouseup", stopHold);
-    window.addEventListener("pointerup", stopHold);
-    window.addEventListener("pointercancel", stopHold);
+    document.addEventListener("mouseup", stopHold);
     window.addEventListener("blur", stopHold);
 
     var numInputs = Array.prototype.slice.call(document.querySelectorAll('input[type="number"]'));
@@ -985,9 +984,10 @@
       }
 
       function attachStepperHold(btn, dir) {
-        btn.addEventListener("pointerdown", function (e) {
+        btn.addEventListener("mousedown", function (e) {
           if (e.button !== 0) return;
           e.preventDefault();
+          e.stopPropagation();
           stopHold();
           activeBtn = btn;
           var mult = e.shiftKey ? 10 : 1;
@@ -1007,10 +1007,20 @@
             }, 1500);
           }, 350);
         });
-        btn.addEventListener("pointerup", stopHold);
-        btn.addEventListener("pointerleave", stopHold);
-        btn.addEventListener("pointercancel", stopHold);
+        btn.addEventListener("click", function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+        });
+        btn.addEventListener("mouseup", stopHold);
+        btn.addEventListener("mouseleave", stopHold);
       }
+
+      inp.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+          e.preventDefault();
+          stepValue(e.key === "ArrowUp" ? 1 : -1, e.shiftKey ? 10 : 1);
+        }
+      });
 
       attachStepperHold(upBtn, 1);
       attachStepperHold(downBtn, -1);
