@@ -127,6 +127,7 @@ function _crnApplyPointsToPath(pathItem, pts, closed) {
     pp.rightDirection = pts[j].r;
     pp.pointType = pts[j].t ? PointType.SMOOTH : PointType.CORNER;
   }
+  try { pathItem.selected = true; } catch (e) {}
 }
 
 /* ---------- Polygon Orientation & Quadrant Mapping ---------- */
@@ -177,6 +178,140 @@ function _crnRadiusForVertex(pt, bounds, o) {
   if (q === "tr") return o.tr;
   if (q === "br") return o.br;
   return o.bl;
+}
+
+/* ---------- Sharp-Corner Reconstructor (Un-Round / Unify Any Rounded Path) ---------- */
+
+function _crnIntersectLines(l1, l2) {
+  var det = l1.dx * l2.dy - l1.dy * l2.dx;
+  if (Math.abs(det) < 0.015) return null;
+  var rx = l2.p[0] - l1.p[0];
+  var ry = l2.p[1] - l1.p[1];
+  var t = (rx * l2.dy - ry * l2.dx) / det;
+  return [l1.p[0] + t * l1.dx, l1.p[1] + t * l1.dy];
+}
+
+function _crnSameLine(l1, l2) {
+  var dot = Math.abs(l1.dx * l2.dx + l1.dy * l2.dy);
+  if (dot < 0.998) return false;
+  var rx = l2.p[0] - l1.p[0];
+  var ry = l2.p[1] - l1.p[1];
+  var perp = Math.abs(rx * l1.dy - ry * l1.dx);
+  return perp < 0.75;
+}
+
+function _crnReconstructSharp(snap) {
+  if (!snap || !snap.closed || !snap.pts || snap.pts.length < 4) return null;
+  var pts = snap.pts;
+  var n = pts.length;
+  var b = _crnBounds(pts);
+  var maxDim = Math.max(b.w, b.h);
+  if (maxDim < 1) return null;
+
+  var edges = [];
+  var hasCurve = false;
+
+  // Classify each segment as straight or curved
+  var segStraight = [];
+  for (var i = 0; i < n; i++) {
+    var p1 = pts[i];
+    var p2 = pts[(i + 1) % n];
+    var len = _crnDist(p1.a, p2.a);
+    var isStr = _crnNear(p1.r, p1.a) && _crnNear(p2.l, p2.a);
+    if (!isStr) hasCurve = true;
+    segStraight.push(isStr && len > 0.25);
+  }
+
+  // Case 1: Path has curved corners (native Rounded Rectangles, Live Corners, Squircles, Inverted, Pills)
+  if (hasCurve) {
+    for (var j = 0; j < n; j++) {
+      var a = pts[j];
+      var c = pts[(j + 1) % n];
+      if (segStraight[j]) {
+        var d = _crnDist(a.a, c.a);
+        var line = { p: a.a, dx: (c.a[0] - a.a[0]) / d, dy: (c.a[1] - a.a[1]) / d };
+        if (edges.length === 0 || !_crnSameLine(edges[edges.length - 1], line)) {
+          edges.push(line);
+        }
+      } else {
+        // Check if vertex a is a smooth tangent apex joining two curved segments (e.g. full Pill)
+        var prevIdx = (j - 1 + n) % n;
+        if (!segStraight[prevIdx]) {
+          var hl = _crnDist(a.a, a.l);
+          var hr = _crnDist(a.a, a.r);
+          if (hl > 0.1 && hr > 0.1) {
+            var lx = (a.a[0] - a.l[0]) / hl, ly = (a.a[1] - a.l[1]) / hl;
+            var rx = (a.r[0] - a.a[0]) / hr, ry = (a.r[1] - a.a[1]) / hr;
+            if (lx * rx + ly * ry > 0.98) {
+              var tLine = { p: a.a, dx: rx, dy: ry };
+              if (edges.length === 0 || !_crnSameLine(edges[edges.length - 1], tLine)) {
+                edges.push(tLine);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Merge wrap-around collinear edge
+    if (edges.length > 2 && _crnSameLine(edges[0], edges[edges.length - 1])) {
+      edges.pop();
+    }
+
+    if (edges.length >= 3) {
+      var sharpPts = [];
+      var margin = maxDim * 0.65 + 24;
+      var valid = true;
+      for (var k = 0; k < edges.length; k++) {
+        var inter = _crnIntersectLines(edges[k], edges[(k + 1) % edges.length]);
+        if (!inter ||
+            inter[0] < b.left - margin || inter[0] > b.right + margin ||
+            inter[1] < b.bottom - margin || inter[1] > b.top + margin) {
+          valid = false;
+          break;
+        }
+        sharpPts.push({ a: inter, l: inter, r: inter, t: 0 });
+      }
+      if (valid && sharpPts.length >= 3) {
+        return { closed: true, pts: sharpPts };
+      }
+    }
+    return null;
+  }
+
+  // Case 2: External chamfered or notched rectangle (all straight, n > 4, segments on all 4 bbox edges)
+  if (!hasCurve && (n === 8 || n === 12)) {
+    var eps = 0.75;
+    var topLen = 0, botLen = 0, leftLen = 0, rightLen = 0, otherMax = 0;
+    for (var m = 0; m < n; m++) {
+      var u = pts[m].a;
+      var v = pts[(m + 1) % n].a;
+      var segL = _crnDist(u, v);
+      if (Math.abs(u[1] - b.top) < eps && Math.abs(v[1] - b.top) < eps) topLen += segL;
+      else if (Math.abs(u[1] - b.bottom) < eps && Math.abs(v[1] - b.bottom) < eps) botLen += segL;
+      else if (Math.abs(u[0] - b.left) < eps && Math.abs(v[0] - b.left) < eps) leftLen += segL;
+      else if (Math.abs(u[0] - b.right) < eps && Math.abs(v[0] - b.right) < eps) rightLen += segL;
+      else if (segL > otherMax) otherMax = segL;
+    }
+    var minSide = Math.min(topLen, botLen, leftLen, rightLen);
+    if (minSide > 1 && (n === 12 || minSide > otherMax * 1.12)) {
+      var tl = [b.left, b.top];
+      var tr = [b.right, b.top];
+      var br = [b.right, b.bottom];
+      var bl = [b.left, b.bottom];
+      return {
+        closed: true,
+        pts: [
+          { a: tl, l: tl, r: tl, t: 0 },
+          { a: tr, l: tr, r: tr, t: 0 },
+          { a: br, l: br, r: br, t: 0 },
+          { a: bl, l: bl, r: bl, t: 0 }
+        ]
+      };
+    }
+  }
+
+  return null;
 }
 
 /* ---------- Core Corner Geometry Builder ---------- */
@@ -549,7 +684,25 @@ function Artis_Corners_apply(opts) {
         }
       }
       if (!baseSnap) {
-        baseSnap = _crnSnapshotPath(targetPath);
+        var rawSnap = _crnSnapshotPath(targetPath);
+        if (o.target !== "selected") {
+          var reconstructed = _crnReconstructSharp(rawSnap);
+          baseSnap = reconstructed ? reconstructed : rawSnap;
+        } else {
+          baseSnap = rawSnap;
+        }
+      }
+
+      // If all requested radii are 0, sharpen/restore the base polygon cleanly
+      var allZero = o.linked
+        ? (!o.radius || o.radius <= 0)
+        : ((!o.tl || o.tl <= 0) && (!o.tr || o.tr <= 0) && (!o.br || o.br <= 0) && (!o.bl || o.bl <= 0));
+      if (allZero && o.target !== "selected") {
+        _crnApplyPointsToPath(targetPath, baseSnap.pts, baseSnap.closed);
+        _crnClearMeta(targetPath);
+        modifiedPaths++;
+        totalCorners += baseSnap.pts.length;
+        continue;
       }
 
       var built = _crnBuildPath(baseSnap, selFlags, o);
@@ -619,14 +772,20 @@ function Artis_Corners_reset() {
         _crnClearMeta(p);
         restored++;
       } else {
-        // Fallback: remove handles on all points to sharpen curves
-        for (var j = 0; j < p.pathPoints.length; j++) {
-          var pp = p.pathPoints[j];
-          pp.leftDirection = pp.anchor;
-          pp.rightDirection = pp.anchor;
-          pp.pointType = PointType.CORNER;
+        var reconstructedReset = _crnReconstructSharp(_crnSnapshotPath(p));
+        if (reconstructedReset) {
+          _crnApplyPointsToPath(p, reconstructedReset.pts, reconstructedReset.closed);
+          restored++;
+        } else {
+          // Fallback: remove handles on all points to sharpen curves
+          for (var j = 0; j < p.pathPoints.length; j++) {
+            var pp = p.pathPoints[j];
+            pp.leftDirection = pp.anchor;
+            pp.rightDirection = pp.anchor;
+            pp.pointType = PointType.CORNER;
+          }
+          flattened++;
         }
-        flattened++;
       }
     }
 

@@ -198,153 +198,129 @@
         </div>
       </section>
 
-      <!-- 1B. CORNERS (Flexible Rounded Corners Studio) -->
+      <!-- 1B. CORNERS (Minimal Icon-First Rounded Corners Control) -->
       <section class="tab-panel" id="panel-corners" role="tabpanel" aria-labelledby="tab-corners" data-feature="cornersTab" hidden>
-        <!-- Card 1: Corner Style & Radius -->
-        <div class="tool-group forma-sec-grid">
-          <div class="reg-card-head">
-            <span class="reg-card-title">Corner Style &amp; Radius</span>
-            <div class="forma-row">
-              <select class="select" id="crn-unit" aria-label="Corner radius unit" data-tip="Radius unit (auto-converts)">
-                <option value="mm" selected>mm</option>
-                <option value="pt">pt</option>
-                <option value="px">px</option>
-                <option value="in">in</option>
-                <option value="cm">cm</option>
-                <option value="%">%</option>
-              </select>
-              <select class="select" id="crn-method" aria-label="Radius method" data-tip="Absolute = true circle radius; Relative = distance along edges">
-                <option value="absolute" selected>Absolute</option>
-                <option value="relative">Relative</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="crn-style-bar">
-            <button type="button" class="btn btn-outline btn-toggle crn-style-btn" data-crn-style="round" aria-pressed="true" data-tip="Standard circular arc">
-              <svg class="crn-style-svg" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 15V9a6 6 0 0 1 6-6h6"/></svg>
-              <span>Round</span>
-            </button>
-            <button type="button" class="btn btn-outline btn-toggle crn-style-btn" data-crn-style="squircle" aria-pressed="false" data-tip="iOS / Figma-style continuous smoothing">
-              <svg class="crn-style-svg" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 15C3 6.5 6.5 3 15 3"/></svg>
-              <span>Squircle</span>
-            </button>
-            <button type="button" class="btn btn-outline btn-toggle crn-style-btn" data-crn-style="inverted" aria-pressed="false" data-tip="Inverted concave scoop corner">
-              <svg class="crn-style-svg" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 15V9a6 6 0 0 0 6-6h6"/></svg>
-              <span>Inverted</span>
-            </button>
-            <button type="button" class="btn btn-outline btn-toggle crn-style-btn" data-crn-style="chamfer" aria-pressed="false" data-tip="Straight 45° bevel cut">
-              <svg class="crn-style-svg" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 15V9l6-6h6"/></svg>
-              <span>Chamfer</span>
-            </button>
-            <button type="button" class="btn btn-outline btn-toggle crn-style-btn" data-crn-style="notch" aria-pressed="false" data-tip="Inward square step notch">
-              <svg class="crn-style-svg" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 15V9h6V3h6"/></svg>
-              <span>Notch</span>
-            </button>
-          </div>
-
-          <div class="forma-row">
-            <label class="num-field is-wide">
-              <span class="num-field-label">Radius</span>
-              <input class="input input-num-xs" id="crn-radius" type="number" value="5" min="0" step="any" aria-label="Master corner radius" />
-            </label>
-            <label class="checkbox-inline" data-tip="Link all 4 corners to master radius">
-              <input type="checkbox" id="crn-linked" checked />
-              <span>Link All</span>
-            </label>
-            <label class="num-field" id="crn-smooth-wrap" hidden>
-              <span class="num-field-label">Smooth %</span>
-              <input class="input input-num-xs" id="crn-smooth" type="number" value="60" min="0" max="100" step="5" aria-label="Squircle smoothness %" />
-            </label>
-          </div>
-
-          <div class="reg-preset-bar">
-            <button type="button" class="btn btn-outline reg-preset-pill" data-crn-quick="0">0</button>
-            <button type="button" class="btn btn-outline reg-preset-pill" data-crn-quick="2">2</button>
-            <button type="button" class="btn btn-outline reg-preset-pill" data-crn-quick="4">4</button>
-            <button type="button" class="btn btn-outline reg-preset-pill" data-crn-quick="8">8</button>
-            <button type="button" class="btn btn-outline reg-preset-pill" data-crn-quick="12">12</button>
-            <button type="button" class="btn btn-outline reg-preset-pill" data-crn-quick="20">20</button>
-            <button type="button" class="btn btn-outline reg-preset-pill" data-crn-quick="pill" data-tip="Full capsule / pill (100% max radius)">Pill</button>
-          </div>
+        <!-- Group 1: Corner Style Icons -->
+        <div class="tool-group">
+          <button type="button" class="btn btn-icon-only btn-toggle" data-crn-style="round" aria-pressed="true" aria-label="Round corner" data-tip="Round (Circular Arc)">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V12a8 8 0 0 1 8-8h8"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only btn-toggle" data-crn-style="squircle" aria-pressed="false" aria-label="Squircle corner" data-tip="Squircle (Continuous Smoothing)">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20C4 8.5 8.5 4 20 4"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only btn-toggle" data-crn-style="inverted" aria-pressed="false" aria-label="Inverted corner" data-tip="Inverted (Concave Scoop)">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20v-8a8 8 0 0 0 8-8h8"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only btn-toggle" data-crn-style="chamfer" aria-pressed="false" aria-label="Chamfer corner" data-tip="Chamfer (Bevel Cut)">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20v-8l8-8h8"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only btn-toggle" data-crn-style="notch" aria-pressed="false" aria-label="Notch corner" data-tip="Notch (Inward Step)">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20v-8h8V4h8"/></svg>
+          </button>
+          <label class="num-field" id="crn-smooth-wrap" hidden>
+            <span class="num-field-label">Sm%</span>
+            <input class="input input-num-xs" id="crn-smooth" type="number" value="60" min="0" max="100" step="5" aria-label="Squircle smoothness %" data-tip="Squircle smoothing %" />
+          </label>
         </div>
 
-        <!-- Card 2: Individual Corners (TL / TR / BR / BL) & Patterns -->
-        <div class="tool-group forma-sec-grid">
-          <div class="reg-card-head">
-            <span class="reg-card-title">Per-Corner Control (TL · TR · BR · BL)</span>
-          </div>
-          <div class="tool-group-grid crn-indiv-grid" id="crn-indiv-grid">
-            <label class="num-field">
-              <span class="num-field-label">↖ TL</span>
-              <input class="input input-num-xs" id="crn-tl" type="number" value="5" min="0" step="any" aria-label="Top-Left radius" />
-            </label>
-            <label class="num-field">
-              <span class="num-field-label">↗ TR</span>
-              <input class="input input-num-xs" id="crn-tr" type="number" value="5" min="0" step="any" aria-label="Top-Right radius" />
-            </label>
-            <label class="num-field">
-              <span class="num-field-label">↙ BL</span>
-              <input class="input input-num-xs" id="crn-bl" type="number" value="5" min="0" step="any" aria-label="Bottom-Left radius" />
-            </label>
-            <label class="num-field">
-              <span class="num-field-label">↘ BR</span>
-              <input class="input input-num-xs" id="crn-br" type="number" value="5" min="0" step="any" aria-label="Bottom-Right radius" />
-            </label>
-          </div>
-          <div class="reg-preset-bar">
-            <button type="button" class="btn btn-outline reg-preset-pill" data-crn-pattern="all">All</button>
-            <button type="button" class="btn btn-outline reg-preset-pill" data-crn-pattern="top">Top</button>
-            <button type="button" class="btn btn-outline reg-preset-pill" data-crn-pattern="bottom">Bottom</button>
-            <button type="button" class="btn btn-outline reg-preset-pill" data-crn-pattern="left">Left</button>
-            <button type="button" class="btn btn-outline reg-preset-pill" data-crn-pattern="right">Right</button>
-            <button type="button" class="btn btn-outline reg-preset-pill" data-crn-pattern="diag1" data-tip="Top-Left + Bottom-Right (Leaf / Tag)">Diag ↘</button>
-            <button type="button" class="btn btn-outline reg-preset-pill" data-crn-pattern="diag2" data-tip="Top-Right + Bottom-Left">Diag ↙</button>
-          </div>
+        <!-- Group 2: Radius, Unit & Icon Actions -->
+        <div class="tool-group">
+          <label class="num-field">
+            <span class="num-field-label">R</span>
+            <input class="input input-num-xs" id="crn-radius" type="number" value="5" min="0" step="any" aria-label="Corner radius" data-tip="Radius (Enter to apply)" />
+          </label>
+          <select class="select" id="crn-unit" aria-label="Corner radius unit" data-tip="Unit (auto-converts)">
+            <option value="mm" selected>mm</option>
+            <option value="pt">pt</option>
+            <option value="px">px</option>
+            <option value="in">in</option>
+            <option value="cm">cm</option>
+            <option value="%">%</option>
+          </select>
+          <button type="button" class="btn btn-icon-only btn-toggle" id="btn-crn-link" aria-pressed="true" aria-label="Link all corners" data-tip="Linked (click for individual TL/TR/BL/BR)">
+            <svg class="tool-svg icon-locked" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            <svg class="tool-svg icon-unlocked" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18.84 12.25 1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71"/><path d="m5.17 11.75-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71"/><line x1="8" y1="2" x2="8" y2="5"/><line x1="2" y1="8" x2="5" y2="8"/><line x1="16" y1="19" x2="16" y2="22"/><line x1="19" y1="16" x2="22" y2="16"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only" id="btn-crn-pill" aria-label="Full Pill (Max Radius)" data-tip="Pill / Max 100% (1-click apply)">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="5"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only btn-accent" id="btn-crn-apply" aria-label="Apply corners" data-tip="Apply &amp; unify corners on selection (Enter)">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only" id="btn-crn-reset" aria-label="Sharpen / Reset corners" data-tip="Sharpen / Reset corners to 0">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19V5h14"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only" id="btn-crn-sample" aria-label="Sample corners from selection" data-tip="Sample corner style from selected path">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only btn-toggle" id="btn-crn-opts" aria-pressed="false" aria-label="Corner filter and mode options" data-tip="Filter, Method &amp; Mode options">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="11" cy="18" r="2"/></svg>
+          </button>
         </div>
 
-        <!-- Card 3: Target Filter, Angle Range & Apply Mode -->
-        <div class="tool-group forma-sec-grid">
-          <div class="reg-card-head">
-            <span class="reg-card-title">Selection Filter &amp; Apply Mode</span>
-          </div>
-          <div class="forma-row">
-            <select class="select" id="crn-target" aria-label="Corner target filter" data-tip="Which corners to modify">
-              <option value="all" selected>All Corners</option>
-              <option value="selected">Selected Anchors (A)</option>
-              <option value="convex">Outer (Convex) Only</option>
-              <option value="concave">Inner (Concave) Only</option>
-            </select>
-            <select class="select" id="crn-apply-mode" aria-label="Apply mode" data-tip="How to apply corners">
-              <option value="edit" selected>Re-Editable Path</option>
-              <option value="live">Live Effect (Round)</option>
-              <option value="duplicate">Duplicate Copy</option>
-            </select>
-            <label class="num-field">
-              <span class="num-field-label">Min °</span>
-              <input class="input input-num-xs" id="crn-min-angle" type="number" value="1" min="0" max="179" step="1" aria-label="Minimum corner angle" />
-            </label>
-            <label class="num-field">
-              <span class="num-field-label">Max °</span>
-              <input class="input input-num-xs" id="crn-max-angle" type="number" value="178" min="1" max="180" step="1" aria-label="Maximum corner angle" />
-            </label>
-          </div>
+        <!-- Group 3: Individual Per-Corner Controls (visible when Unlinked) -->
+        <div class="tool-group" id="crn-indiv-group" hidden>
+          <label class="num-field">
+            <span class="num-field-label">↖</span>
+            <input class="input input-num-xs" id="crn-tl" type="number" value="5" min="0" step="any" aria-label="Top-Left radius" data-tip="Top-Left" />
+          </label>
+          <label class="num-field">
+            <span class="num-field-label">↗</span>
+            <input class="input input-num-xs" id="crn-tr" type="number" value="5" min="0" step="any" aria-label="Top-Right radius" data-tip="Top-Right" />
+          </label>
+          <label class="num-field">
+            <span class="num-field-label">↙</span>
+            <input class="input input-num-xs" id="crn-bl" type="number" value="5" min="0" step="any" aria-label="Bottom-Left radius" data-tip="Bottom-Left" />
+          </label>
+          <label class="num-field">
+            <span class="num-field-label">↘</span>
+            <input class="input input-num-xs" id="crn-br" type="number" value="5" min="0" step="any" aria-label="Bottom-Right radius" data-tip="Bottom-Right" />
+          </label>
+          <button type="button" class="btn btn-icon-only" data-crn-pattern="top" aria-label="Top corners" data-tip="Top corners only">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 19v-8a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v8H4Z"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only" data-crn-pattern="bottom" aria-label="Bottom corners" data-tip="Bottom corners only">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v8a7 7 0 0 1-7 7h-2a7 7 0 0 1-7-7V5Z"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only" data-crn-pattern="left" aria-label="Left corners" data-tip="Left corners only">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M19 4v16h-8a7 7 0 0 1-7-7v-2a7 7 0 0 1 7-7h8Z"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only" data-crn-pattern="right" aria-label="Right corners" data-tip="Right corners only">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 4h8a7 7 0 0 1 7 7v2a7 7 0 0 1-7 7H5V4Z"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only" data-crn-pattern="diag1" aria-label="Diagonal TL + BR" data-tip="Diagonal (TL + BR)">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M11 4h9v9a7 7 0 0 1-7 7H4v-9a7 7 0 0 1 7-7Z"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only" data-crn-pattern="diag2" aria-label="Diagonal TR + BL" data-tip="Diagonal (TR + BL)">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 4h9a7 7 0 0 1 7 7v9h-9a7 7 0 0 1-7-7V4Z"/></svg>
+          </button>
         </div>
 
-        <!-- Card 4: Live Preview & Actions -->
-        <div class="tool-group reg-preview-wrap">
-          <div class="crn-preview-box" id="crn-preview-box"></div>
-          <div class="reg-action-col">
-            <span class="swatch-tag" id="crn-live-summary">Ready</span>
-            <div class="forma-row">
-              <button type="button" class="btn btn-outline btn-accent" id="btn-crn-apply">Apply Corners</button>
-              <button type="button" class="btn btn-outline" id="btn-crn-reset" data-tip="Restore original sharp corners">Sharpen / Reset</button>
-            </div>
-            <div class="forma-row">
-              <button type="button" class="btn btn-outline" id="btn-crn-inspect" data-tip="Inspect selected paths &amp; dimensions">Inspect</button>
-              <button type="button" class="btn btn-outline" id="btn-crn-sample" data-tip="Load saved Artis corner settings from selected path">Sample</button>
-            </div>
-          </div>
+        <!-- Group 4: Advanced Filter & Mode Options (collapsible via Sliders icon) -->
+        <div class="tool-group" id="crn-opts-group" hidden>
+          <select class="select" id="crn-target" aria-label="Corner target filter" data-tip="Target corners">
+            <option value="all" selected>All</option>
+            <option value="selected">Anchors (A)</option>
+            <option value="convex">Outer</option>
+            <option value="concave">Inner</option>
+          </select>
+          <select class="select" id="crn-method" aria-label="Radius method" data-tip="Absolute = true radius; Relative = edge offset">
+            <option value="absolute" selected>Absolute</option>
+            <option value="relative">Relative</option>
+          </select>
+          <select class="select" id="crn-apply-mode" aria-label="Apply mode" data-tip="Apply mode">
+            <option value="edit" selected>Re-Edit</option>
+            <option value="live">Live FX</option>
+            <option value="duplicate">Copy</option>
+          </select>
+          <label class="num-field">
+            <span class="num-field-label">Min°</span>
+            <input class="input input-num-xs" id="crn-min-angle" type="number" value="1" min="0" max="179" step="1" aria-label="Minimum angle" data-tip="Min corner angle" />
+          </label>
+          <label class="num-field">
+            <span class="num-field-label">Max°</span>
+            <input class="input input-num-xs" id="crn-max-angle" type="number" value="178" min="1" max="180" step="1" aria-label="Maximum angle" data-tip="Max corner angle" />
+          </label>
         </div>
       </section>
 

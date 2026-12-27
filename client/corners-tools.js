@@ -10,16 +10,22 @@
 
   var styleBtns = Array.prototype.slice.call(document.querySelectorAll("[data-crn-style]"));
   var patternBtns = Array.prototype.slice.call(document.querySelectorAll("[data-crn-pattern]"));
-  var quickRadiusBtns = Array.prototype.slice.call(document.querySelectorAll("[data-crn-quick]"));
 
   var elUnit = document.getElementById("crn-unit");
   var elMethod = document.getElementById("crn-method");
   var elRadius = document.getElementById("crn-radius");
-  var elLinked = document.getElementById("crn-linked");
   var elSmoothWrap = document.getElementById("crn-smooth-wrap");
   var elSmooth = document.getElementById("crn-smooth");
 
-  var elIndivGrid = document.getElementById("crn-indiv-grid");
+  var btnLink = document.getElementById("btn-crn-link");
+  var btnPill = document.getElementById("btn-crn-pill");
+  var btnApply = document.getElementById("btn-crn-apply");
+  var btnReset = document.getElementById("btn-crn-reset");
+  var btnSample = document.getElementById("btn-crn-sample");
+  var btnOpts = document.getElementById("btn-crn-opts");
+
+  var elIndivGroup = document.getElementById("crn-indiv-group");
+  var elOptsGroup = document.getElementById("crn-opts-group");
   var elTL = document.getElementById("crn-tl");
   var elTR = document.getElementById("crn-tr");
   var elBR = document.getElementById("crn-br");
@@ -30,26 +36,12 @@
   var elMinAngle = document.getElementById("crn-min-angle");
   var elMaxAngle = document.getElementById("crn-max-angle");
 
-  var elPreviewBox = document.getElementById("crn-preview-box");
-  var elLiveSummary = document.getElementById("crn-live-summary");
-
-  var btnInspect = document.getElementById("btn-crn-inspect");
-  var btnSample = document.getElementById("btn-crn-sample");
-  var btnApply = document.getElementById("btn-crn-apply");
-  var btnReset = document.getElementById("btn-crn-reset");
-
   var currentStyle = "round";
   var currentUnit = "mm";
+  var isLinked = true;
   var STYLE_KEY = "artis_crn_style";
-  var previewTimer = null;
-
-  var STYLE_LABELS = {
-    round: "Round",
-    squircle: "Squircle",
-    inverted: "Inverted",
-    chamfer: "Chamfer",
-    notch: "Notch"
-  };
+  var LINK_KEY = "artis_crn_linked";
+  var VALID_STYLES = { round: 1, squircle: 1, inverted: 1, chamfer: 1, notch: 1 };
 
   function toPt(val, unit) {
     var n = parseFloat(val);
@@ -81,34 +73,33 @@
       RADIUS_INPUTS.forEach(function (inp) {
         if (!inp) return;
         var n = parseFloat(inp.value);
-        if (isNaN(n) || n <= 0) inp.value = "0";
-        else inp.value = String(Math.min(100, Math.round(n)));
+        inp.value = (isNaN(n) || n <= 0) ? "0" : String(Math.min(100, Math.round(n)));
       });
     }
     currentUnit = newUnit;
-    renderPreview();
   }
 
   function setStyle(style) {
-    if (!STYLE_LABELS[style]) style = "round";
+    if (!VALID_STYLES[style]) style = "round";
     currentStyle = style;
     try { localStorage.setItem(STYLE_KEY, style); } catch (e) {}
     styleBtns.forEach(function (b) {
-      var active = b.getAttribute("data-crn-style") === style;
-      b.setAttribute("aria-pressed", active ? "true" : "false");
+      b.setAttribute("aria-pressed", b.getAttribute("data-crn-style") === style ? "true" : "false");
     });
-    if (elSmoothWrap) {
-      elSmoothWrap.hidden = (style !== "squircle");
-    }
-    renderPreview();
+    if (elSmoothWrap) elSmoothWrap.hidden = (style !== "squircle");
   }
 
-  function syncLinkState() {
-    var linked = elLinked ? elLinked.checked : true;
-    if (elIndivGrid) {
-      elIndivGrid.classList.toggle("is-linked", linked);
+  function setLinked(linked) {
+    isLinked = !!linked;
+    try { localStorage.setItem(LINK_KEY, isLinked ? "true" : "false"); } catch (e) {}
+    if (btnLink) {
+      btnLink.setAttribute("aria-pressed", isLinked ? "true" : "false");
+      btnLink.setAttribute("data-tip", isLinked
+        ? "Linked (click for individual TL/TR/BL/BR)"
+        : "Individual corners (click to link all)");
     }
-    if (linked && elRadius) {
+    if (elIndivGroup) elIndivGroup.hidden = isLinked;
+    if (isLinked && elRadius) {
       var v = elRadius.value;
       if (elTL) elTL.value = v;
       if (elTR) elTR.value = v;
@@ -117,33 +108,34 @@
     }
   }
 
+  function getPayload() {
+    var r = elRadius ? (parseFloat(elRadius.value) || 0) : 0;
+    return {
+      style: currentStyle,
+      unit: currentUnit,
+      method: elMethod ? elMethod.value : "absolute",
+      linked: isLinked,
+      radius: r,
+      tl: isLinked ? r : (elTL ? (parseFloat(elTL.value) || 0) : 0),
+      tr: isLinked ? r : (elTR ? (parseFloat(elTR.value) || 0) : 0),
+      br: isLinked ? r : (elBR ? (parseFloat(elBR.value) || 0) : 0),
+      bl: isLinked ? r : (elBL ? (parseFloat(elBL.value) || 0) : 0),
+      smoothness: elSmooth ? (parseFloat(elSmooth.value) || 0) : 60,
+      target: elTarget ? elTarget.value : "all",
+      applyMode: elApplyMode ? elApplyMode.value : "edit",
+      minAngle: elMinAngle ? (parseFloat(elMinAngle.value) || 1) : 1,
+      maxAngle: elMaxAngle ? (parseFloat(elMaxAngle.value) || 178) : 178
+    };
+  }
+
+  function runApply(triggerBtn) {
+    evalHost("Artis_Corners_apply", [getPayload()], triggerBtn || btnApply);
+  }
+
   function applyCornerPattern(pattern) {
     var base = parseFloat(elRadius ? elRadius.value : "5");
     if (isNaN(base) || base <= 0) base = (currentUnit === "%") ? 40 : 5;
     var s = String(base);
-
-    if (pattern === "pill") {
-      if (elUnit) {
-        elUnit.value = "%";
-        if (elUnit._syncCustomTrigger) elUnit._syncCustomTrigger();
-      }
-      currentUnit = "%";
-      if (elLinked) elLinked.checked = true;
-      if (elRadius) elRadius.value = "100";
-      syncLinkState();
-      renderPreview();
-      return;
-    }
-
-    if (pattern === "all") {
-      if (elLinked) elLinked.checked = true;
-      if (elRadius) elRadius.value = s;
-      syncLinkState();
-      renderPreview();
-      return;
-    }
-
-    if (elLinked) elLinked.checked = false;
     var map = {
       top:    [s, s, "0", "0"],
       bottom: ["0", "0", s, s],
@@ -154,166 +146,12 @@
     };
     var vals = map[pattern];
     if (!vals) return;
+    setLinked(false);
     if (elTL) elTL.value = vals[0];
     if (elTR) elTR.value = vals[1];
     if (elBR) elBR.value = vals[2];
     if (elBL) elBL.value = vals[3];
-    syncLinkState();
-    renderPreview();
-  }
-
-  function getPayload() {
-    var linked = elLinked ? elLinked.checked : true;
-    var r = elRadius ? (parseFloat(elRadius.value) || 0) : 0;
-    return {
-      style: currentStyle,
-      unit: currentUnit,
-      method: elMethod ? elMethod.value : "absolute",
-      linked: linked,
-      radius: r,
-      tl: linked ? r : (elTL ? (parseFloat(elTL.value) || 0) : 0),
-      tr: linked ? r : (elTR ? (parseFloat(elTR.value) || 0) : 0),
-      br: linked ? r : (elBR ? (parseFloat(elBR.value) || 0) : 0),
-      bl: linked ? r : (elBL ? (parseFloat(elBL.value) || 0) : 0),
-      smoothness: elSmooth ? (parseFloat(elSmooth.value) || 0) : 60,
-      target: elTarget ? elTarget.value : "all",
-      applyMode: elApplyMode ? elApplyMode.value : "edit",
-      minAngle: elMinAngle ? (parseFloat(elMinAngle.value) || 1) : 1,
-      maxAngle: elMaxAngle ? (parseFloat(elMaxAngle.value) || 178) : 178
-    };
-  }
-
-  /* ========================================================================
-   * LIVE SVG CORNER GEOMETRY PREVIEW
-   * ====================================================================== */
-  function buildPreviewPathD(L, T, W, H, p) {
-    var R = L + W;
-    var B = T + H;
-    var maxR = Math.min(W, H) * 0.48;
-    var smooth = Math.max(0, Math.min(1, p.smoothness / 100));
-
-    function normR(val) {
-      if (!val || val <= 0) return 0;
-      if (p.unit === "%") return Math.min(maxR, (Math.min(100, val) / 100) * maxR);
-      var pt = toPt(val, p.unit);
-      // Scale visual preview nicely so 0..36pt spans 0..maxR
-      return Math.min(maxR, Math.max(3, (pt / 36) * maxR));
-    }
-
-    var rTL = normR(p.tl);
-    var rTR = normR(p.tr);
-    var rBR = normR(p.br);
-    var rBL = normR(p.bl);
-
-    // Clamp adjacent corners
-    if (rTL + rTR > W) { var f1 = W / (rTL + rTR); rTL *= f1; rTR *= f1; }
-    if (rBL + rBR > W) { var f2 = W / (rBL + rBR); rBL *= f2; rBR *= f2; }
-    if (rTL + rBL > H) { var f3 = H / (rTL + rBL); rTL *= f3; rBL *= f3; }
-    if (rTR + rBR > H) { var f4 = H / (rTR + rBR); rTR *= f4; rBR *= f4; }
-
-    var kRound = 0.55228475;
-    var kSq = Math.min(0.92, kRound * (1 + 0.32 * smooth));
-
-    // Corner segment helper: enters at (sx, sy), corner vertex (vx, vy), exits at (ex, ey)
-    function cornerCmd(sx, sy, vx, vy, ex, ey, r) {
-      if (r <= 0.1) return "L " + vx + " " + vy + " ";
-      if (p.style === "chamfer") {
-        return "L " + sx + " " + sy + " L " + ex + " " + ey + " ";
-      }
-      if (p.style === "notch") {
-        var qx = sx + ex - vx;
-        var qy = sy + ey - vy;
-        return "L " + sx + " " + sy + " L " + qx + " " + qy + " L " + ex + " " + ey + " ";
-      }
-      if (p.style === "inverted") {
-        var qxI = sx + ex - vx;
-        var qyI = sy + ey - vy;
-        var c1x = sx + (qxI - sx) * kRound;
-        var c1y = sy + (qyI - sy) * kRound;
-        var c2x = ex + (qxI - ex) * kRound;
-        var c2y = ey + (qyI - ey) * kRound;
-        return "L " + sx + " " + sy + " C " + c1x + " " + c1y + " " + c2x + " " + c2y + " " + ex + " " + ey + " ";
-      }
-      var k = (p.style === "squircle") ? kSq : kRound;
-      var cx1 = sx + (vx - sx) * k;
-      var cy1 = sy + (vy - sy) * k;
-      var cx2 = ex + (vx - ex) * k;
-      var cy2 = ey + (vy - ey) * k;
-      return "L " + sx + " " + sy + " C " + cx1 + " " + cy1 + " " + cx2 + " " + cy2 + " " + ex + " " + ey + " ";
-    }
-
-    var d = "M " + (L + rTL) + " " + T + " ";
-    d += cornerCmd(R - rTR, T, R, T, R, T + rTR, rTR);
-    d += cornerCmd(R, B - rBR, R, B, R - rBR, B, rBR);
-    d += cornerCmd(L + rBL, B, L, B, L, B - rBL, rBL);
-    d += cornerCmd(L, T + rTL, L, T, L + rTL, T, rTL);
-    d += "Z";
-    return d;
-  }
-
-  function renderPreview() {
-    if (!elPreviewBox) return;
-    var p = getPayload();
-    var ns = "http://www.w3.org/2000/svg";
-    var svg = document.createElementNS(ns, "svg");
-    svg.setAttribute("viewBox", "0 0 180 110");
-    svg.setAttribute("class", "crn-preview-svg");
-
-    var L = 24, T = 16, W = 132, H = 78;
-
-    // Ghost original sharp bounding rectangle
-    var ghost = document.createElementNS(ns, "rect");
-    ghost.setAttribute("x", String(L)); ghost.setAttribute("y", String(T));
-    ghost.setAttribute("width", String(W)); ghost.setAttribute("height", String(H));
-    ghost.setAttribute("fill", "none");
-    ghost.setAttribute("stroke", "rgba(160,160,160,0.28)");
-    ghost.setAttribute("stroke-width", "0.8");
-    ghost.setAttribute("stroke-dasharray", "3,2");
-    svg.appendChild(ghost);
-
-    // Styled corner path
-    var path = document.createElementNS(ns, "path");
-    path.setAttribute("d", buildPreviewPathD(L, T, W, H, p));
-    path.setAttribute("fill", "rgba(242, 103, 17, 0.14)");
-    path.setAttribute("stroke", "#f26711");
-    path.setAttribute("stroke-width", "1.6");
-    path.setAttribute("stroke-linejoin", "round");
-    svg.appendChild(path);
-
-    // Corner labels
-    var labels = [
-      { t: "TL " + p.tl, x: L - 2, y: T - 4, anchor: "start" },
-      { t: "TR " + p.tr, x: L + W + 2, y: T - 4, anchor: "end" },
-      { t: "BL " + p.bl, x: L - 2, y: T + H + 11, anchor: "start" },
-      { t: "BR " + p.br, x: L + W + 2, y: T + H + 11, anchor: "end" }
-    ];
-    for (var i = 0; i < labels.length; i++) {
-      var tx = document.createElementNS(ns, "text");
-      tx.setAttribute("x", String(labels[i].x));
-      tx.setAttribute("y", String(labels[i].y));
-      tx.setAttribute("text-anchor", labels[i].anchor);
-      tx.setAttribute("font-size", "8");
-      tx.setAttribute("fill", "#9b9b9b");
-      tx.textContent = labels[i].t;
-      svg.appendChild(tx);
-    }
-
-    elPreviewBox.innerHTML = "";
-    elPreviewBox.appendChild(svg);
-
-    if (elLiveSummary) {
-      var radText = p.linked
-        ? (p.radius + p.unit)
-        : (p.tl + "/" + p.tr + "/" + p.br + "/" + p.bl + p.unit);
-      var styleTxt = STYLE_LABELS[p.style] || p.style;
-      if (p.style === "squircle") styleTxt += " " + p.smoothness + "%";
-      elLiveSummary.textContent = styleTxt + " · " + radText + " · " + p.target;
-    }
-  }
-
-  function schedulePreview() {
-    if (previewTimer) clearTimeout(previewTimer);
-    previewTimer = setTimeout(renderPreview, 50);
+    runApply(btnApply);
   }
 
   function loadSampledOpts(opts) {
@@ -331,7 +169,6 @@
       elTarget.value = opts.target;
       if (elTarget._syncCustomTrigger) elTarget._syncCustomTrigger();
     }
-    if (elLinked) elLinked.checked = !!opts.linked;
     if (elRadius && opts.radius !== undefined) elRadius.value = String(opts.radius);
     if (elTL && opts.tl !== undefined) elTL.value = String(opts.tl);
     if (elTR && opts.tr !== undefined) elTR.value = String(opts.tr);
@@ -341,14 +178,13 @@
     if (elMinAngle && opts.minAngle !== undefined) elMinAngle.value = String(opts.minAngle);
     if (elMaxAngle && opts.maxAngle !== undefined) elMaxAngle.value = String(opts.maxAngle);
     if (opts.style) setStyle(opts.style);
-    syncLinkState();
-    renderPreview();
+    setLinked(!!opts.linked);
   }
 
   function init() {
     if (typeof bridge.initPersistedControls === "function") {
       bridge.initPersistedControls([
-        "crn-unit", "crn-method", "crn-radius", "crn-linked", "crn-smooth",
+        "crn-unit", "crn-method", "crn-radius", "crn-smooth",
         "crn-tl", "crn-tr", "crn-br", "crn-bl",
         "crn-target", "crn-apply-mode", "crn-min-angle", "crn-max-angle"
       ]);
@@ -356,7 +192,8 @@
 
     try {
       var savedStyle = localStorage.getItem(STYLE_KEY);
-      if (savedStyle && STYLE_LABELS[savedStyle]) currentStyle = savedStyle;
+      if (savedStyle && VALID_STYLES[savedStyle]) currentStyle = savedStyle;
+      if (localStorage.getItem(LINK_KEY) === "false") isLinked = false;
     } catch (e) {}
 
     if (elUnit) {
@@ -370,104 +207,79 @@
       });
     });
 
+    if (btnLink) {
+      btnLink.addEventListener("click", function () {
+        setLinked(!isLinked);
+      });
+    }
+
+    if (btnOpts && elOptsGroup) {
+      btnOpts.addEventListener("click", function () {
+        var open = elOptsGroup.hidden;
+        elOptsGroup.hidden = !open;
+        btnOpts.setAttribute("aria-pressed", open ? "true" : "false");
+      });
+    }
+
+    if (btnPill) {
+      btnPill.addEventListener("click", function () {
+        if (elUnit) {
+          elUnit.value = "%";
+          if (elUnit._syncCustomTrigger) elUnit._syncCustomTrigger();
+        }
+        currentUnit = "%";
+        if (elRadius) elRadius.value = "100";
+        setLinked(true);
+        runApply(btnPill);
+      });
+    }
+
     patternBtns.forEach(function (b) {
       b.addEventListener("click", function () {
         applyCornerPattern(b.getAttribute("data-crn-pattern"));
       });
     });
 
-    quickRadiusBtns.forEach(function (b) {
-      b.addEventListener("click", function () {
-        var val = b.getAttribute("data-crn-quick");
-        if (val === "pill") {
-          applyCornerPattern("pill");
-          return;
-        }
-        if (elRadius) elRadius.value = val;
-        if (elLinked && elLinked.checked) syncLinkState();
-        else if (elLinked) {
-          elLinked.checked = true;
-          syncLinkState();
-        }
-        renderPreview();
-      });
-    });
-
-    if (elLinked) {
-      elLinked.addEventListener("change", function () {
-        syncLinkState();
-        renderPreview();
-      });
-    }
-
     if (elRadius) {
       elRadius.addEventListener("input", function () {
-        if (elLinked && elLinked.checked) syncLinkState();
-        schedulePreview();
-      });
-    }
-
-    [elTL, elTR, elBR, elBL].forEach(function (inp) {
-      if (!inp) return;
-      inp.addEventListener("input", function () {
-        if (elLinked && elLinked.checked) {
-          elLinked.checked = false;
-          syncLinkState();
+        if (isLinked) {
+          if (elTL) elTL.value = elRadius.value;
+          if (elTR) elTR.value = elRadius.value;
+          if (elBR) elBR.value = elRadius.value;
+          if (elBL) elBL.value = elRadius.value;
         }
-        schedulePreview();
-      });
-    });
-
-    [elSmooth, elMinAngle, elMaxAngle].forEach(function (inp) {
-      if (inp) inp.addEventListener("input", schedulePreview);
-    });
-
-    [elMethod, elTarget, elApplyMode].forEach(function (sel) {
-      if (sel) sel.addEventListener("change", renderPreview);
-    });
-
-    if (btnInspect) {
-      btnInspect.addEventListener("click", function () {
-        evalHost("Artis_Corners_inspect", [], btnInspect, function (res) {
-          if (res.data && elLiveSummary) {
-            var w = fromPt(res.data.widthPt, currentUnit === "%" ? "mm" : currentUnit);
-            var h = fromPt(res.data.heightPt, currentUnit === "%" ? "mm" : currentUnit);
-            var u = (currentUnit === "%") ? "mm" : currentUnit;
-            elLiveSummary.textContent = res.data.paths + " path(s) · " + w + "×" + h + u +
-              (res.data.reeditable ? " · Re-editable" : "");
-          }
-        });
       });
     }
 
+    // Pressing Enter in any radius/smooth input applies immediately
+    [elRadius, elSmooth, elTL, elTR, elBR, elBL].forEach(function (inp) {
+      if (!inp) return;
+      inp.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          inp.blur();
+          runApply(btnApply);
+        }
+      });
+    });
+
+    if (btnApply) btnApply.addEventListener("click", function () { runApply(btnApply); });
+    if (btnReset) btnReset.addEventListener("click", function () { evalHost("Artis_Corners_reset", [], btnReset); });
     if (btnSample) {
       btnSample.addEventListener("click", function () {
         evalHost("Artis_Corners_inspect", [], btnSample, function (res) {
           if (res.data && res.data.sampleOpts) {
             loadSampledOpts(res.data.sampleOpts);
-            showToast("Sampled corner style from selection.", "success");
+            showToast("Sampled corner style.", "success");
           } else {
-            showToast("Selected path has no Artis corner history to sample.", "warning");
+            showToast("No saved Artis corner style on selection.", "warning");
           }
         }, true);
       });
     }
 
-    if (btnApply) {
-      btnApply.addEventListener("click", function () {
-        evalHost("Artis_Corners_apply", [getPayload()], btnApply);
-      });
-    }
-
-    if (btnReset) {
-      btnReset.addEventListener("click", function () {
-        evalHost("Artis_Corners_reset", [], btnReset);
-      });
-    }
-
     setStyle(currentStyle);
-    syncLinkState();
-    renderPreview();
+    setLinked(isLinked);
   }
 
   init();
