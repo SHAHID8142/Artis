@@ -75,6 +75,18 @@ function _err(message, warnings, data) {
   return _res(false, message, warnings, data);
 }
 
+/* Return keyboard focus to active Illustrator document (used on Windows CEP) */
+function Artis_returnFocus() {
+  try {
+    if (app.documents.length > 0) {
+      app.activeDocument.activate();
+    }
+    return _ok("", [], null);
+  } catch (e) {
+    return _ok("", [], null);
+  }
+}
+
 /* ============================================================================
  * 2. PRECONDITIONS & ILLUSTRATOR DOM UTILITIES
  * ========================================================================== */

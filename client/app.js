@@ -12,6 +12,85 @@
   };
 
   var cs = new CSInterface();
+  var isWindows = /win/i.test((cs.getOSInformation && cs.getOSInformation()) || navigator.platform || navigator.userAgent || "");
+  var returnFocusTimer = null;
+  var keyInterestInputMode = false;
+
+  var WIN_TEXT_KEY_INTEREST = JSON.stringify([
+    { keyCode: 8 },                      // Backspace
+    { keyCode: 13 },                     // Enter
+    { keyCode: 27 },                     // Escape
+    { keyCode: 35 },                     // End
+    { keyCode: 36 },                     // Home
+    { keyCode: 37 },                     // ArrowLeft
+    { keyCode: 38 },                     // ArrowUp
+    { keyCode: 39 },                     // ArrowRight
+    { keyCode: 40 },                     // ArrowDown
+    { keyCode: 46 },                     // Delete
+    { keyCode: 65, ctrlKey: true },      // Ctrl+A
+    { keyCode: 67, ctrlKey: true },      // Ctrl+C
+    { keyCode: 86, ctrlKey: true },      // Ctrl+V
+    { keyCode: 88, ctrlKey: true },      // Ctrl+X
+    { keyCode: 89, ctrlKey: true },      // Ctrl+Y
+    { keyCode: 90, ctrlKey: true }       // Ctrl+Z
+  ]);
+
+  function isTextEditable(el) {
+    if (!el || el.nodeType !== 1) return false;
+    var tag = el.tagName;
+    if (tag === "TEXTAREA") return true;
+    if (tag === "INPUT") {
+      var t = (el.type || "text").toLowerCase();
+      return t !== "checkbox" && t !== "radio" && t !== "button" && t !== "submit" && t !== "reset" && t !== "file";
+    }
+    return !!el.isContentEditable;
+  }
+
+  function setWinKeyInterest(forInput) {
+    if (!isWindows || !cs.isInCEP()) return;
+    if (keyInterestInputMode === !!forInput) return;
+    keyInterestInputMode = !!forInput;
+    try {
+      cs.registerKeyEventsInterest(keyInterestInputMode ? WIN_TEXT_KEY_INTEREST : "[]");
+    } catch (e) {}
+  }
+
+  function cancelReturnHostFocus() {
+    if (returnFocusTimer) {
+      clearTimeout(returnFocusTimer);
+      returnFocusTimer = null;
+    }
+  }
+
+  function returnHostFocusNow() {
+    cancelReturnHostFocus();
+    if (!isWindows || !cs.isInCEP()) return;
+    if (isBusy || openDropdownState || isTextEditable(document.activeElement)) return;
+    if (document.activeElement && document.activeElement !== document.body && typeof document.activeElement.blur === "function") {
+      document.activeElement.blur();
+    }
+    try {
+      cs.evalScript("Artis_returnFocus()");
+    } catch (e) {}
+  }
+
+  function scheduleReturnHostFocus(delayMs) {
+    if (!isWindows || !cs.isInCEP()) return;
+    cancelReturnHostFocus();
+    returnFocusTimer = setTimeout(function () {
+      returnFocusTimer = null;
+      if (!document.hasFocus()) return;
+      returnHostFocusNow();
+    }, typeof delayMs === "number" ? delayMs : 60);
+  }
+
+  function disableNonTextTabStops() {
+    var nodes = document.querySelectorAll("button, summary, input[type='checkbox'], input[type='radio'], select.is-enhanced");
+    for (var i = 0; i < nodes.length; i++) {
+      nodes[i].tabIndex = -1;
+    }
+  }
+
   var shell = document.querySelector(".native-shell");
   var toastStack = document.getElementById("artis-toast-stack");
   var tooltipEl = document.getElementById("artis-tooltip");
@@ -91,6 +170,7 @@
 
       if (!rawResult || rawResult === "EvalScript error.") {
         showToast("Illustrator could not run that command.", "error");
+        scheduleReturnHostFocus(40);
         return;
       }
 
@@ -114,6 +194,7 @@
       } catch (e) {
         if (!quiet) showToast(String(rawResult), "idle");
       }
+      scheduleReturnHostFocus(40);
     });
   }
 
@@ -535,34 +616,71 @@
     });
   }
 
-  /* Keep non-text controls from holding keyboard focus (never block text/number inputs!) */
+  /* Keep non-text controls from holding keyboard focus (never block text/number inputs or drag handles!) */
   document.addEventListener("mousedown", function (e) {
-    if (e.target.closest("input:not([type='checkbox']):not([type='radio']), textarea, select, [contenteditable]")) {
+    cancelReturnHostFocus();
+    if (e.target.closest("input:not([type='checkbox']):not([type='radio']), textarea, select, [contenteditable], .group-drag-handle")) {
       return;
     }
-    if (e.target.closest("button, label, input[type='checkbox']")) {
-      e.preventDefault();
+    e.preventDefault();
+  });
+
+  document.addEventListener("mouseup", function (e) {
+    if (e.target.closest("input:not([type='checkbox']):not([type='radio']), textarea, select, [contenteditable], .group-drag-handle, .artis-select-trigger, .artis-dropdown-menu")) {
+      return;
     }
+    scheduleReturnHostFocus(60);
+  });
+
+  document.addEventListener("focusin", function (e) {
+    if (isTextEditable(e.target)) {
+      cancelReturnHostFocus();
+      setWinKeyInterest(true);
+    }
+  });
+
+  document.addEventListener("focusout", function () {
+    setTimeout(function () {
+      if (!isTextEditable(document.activeElement)) {
+        setWinKeyInterest(false);
+        scheduleReturnHostFocus(40);
+      }
+    }, 0);
+  });
+
+  window.addEventListener("blur", function () {
+    cancelReturnHostFocus();
   });
 
   document.addEventListener("change", function (e) {
     if (e.target && (e.target.tagName === "SELECT" || e.target.type === "checkbox")) {
       e.target.blur();
+      scheduleReturnHostFocus(60);
     }
   });
 
   document.addEventListener("mouseleave", function () {
     var active = document.activeElement;
-    if (active && active.tagName !== "INPUT" && active.tagName !== "SELECT" && active.tagName !== "TEXTAREA") {
+    if (active && !isTextEditable(active) && active.tagName !== "SELECT") {
       active.blur();
+      scheduleReturnHostFocus(20);
     }
   });
 
   document.addEventListener("keydown", function (e) {
-    if ((e.key === "Enter" || e.key === "Escape") && document.activeElement && (document.activeElement.tagName === "INPUT" || document.activeElement.tagName === "TEXTAREA")) {
-      document.activeElement.blur();
+    if (e.key === "Tab" && !isTextEditable(document.activeElement)) {
+      e.preventDefault();
+      if (document.activeElement && document.activeElement !== document.body && typeof document.activeElement.blur === "function") {
+        document.activeElement.blur();
+      }
+      returnHostFocusNow();
+      return;
     }
-  });
+    if ((e.key === "Enter" || e.key === "Escape") && isTextEditable(document.activeElement)) {
+      document.activeElement.blur();
+      scheduleReturnHostFocus(20);
+    }
+  }, true);
 
   /* ========================================================================
    * 6. VIEWPORT-AWARE CUSTOM DROPDOWNS (ESCAPES PANEL CLIPPING)
@@ -581,6 +699,7 @@
       openDropdownState.trigger.blur();
     }
     openDropdownState = null;
+    scheduleReturnHostFocus(40);
   }
 
   function positionDropdownMenu(menu, trigger) {
@@ -1058,6 +1177,11 @@
   }
   initCustomDropdowns();
   initNumericSteppers();
+  disableNonTextTabStops();
+  if (isWindows && cs.isInCEP()) {
+    keyInterestInputMode = true; // force initial sync to []
+    setWinKeyInterest(false);
+  }
   initPersistedControls([
     "export-format", "export-prefix", "export-scale", "export-active-only",
     "ch-c", "ch-m", "ch-y", "ch-k", "cmyk-mode", "cmyk-mix", "cmyk-scope",

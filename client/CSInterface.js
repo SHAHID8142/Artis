@@ -61,5 +61,19 @@
     return "";
   };
 
+  CSInterface.prototype.getOSInformation = function () {
+    if (global.__adobe_cep__ && typeof global.__adobe_cep__.getOSInformation === "function") {
+      return global.__adobe_cep__.getOSInformation();
+    }
+    return navigator.userAgent || "";
+  };
+
+  CSInterface.prototype.registerKeyEventsInterest = function (keyEventsInterest) {
+    if (global.__adobe_cep__ && typeof global.__adobe_cep__.registerKeyEventsInterest === "function") {
+      return global.__adobe_cep__.registerKeyEventsInterest(keyEventsInterest);
+    }
+    return null;
+  };
+
   global.CSInterface = CSInterface;
 })(window);
