@@ -709,6 +709,24 @@ textarea {
   color: var(--text-muted);
   flex-shrink: 0;
 }
+.toast-warn-badge {
+  appearance: none;
+  border: 1px solid rgba(217, 160, 75, 0.55);
+  background: rgba(217, 160, 75, 0.16);
+  color: #d9a04b;
+  border-radius: 2px;
+  font-family: inherit;
+  font-size: 9px;
+  font-weight: 600;
+  height: 14px;
+  padding: 0 4px;
+  line-height: 12px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.toast-warn-badge:hover {
+  background: rgba(217, 160, 75, 0.28);
+}
 .toast-action-btn {
   appearance: none;
   border: 1px solid var(--border-btn);

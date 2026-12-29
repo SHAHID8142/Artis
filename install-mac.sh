@@ -16,8 +16,8 @@ if [ -f "$SOURCE_DIR/.debug" ]; then
   cp "$SOURCE_DIR/.debug" "$TARGET_DIR/"
 fi
 
-# Enable PlayerDebugMode across CSXS 5 through 12 for any Illustrator CC version
-for v in 5 6 7 8 9 10 11 12; do
+# Enable PlayerDebugMode across CSXS 5 through 15 for any Illustrator CC version
+for v in 5 6 7 8 9 10 11 12 13 14 15; do
   defaults write "com.adobe.CSXS.$v" PlayerDebugMode 1
 done
 

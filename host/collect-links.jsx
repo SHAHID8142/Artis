@@ -1060,6 +1060,32 @@ function Artis_CollectLinks_finalize(wasCancelled) {
     } catch (eOrph) {}
   }
 
+  // Collect live font inventory for Links_Report.txt (helps avoid missing fonts on other stations)
+  var fontList = [];
+  if (job.cfg.writeReport && !wasCancelled && folderPath && job.linksFolder && job.linksFolder.exists) {
+    try {
+      var seenFonts = {};
+      var tfs = job.doc.textFrames;
+      for (var fi = 0; fi < tfs.length; fi++) {
+        try {
+          var tfObj = tfs[fi];
+          var ranges = tfObj.textRanges;
+          var step = ranges.length > 200 ? Math.ceil(ranges.length / 200) : 1;
+          for (var ri = 0; ri < ranges.length; ri += step) {
+            try {
+              var font = ranges[ri].characterAttributes.textFont;
+              if (font && font.name && !seenFonts[font.name]) {
+                seenFonts[font.name] = true;
+                fontList.push((font.family || font.name) + " (" + font.name + ")");
+              }
+            } catch (eChar) {}
+          }
+        } catch (eTf) {}
+      }
+      fontList.sort();
+    } catch (eFonts) {}
+  }
+
   // Optional UTF-8 manifest report
   if (job.cfg.writeReport && !wasCancelled && folderPath && job.linksFolder.exists) {
     try {
@@ -1073,6 +1099,10 @@ function Artis_CollectLinks_finalize(wasCancelled) {
         if (job.rgbFolder.exists) repFile.writeln("RGB Backups: " + job.rgbFolder.fsName);
         repFile.writeln("---");
         for (var i = 0; i < job.report.length; i++) repFile.writeln(job.report[i]);
+        if (fontList.length > 0) {
+          repFile.writeln("--- LIVE FONTS USED (" + fontList.length + ") ---");
+          for (var fl = 0; fl < fontList.length; fl++) repFile.writeln("FONT | " + fontList[fl]);
+        }
         if (orphanFiles.length > 0) {
           repFile.writeln("--- UNUSED / ORPHAN FILES IN _LINKS (" + orphanFiles.length + ") ---");
           for (var u = 0; u < orphanFiles.length; u++) repFile.writeln("UNUSED | " + orphanFiles[u]);

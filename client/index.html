@@ -19,7 +19,7 @@
   <div class="native-shell">
     <!-- Native Illustrator-style Tab Strip -->
     <header class="native-tab-strip">
-      <span class="brand-mini" aria-label="Artis">
+      <span class="brand-mini" aria-label="Artis" data-tip="Artis v2.0.0">
         <svg class="brand-mark-svg" viewBox="0 0 36 36" role="img" aria-label="Artis">
           <path d="M2 34 L12.5 4.5 C13.3 2.3 15.1 1 17.2 1 C19.3 1 21.1 2.3 21.9 4.5 L32.5 34 L25.6 34 L17.2 9.5 L8.8 34 Z" fill="currentColor"/>
           <path d="M1.5 34 C9.5 23.5 21 19 33.5 18.2 C23 21.5 14 27 8.5 34 Z" fill="#f26711"/>
@@ -843,7 +843,7 @@
             <span class="swatch-tag" id="forma-summary"></span>
             <button type="button" class="btn btn-outline" id="btn-forma-dummy" data-tip="Export A4 wireframe Folding Dummy PDF">Dummy PDF</button>
             <button type="button" class="btn btn-outline btn-accent" id="btn-forma-generate" data-tip="Generate imposed CMYK press sheets in Illustrator">Impose</button>
-            <button type="button" class="btn btn-outline" id="btn-forma-cancel" disabled>Cancel</button>
+            <button type="button" class="btn btn-outline" id="btn-forma-cancel" data-allow-busy="true" disabled>Cancel</button>
             <span class="swatch-tag" id="forma-progress"></span>
           </div>
         </div>
@@ -855,6 +855,9 @@
             <select class="select" id="forma-team-profile" aria-label="Team presets"></select>
             <button type="button" class="btn btn-outline" id="btn-forma-save-profile">Save</button>
             <button type="button" class="btn btn-outline" id="btn-forma-del-profile">Del</button>
+            <button type="button" class="btn btn-outline" id="btn-forma-export-presets" data-tip="Export custom presets to Desktop JSON">Exp</button>
+            <button type="button" class="btn btn-outline" id="btn-forma-import-presets" data-tip="Import custom presets JSON">Imp</button>
+            <input type="file" id="forma-import-presets-file" accept=".json" hidden />
             <select class="select" id="forma-plate-preset" aria-label="CTP Plate preset"></select>
             <select class="select" id="forma-fold-variant" aria-label="Fold variant">
               <option value="head_to_head">Head-to-Head</option>

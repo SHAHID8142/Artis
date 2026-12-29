@@ -533,8 +533,8 @@ function Artis_Corners_inspect() {
   try {
     if (app.documents.length === 0) return _err("No open document.");
     var doc = app.activeDocument;
-    if (!doc.selection || doc.selection.length === 0) {
-      return _err("Select one or more vector paths first.");
+    if (!doc.selection || doc.selection.typename === "TextRange" || doc.selection.length === 0) {
+      return _err("Select one or more vector paths first (exit text editing).");
     }
 
     var paths = [];
@@ -595,8 +595,8 @@ function Artis_Corners_apply(opts) {
   try {
     if (app.documents.length === 0) return _err("No open document.");
     var doc = app.activeDocument;
-    if (!doc.selection || doc.selection.length === 0) {
-      return _err("Select one or more vector paths first.");
+    if (!doc.selection || doc.selection.typename === "TextRange" || doc.selection.length === 0) {
+      return _err("Select one or more vector paths first (exit text editing).");
     }
 
     var o = opts || {};
@@ -751,8 +751,8 @@ function Artis_Corners_reset() {
   try {
     if (app.documents.length === 0) return _err("No open document.");
     var doc = app.activeDocument;
-    if (!doc.selection || doc.selection.length === 0) {
-      return _err("Select one or more vector paths first.");
+    if (!doc.selection || doc.selection.typename === "TextRange" || doc.selection.length === 0) {
+      return _err("Select one or more vector paths first (exit text editing).");
     }
 
     var paths = [];

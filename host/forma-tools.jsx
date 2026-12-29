@@ -175,6 +175,26 @@ function _formaFindDocByName(name) {
   return null;
 }
 
+function _formaCopyLayerItemsToGroup(lyr, searchRect, grp) {
+  var count = 0;
+  if (!lyr || !lyr.visible || lyr.locked) return 0;
+  for (var p = lyr.pageItems.length - 1; p >= 0; p--) {
+    var it = lyr.pageItems[p];
+    if (_formaItemIntersectsRect(it, searchRect)) {
+      try {
+        it.duplicate(grp, ElementPlacement.PLACEATBEGINNING);
+        count++;
+      } catch (dupErr) {}
+    }
+  }
+  if (lyr.layers && lyr.layers.length > 0) {
+    for (var s = lyr.layers.length - 1; s >= 0; s--) {
+      count += _formaCopyLayerItemsToGroup(lyr.layers[s], searchRect, grp);
+    }
+  }
+  return count;
+}
+
 function _formaPlaceSlotFromAi(srcDoc, pageNum, targetDoc, pagesLayer, abRect, slot) {
   var srcIdx = pageNum - 1;
   if (srcIdx < 0 || srcIdx >= srcDoc.artboards.length) return;
@@ -186,17 +206,7 @@ function _formaPlaceSlotFromAi(srcDoc, pageNum, targetDoc, pagesLayer, abRect, s
   var grp = pagesLayer.groupItems.add();
   var itemsCopied = 0;
   for (var l = srcDoc.layers.length - 1; l >= 0; l--) {
-    var lyr = srcDoc.layers[l];
-    if (!lyr.visible || lyr.locked) continue;
-    for (var p = lyr.pageItems.length - 1; p >= 0; p--) {
-      var it = lyr.pageItems[p];
-      if (_formaItemIntersectsRect(it, searchRect)) {
-        try {
-          it.duplicate(grp, ElementPlacement.PLACEATBEGINNING);
-          itemsCopied++;
-        } catch (dupErr) {}
-      }
-    }
+    itemsCopied += _formaCopyLayerItemsToGroup(srcDoc.layers[l], searchRect, grp);
   }
   if (itemsCopied === 0) {
     grp.remove();
@@ -497,5 +507,18 @@ function Artis_Forma_finalizeBatch(token) {
     return _ok("Forma imposition complete (" + ctx.targetDoc.name + ").");
   } catch (e) {
     return _err("Finalize forma failed: " + e.message);
+  }
+}
+
+function Artis_Forma_cancelBatch(token) {
+  try {
+    var ctx = token ? _artisFormaDocs[token] : null;
+    if (ctx) {
+      try { if (ctx.marksLayer) ctx.marksLayer.locked = true; } catch (e1) {}
+      delete _artisFormaDocs[token];
+    }
+    return _ok("Forma imposition cancelled.");
+  } catch (e) {
+    return _ok("Forma imposition cancelled.");
   }
 }

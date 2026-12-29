@@ -21,8 +21,8 @@ if (Test-Path (Join-Path $sourceDir ".debug")) {
     Copy-Item -Path (Join-Path $sourceDir ".debug") -Destination $targetDir -Force
 }
 
-# Enable PlayerDebugMode across CSXS 5 through 12 so unsigned extensions load in any Illustrator CC version
-5..12 | ForEach-Object {
+# Enable PlayerDebugMode across CSXS 5 through 15 so unsigned extensions load in any Illustrator CC version
+5..15 | ForEach-Object {
     $regPath = "HKCU:\Software\Adobe\CSXS.$_"
     if (-not (Test-Path $regPath)) {
         New-Item -Path $regPath -Force | Out-Null

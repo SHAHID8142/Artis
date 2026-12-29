@@ -4,6 +4,29 @@
  * ========================================================================== */
 
 var _artisPreflightCache = {};
+var _artisPreflightLastOpts = { minPpi: 300, hairlinePt: 0.25 };
+
+function _artisSafeDocParent(doc) {
+  try {
+    if (doc && doc.fullName && doc.fullName.parent && doc.fullName.parent.exists) {
+      return doc.fullName.parent;
+    }
+  } catch (e) {}
+  try {
+    if (doc && doc.path && doc.path.exists) return doc.path;
+  } catch (e2) {}
+  return null;
+}
+
+function _artisCenterViewOnSelection(doc) {
+  try {
+    if (!doc || !doc.selection || !doc.selection.length) return;
+    var sb = _getSelectionBounds(doc.selection);
+    var v = doc.views[0];
+    if (!v) return;
+    v.centerPoint = [(sb[0] + sb[2]) * 0.5, (sb[1] + sb[3]) * 0.5];
+  } catch (e) {}
+}
 
 /* ----------------------------------------------------------------------------
  * 1. CLIENT PROOF & DIMENSION GENERATOR (Artis_ClientProof_*)
@@ -74,10 +97,12 @@ function Artis_ClientProof_generate(opts) {
     var scope = o.scope || "artboard";
     var autoClean = (o.autoClean !== false && o.autoClean !== "false");
     var profileName = o.profileName || "Custom";
+    var bleedMm = (typeof o.bleed === "number" && !isNaN(o.bleed)) ? o.bleed : (parseFloat(o.bleed) || 0);
 
     var exportFolder = null;
-    if (doc.fullName && doc.fullName.parent && doc.fullName.parent.exists) {
-      exportFolder = new Folder(doc.fullName.parent.fsName + "/Proofs");
+    var docParent = _artisSafeDocParent(doc);
+    if (docParent) {
+      exportFolder = new Folder(docParent.fsName + "/Proofs");
       if (!exportFolder.exists) exportFolder.create();
     } else {
       exportFolder = Folder.selectDialog("Select folder to save Client Proof");
@@ -87,8 +112,13 @@ function Artis_ClientProof_generate(opts) {
     var abIdx = doc.artboards.getActiveArtboardIndex();
     var abRect = doc.artboards[abIdx].artboardRect;
     var bounds = abRect;
-    if (scope === "selection" && doc.selection && doc.selection.length > 0) {
-      bounds = _getSelectionBounds(doc.selection);
+    var warnings = [];
+    if (scope === "selection") {
+      if (doc.selection && doc.selection.typename !== "TextRange" && doc.selection.length > 0) {
+        bounds = _getSelectionBounds(doc.selection);
+      } else {
+        warnings.push("Nothing selected; dimensioned active artboard instead.");
+      }
     }
 
     var left = bounds[0], top = bounds[1], right = bounds[2], bottom = bounds[3];
@@ -156,31 +186,33 @@ function Artis_ClientProof_generate(opts) {
       ("0" + now.getDate()).slice(-2);
     var colorMode = (doc.documentColorSpace === DocumentColorSpace.CMYK) ? "CMYK" : "RGB";
     var docTitle = doc.name.replace(/\.[^\.]+$/, "");
+    var bleedNote = (bleedMm > 0) ? ("  |  Bleed " + bleedMm + "mm") : "";
     var infoText = docTitle + "  |  " + wVal + " x " + hVal + " " + unitInfo.label +
-      "  |  " + colorMode + "  |  " + profileName + "  |  " + dateStr;
+      bleedNote + "  |  " + colorMode + "  |  " + profileName + "  |  " + dateStr;
 
     var barH = fontSize * 1.9;
     var barTop = bottom - offset * 0.6;
-    var barRect = proofLayer.pathItems.rectangle(barTop, left, Math.max(wPt, 200), barH);
+    var infoFrame = proofLayer.textFrames.add();
+    infoFrame.contents = infoText;
+    infoFrame.textRange.characterAttributes.size = fontSize * 0.85;
+    infoFrame.textRange.characterAttributes.fillColor = dimColor;
+
+    var barW = Math.max(wPt, infoFrame.width + 14, 200);
+    var barRect = proofLayer.pathItems.rectangle(barTop, left, barW, barH);
     barRect.filled = true;
     barRect.fillColor = bgColor;
     barRect.stroked = true;
     barRect.strokeColor = dimColor;
     barRect.strokeWidth = strokeW * 0.6;
-
-    var infoFrame = proofLayer.textFrames.add();
-    infoFrame.contents = infoText;
-    infoFrame.textRange.characterAttributes.size = fontSize * 0.85;
-    infoFrame.textRange.characterAttributes.fillColor = dimColor;
+    infoFrame.move(barRect, ElementPlacement.PLACEBEFORE);
     infoFrame.left = left + 6;
     infoFrame.top = barTop - (barH - infoFrame.height) / 2;
 
-    // Temporarily expand active artboard slightly to include dimensions + footer
-    var pad = offset + fontSize * 2.4;
+    // Temporarily expand active artboard to include dimensions + full footer bar (even on small stickers)
     doc.artboards[abIdx].artboardRect = [
       Math.min(abRect[0], left - 6),
-      Math.max(abRect[1], topY + fontSize + 8),
-      Math.max(abRect[2], rightX + hLabel.width + 10),
+      Math.max(abRect[1], topY + wLabel.height + 8),
+      Math.max(abRect[2], rightX + hLabel.width + 10, left + barW + 6),
       Math.min(abRect[3], barTop - barH - 6)
     ];
 
@@ -213,7 +245,7 @@ function Artis_ClientProof_generate(opts) {
     }
 
     _refocusDoc(doc);
-    return _ok("Exported client proof: " + outFile.name + (autoClean ? " (ARTIS_PROOF cleaned)." : " (ARTIS_PROOF kept)."), [], {
+    return _ok("Exported client proof: " + outFile.name + (autoClean ? " (ARTIS_PROOF cleaned)." : " (ARTIS_PROOF kept)."), warnings, {
       path: outFile.fsName,
       folder: exportFolder.fsName
     });
@@ -298,9 +330,12 @@ function _artisScanItem(item, minPpi, hairlinePt, buckets) {
       buckets.smallDarkNoOverprint.push(item);
     }
   } else if (t === "PlacedItem") {
-    if (!item.file || !item.file.exists) {
+    var pf = null;
+    var pExists = false;
+    try { pf = item.file; pExists = !!(pf && pf.exists); } catch (ePf) { pExists = false; }
+    if (!pExists) {
       buckets.missingLinks.push(item);
-    } else {
+    } else if (!/\.(pdf|ai|eps|svg)$/i.test(String(pf.name || ""))) {
       var ppi = _getRasterItemPPI(app.activeDocument, item);
       if (ppi < minPpi) buckets.lowPpi.push(item);
     }
@@ -308,6 +343,50 @@ function _artisScanItem(item, minPpi, hairlinePt, buckets) {
     var rPpi = _getRasterItemPPI(app.activeDocument, item);
     if (rPpi < minPpi) buckets.lowPpi.push(item);
   }
+}
+
+function _artisScanLayerTree(layer, minPpi, hairlinePt, buckets) {
+  if (!layer || layer.locked || !layer.visible) return;
+  for (var p = 0; p < layer.pageItems.length; p++) {
+    _artisScanItem(layer.pageItems[p], minPpi, hairlinePt, buckets);
+  }
+  if (layer.layers && layer.layers.length > 0) {
+    for (var s = 0; s < layer.layers.length; s++) {
+      _artisScanLayerTree(layer.layers[s], minPpi, hairlinePt, buckets);
+    }
+  }
+}
+
+function _artisPopulatePreflightCache(doc, minPpi, hairlinePt, warnings) {
+  var buckets = {
+    nonCmykColors: [],
+    lowPpi: [],
+    missingLinks: [],
+    liveText: [],
+    hairlines: [],
+    smallDarkNoOverprint: []
+  };
+  var hasSel = (doc.selection && doc.selection.typename !== "TextRange" && doc.selection.length > 0);
+  if (hasSel) {
+    for (var i = 0; i < doc.selection.length; i++) {
+      _artisScanItem(doc.selection[i], minPpi, hairlinePt, buckets);
+    }
+  } else {
+    var skippedLayers = 0;
+    for (var l = 0; l < doc.layers.length; l++) {
+      if (doc.layers[l].locked || !doc.layers[l].visible) {
+        skippedLayers++;
+        continue;
+      }
+      _artisScanLayerTree(doc.layers[l], minPpi, hairlinePt, buckets);
+    }
+    if (skippedLayers > 0 && warnings) {
+      warnings.push("Skipped " + skippedLayers + " locked or hidden layer(s).");
+    }
+  }
+  _artisPreflightCache = buckets;
+  _artisPreflightLastOpts = { minPpi: minPpi, hairlinePt: hairlinePt };
+  return { scope: hasSel ? "selection" : "document", buckets: buckets };
 }
 
 function Artis_Preflight_scan(opts) {
@@ -319,22 +398,8 @@ function Artis_Preflight_scan(opts) {
     var minPpi = Math.max(72, Number(o.minPpi) || 300);
     var hairlinePt = Math.max(0.05, Number(o.hairlinePt) || 0.25);
     var warnings = [];
-    var target = _collectEditableRoots(doc, warnings, "auto");
-
-    var buckets = {
-      nonCmykColors: [],
-      lowPpi: [],
-      missingLinks: [],
-      liveText: [],
-      hairlines: [],
-      smallDarkNoOverprint: []
-    };
-
-    for (var i = 0; i < target.roots.length; i++) {
-      _artisScanItem(target.roots[i], minPpi, hairlinePt, buckets);
-    }
-
-    _artisPreflightCache = buckets;
+    var scanRes = _artisPopulatePreflightCache(doc, minPpi, hairlinePt, warnings);
+    var buckets = scanRes.buckets;
     var isRgbMode = (doc.documentColorSpace !== DocumentColorSpace.CMYK);
 
     var issues = [
@@ -354,7 +419,7 @@ function Artis_Preflight_scan(opts) {
     return _ok(
       totalIssues === 0 ? "Preflight clean (0 issues)." : "Preflight found " + totalIssues + " issue(s).",
       warnings,
-      { scope: target.scope, issues: issues, total: totalIssues }
+      { scope: scanRes.scope, issues: issues, total: totalIssues }
     );
   } catch (e) {
     return _err("Preflight scan failed: " + e.message);
@@ -379,8 +444,9 @@ function Artis_Preflight_selectIssue(issueKey) {
         }
       } catch (e1) {}
     }
+    _artisCenterViewOnSelection(doc);
     _refocusDoc(doc);
-    return _ok("Selected " + valid.length + " item(s).");
+    return _ok("Selected & located " + valid.length + " item(s).");
   } catch (e) {
     return _err("Could not select issue items: " + e.message);
   }
@@ -430,7 +496,13 @@ function Artis_Preflight_fixIssue(issueKey, opts) {
     var doc = _requireDoc();
     if (!doc) return _err("Open a document first.");
     var o = opts || {};
-    var hairlinePt = Math.max(0.05, Number(o.hairlinePt) || 0.25);
+    var minPpi = Math.max(72, Number(o.minPpi) || _artisPreflightLastOpts.minPpi || 300);
+    var hairlinePt = Math.max(0.05, Number(o.hairlinePt) || _artisPreflightLastOpts.hairlinePt || 0.25);
+
+    // Auto-populate cache if Fix All was clicked before Scan
+    if (!_artisPreflightCache || !_artisPreflightCache.nonCmykColors) {
+      _artisPopulatePreflightCache(doc, minPpi, hairlinePt, null);
+    }
     var fixed = 0;
 
     if (issueKey === "colorMode" || issueKey === "all") {
@@ -491,6 +563,36 @@ function _artisItemIntersectsAnyArtboard(item, doc) {
   return false;
 }
 
+function _artisCopyLayerTree(srcLyr, dstParent, doCleanLayers) {
+  if (!srcLyr) return;
+  if (doCleanLayers && !srcLyr.visible) return;
+  var wasLocked = !!srcLyr.locked;
+  if (wasLocked) { try { srcLyr.locked = false; } catch (el) {} }
+  try {
+    var dstLyr = dstParent.layers.add();
+    dstLyr.name = srcLyr.name;
+    dstLyr.visible = srcLyr.visible;
+    for (var p = srcLyr.pageItems.length - 1; p >= 0; p--) {
+      var srcItem = srcLyr.pageItems[p];
+      if (doCleanLayers && srcItem.hidden) continue;
+      var itemWasLocked = !!srcItem.locked;
+      if (itemWasLocked) { try { srcItem.locked = false; } catch (eil) {} }
+      try {
+        srcItem.duplicate(dstLyr, ElementPlacement.PLACEATBEGINNING);
+      } catch (dupErr) {} finally {
+        if (itemWasLocked) { try { srcItem.locked = true; } catch (eir) {} }
+      }
+    }
+    if (srcLyr.layers && srcLyr.layers.length > 0) {
+      for (var s = srcLyr.layers.length - 1; s >= 0; s--) {
+        _artisCopyLayerTree(srcLyr.layers[s], dstLyr, doCleanLayers);
+      }
+    }
+  } finally {
+    if (wasLocked) { try { srcLyr.locked = true; } catch (er) {} }
+  }
+}
+
 function Artis_PrintCopy_export(opts) {
   var copyDoc = null;
   try {
@@ -503,14 +605,16 @@ function Artis_PrintCopy_export(opts) {
     var doExpand = (o.expand !== false && o.expand !== "false");
     var doCleanLayers = (o.cleanLayers !== false && o.cleanLayers !== "false");
     var doTrimStray = (o.trimStray !== false && o.trimStray !== "false");
+    var bleedMm = Math.max(0, parseFloat(o.bleed) || 0);
 
     var isAi = (fmt === "AI");
     var ext = isAi ? ".ai" : ".pdf";
     var baseName = _sanitizeName(doc.name.replace(/\.[^\.]+$/, "")) + "_PRINT";
     var outFile = null;
 
-    if (doc.fullName && doc.fullName.parent && doc.fullName.parent.exists) {
-      outFile = new File(doc.fullName.parent.fsName + "/" + baseName + ext);
+    var docParent = _artisSafeDocParent(doc);
+    if (docParent) {
+      outFile = new File(docParent.fsName + "/" + baseName + ext);
     } else {
       outFile = File.saveDialog("Save Print Copy", isAi ? "*.ai" : "*.pdf");
       if (!outFile) return _ok("Print-copy export cancelled.");
@@ -526,24 +630,13 @@ function Artis_PrintCopy_export(opts) {
       nb.name = doc.artboards[a].name;
     }
 
-    // Duplicate layers & items (top-down order)
+    // Duplicate layers, sublayers & locked source artwork cleanly (top-down order)
     var defaultLayer = copyDoc.layers[0];
     for (var l = doc.layers.length - 1; l >= 0; l--) {
-      var srcLyr = doc.layers[l];
-      if (doCleanLayers && !srcLyr.visible) continue;
-      var dstLyr = copyDoc.layers.add();
-      dstLyr.name = srcLyr.name;
-      dstLyr.visible = srcLyr.visible;
-      for (var p = srcLyr.pageItems.length - 1; p >= 0; p--) {
-        var srcItem = srcLyr.pageItems[p];
-        if (doCleanLayers && srcItem.hidden) continue;
-        try {
-          srcItem.duplicate(dstLyr, ElementPlacement.PLACEATBEGINNING);
-        } catch (dupErr) {}
-      }
+      _artisCopyLayerTree(doc.layers[l], copyDoc, doCleanLayers);
     }
     try {
-      if (copyDoc.layers.length > 1 && defaultLayer.pageItems.length === 0) {
+      if (copyDoc.layers.length > 1 && defaultLayer.pageItems.length === 0 && defaultLayer.layers.length === 0) {
         defaultLayer.remove();
       }
     } catch (rmErr) {}
@@ -596,6 +689,13 @@ function Artis_PrintCopy_export(opts) {
       var pdfOpts = new PDFSaveOptions();
       pdfOpts.preserveEditability = false;
       pdfOpts.optimization = true;
+      if (bleedMm > 0) {
+        var bleedPt = bleedMm * (72 / 25.4);
+        try {
+          pdfOpts.bleedLink = true;
+          pdfOpts.bleedOffsetRect = [bleedPt, bleedPt, bleedPt, bleedPt];
+        } catch (eBleed) {}
+      }
       if (fmt === "PDFX1A") {
         pdfOpts.compatibility = PDFCompatibility.ACROBAT4;
         pdfOpts.pDFXStandard = PDFXStandard.PDFX1A2001;

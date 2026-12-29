@@ -437,16 +437,27 @@
     var activeToken = null;
     var embedPdf = elEmbedPdf ? elEmbedPdf.checked : false;
 
+    function abortRun(isError) {
+      if (elProgress) elProgress.textContent = isError ? "Error" : "Cancelled";
+      if (elBtnCancel) elBtnCancel.disabled = true;
+      var tok = activeToken;
+      activeToken = null;
+      if (tok) {
+        evalHost("Artis_Forma_cancelBatch", [tok], elBtnGenerate, function () {}, isError);
+      } else if (!isError) {
+        showToast("Forma imposition cancelled.", "warning");
+      }
+    }
+
     function nextStep() {
       if (cancelRequested) {
-        if (elProgress) elProgress.textContent = "Cancelled";
-        if (elBtnCancel) elBtnCancel.disabled = true;
-        showToast("Forma imposition cancelled.", "warning");
+        abortRun(false);
         return;
       }
       if (idx >= tasks.length) {
         if (elProgress) elProgress.textContent = "Done";
         if (elBtnCancel) elBtnCancel.disabled = true;
+        activeToken = null;
         return;
       }
       var t = tasks[idx++];
@@ -455,7 +466,7 @@
         evalHost("Artis_Forma_beginBatch", [{ sourceType: currentSource.type, artboards: t.batch }], elBtnGenerate, function (res) {
           activeToken = res.data ? res.data.token : null;
           nextStep();
-        }, true);
+        }, true, function () { abortRun(true); });
       } else if (t.type === "place") {
         if (elProgress) elProgress.textContent = "Forma " + t.forma.formaNumber + "/" + currentPlan.totalFormas + " (" + t.side + ")";
         evalHost("Artis_Forma_placeFormaSide", [{
@@ -468,9 +479,12 @@
           pdfPageMap: currentSource.pdfPageMap,
           embedPdf: embedPdf,
           marks: markOpts
-        }], elBtnGenerate, nextStep, true);
+        }], elBtnGenerate, nextStep, true, function () { abortRun(true); });
       } else if (t.type === "finalize") {
-        evalHost("Artis_Forma_finalizeBatch", [activeToken], elBtnGenerate, nextStep, idx < tasks.length);
+        evalHost("Artis_Forma_finalizeBatch", [activeToken], elBtnGenerate, function () {
+          activeToken = null;
+          nextStep();
+        }, idx < tasks.length, function () { abortRun(true); });
       }
     }
     nextStep();
@@ -724,6 +738,62 @@
         try { localStorage.setItem("artis_forma_team_profiles", JSON.stringify(list)); } catch (e) {}
         refreshTeamProfiles();
         showToast("Deleted preset.", "idle");
+      });
+    }
+
+    var elBtnExpPresets = document.getElementById("btn-forma-export-presets");
+    var elBtnImpPresets = document.getElementById("btn-forma-import-presets");
+    var elImpPresetsFile = document.getElementById("forma-import-presets-file");
+
+    if (elBtnExpPresets) {
+      elBtnExpPresets.addEventListener("click", function () {
+        var list = getSavedTeamProfiles();
+        var jsonStr = JSON.stringify({ version: 1, profiles: list }, null, 2);
+        var nr = getNodeRequire();
+        if (nr) {
+          try {
+            var fs = nr("fs");
+            var path = nr("path");
+            var os = nr("os");
+            var outPath = path.join(os.homedir(), "Desktop", "Artis_Forma_Presets.json");
+            fs.writeFileSync(outPath, jsonStr, "utf8");
+            showToast("Exported " + list.length + " preset(s) to Desktop.", "success");
+            return;
+          } catch (eExp) {}
+        }
+        showToast("Presets ready (" + list.length + ").", "idle");
+      });
+    }
+
+    if (elBtnImpPresets && elImpPresetsFile) {
+      elBtnImpPresets.addEventListener("click", function () {
+        elImpPresetsFile.value = "";
+        elImpPresetsFile.click();
+      });
+      elImpPresetsFile.addEventListener("change", function () {
+        var f = elImpPresetsFile.files && elImpPresetsFile.files[0];
+        if (!f) return;
+        var nr = getNodeRequire();
+        if (!nr || !f.path) return;
+        try {
+          var raw = nr("fs").readFileSync(f.path, "utf8");
+          var parsed = JSON.parse(raw);
+          var incoming = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.profiles) ? parsed.profiles : []);
+          if (!incoming.length) {
+            showToast("No presets found in JSON file.", "warning");
+            return;
+          }
+          var existing = getSavedTeamProfiles();
+          var byId = {};
+          existing.forEach(function (p) { byId[p.id] = p; });
+          incoming.forEach(function (p) { if (p && p.id && p.name) byId[p.id] = p; });
+          var merged = Object.keys(byId).map(function (k) { return byId[k]; });
+          localStorage.setItem("artis_forma_team_profiles", JSON.stringify(merged));
+          refreshTeamProfiles();
+          showToast("Imported " + incoming.length + " Forma preset(s).", "success");
+        } catch (eImp) {
+          showToast("Invalid presets JSON: " + eImp.message, "error");
+        }
       });
     }
 

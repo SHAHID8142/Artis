@@ -147,7 +147,8 @@ function _regRecordColor(c, plates) {
 }
 
 function _regScanItemPlates(item, plates) {
-  if (!item || item.hidden || item.locked || item.guides) return;
+  // Read-only plate scan: intentionally includes locked visible artwork on artboard
+  if (!item || item.hidden || item.guides) return;
   var t = item.typename;
   if (t === "GroupItem") {
     for (var i = 0; i < item.pageItems.length; i++) _regScanItemPlates(item.pageItems[i], plates);
@@ -165,13 +166,41 @@ function _regScanItemPlates(item, plates) {
         if (ca.strokeColor) _regRecordColor(ca.strokeColor, plates);
       }
     } catch (e1) {}
-  } else if (t === "PlacedItem" || t === "RasterItem") {
+  } else if (t === "RasterItem") {
     plates.hasRaster = true;
+    var rcs = null;
+    try { rcs = item.imageColorSpace; } catch (erc) { rcs = null; }
+    if (rcs === ImageColorSpace.GRAYSCALE) {
+      plates.hasK = true;
+    } else {
+      plates.hasC = true; plates.hasM = true; plates.hasY = true; plates.hasK = true;
+    }
+  } else if (t === "PlacedItem") {
+    plates.hasRaster = true;
+    // Linked photos/PDFs can use all 4 process plates — never falsely drop K plate
+    plates.hasC = true; plates.hasM = true; plates.hasY = true; plates.hasK = true;
   }
 }
 
 function _regRectIntersects(a, b) {
   return (a[2] >= b[0]) && (a[0] <= b[2]) && (a[1] >= b[3]) && (a[3] <= b[1]);
+}
+
+function _regScanLayerPlates(layer, rect, plates) {
+  if (!layer || !layer.visible || layer.name === "ARTIS_MARKS") return;
+  for (var p = 0; p < layer.pageItems.length; p++) {
+    var it = layer.pageItems[p];
+    try {
+      if (_regRectIntersects(_regItemBounds(it), rect)) {
+        _regScanItemPlates(it, plates);
+      }
+    } catch (eI) {}
+  }
+  if (layer.layers && layer.layers.length > 0) {
+    for (var s = 0; s < layer.layers.length; s++) {
+      _regScanLayerPlates(layer.layers[s], rect, plates);
+    }
+  }
 }
 
 function _regDetectTargetPlates(doc, rect, scopeItems) {
@@ -180,16 +209,7 @@ function _regDetectTargetPlates(doc, rect, scopeItems) {
     for (var s = 0; s < scopeItems.length; s++) _regScanItemPlates(scopeItems[s], plates);
   } else {
     for (var l = 0; l < doc.layers.length; l++) {
-      var lyr = doc.layers[l];
-      if (!lyr.visible || lyr.name === "ARTIS_MARKS") continue;
-      for (var p = 0; p < lyr.pageItems.length; p++) {
-        var it = lyr.pageItems[p];
-        try {
-          if (_regRectIntersects(_regItemBounds(it), rect)) {
-            _regScanItemPlates(it, plates);
-          }
-        } catch (eI) {}
-      }
+      _regScanLayerPlates(doc.layers[l], rect, plates);
     }
   }
   if (!plates.hasC && !plates.hasM && !plates.hasY && !plates.hasK && plates.spots.length === 0) {

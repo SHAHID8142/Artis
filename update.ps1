@@ -8,7 +8,13 @@ $scriptDir = if ($scriptPath) { Split-Path -Parent $scriptPath } else { $null }
 if ($scriptDir -and (Test-Path (Join-Path $scriptDir ".git"))) {
     $repoDir = $scriptDir
 } elseif (Test-Path (Join-Path (Get-Location) ".git")) {
-    $repoDir = (Get-Location).Path
+    $originUrl = ""
+    try { $originUrl = (git -C (Get-Location).Path remote get-url origin 2>$null) } catch {}
+    if ($originUrl -match "Artis") {
+        $repoDir = (Get-Location).Path
+    } else {
+        $repoDir = Join-Path $HOME "Artis"
+    }
 } else {
     $repoDir = Join-Path $HOME "Artis"
 }

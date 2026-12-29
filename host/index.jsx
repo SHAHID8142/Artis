@@ -111,10 +111,21 @@ function _refocusDoc(doc) {
   } catch (e) {}
 }
 
+function _effectiveBounds(item) {
+  try {
+    if (item && item.typename === "GroupItem" && item.clipped) {
+      for (var i = 0; i < item.pathItems.length; i++) {
+        if (item.pathItems[i].clipping) return item.pathItems[i].geometricBounds;
+      }
+    }
+  } catch (e) {}
+  return item.geometricBounds;
+}
+
 function _getSelectionBounds(sel) {
   var left = Infinity, top = -Infinity, right = -Infinity, bottom = Infinity;
   for (var i = 0; i < sel.length; i++) {
-    var b = sel[i].geometricBounds;
+    var b = _effectiveBounds(sel[i]);
     if (b[0] < left) left = b[0];
     if (b[1] > top) top = b[1];
     if (b[2] > right) right = b[2];
@@ -255,7 +266,7 @@ function WB_fitArtworkToArtboard() {
 
     var left = Infinity, top = -Infinity, right = -Infinity, bottom = Infinity;
     for (var i = 0; i < items.length; i++) {
-      var b = items[i].visibleBounds || items[i].geometricBounds;
+      var b = _effectiveBounds(items[i]);
       if (b[0] < left) left = b[0];
       if (b[1] > top) top = b[1];
       if (b[2] > right) right = b[2];
@@ -279,7 +290,7 @@ function WB_fitArtworkToArtboard() {
 
     var nLeft = Infinity, nTop = -Infinity, nRight = -Infinity, nBottom = Infinity;
     for (var k = 0; k < items.length; k++) {
-      var nb = items[k].visibleBounds || items[k].geometricBounds;
+      var nb = _effectiveBounds(items[k]);
       if (nb[0] < nLeft) nLeft = nb[0];
       if (nb[1] > nTop) nTop = nb[1];
       if (nb[2] > nRight) nRight = nb[2];
@@ -449,51 +460,6 @@ function WB_centerOnArtboard() {
   try { return _alignToArtboard("both"); } catch (e) { return _err(e.message); }
 }
 
-function WB_alignToArtboardH() {
-  try { return _alignToArtboard("h"); } catch (e) { return _err(e.message); }
-}
-
-function WB_alignToArtboardV() {
-  try { return _alignToArtboard("v"); } catch (e) { return _err(e.message); }
-}
-
-function WB_alignToArtboardAnchor(pos) {
-  try {
-    var doc = _requireDoc();
-    if (!doc) return _err("Open a document first.");
-    if (doc.selection && doc.selection.typename === "TextRange") {
-      return _err("Exit text editing to align.");
-    }
-    var sel = _requireSel(doc, 1);
-    if (!sel) return _err("Select at least one object first.");
-
-    var ab = doc.artboards[doc.artboards.getActiveArtboardIndex()].artboardRect;
-    var abL = ab[0], abT = ab[1], abR = ab[2], abB = ab[3];
-    var abCx = (abL + abR) / 2;
-    var abCy = (abT + abB) / 2;
-
-    var sb = _getSelectionBounds(sel);
-    var sL = sb[0], sT = sb[1], sR = sb[2], sB = sb[3];
-    var sCx = (sL + sR) / 2;
-    var sCy = (sT + sB) / 2;
-
-    var p = String(pos || "mc");
-    var v = p.charAt(0);
-    var h = p.charAt(1);
-
-    var dx = (h === "l") ? (abL - sL) : ((h === "r") ? (abR - sR) : (abCx - sCx));
-    var dy = (v === "t") ? (abT - sT) : ((v === "b") ? (abB - sB) : (abCy - sCy));
-
-    for (var i = 0; i < sel.length; i++) {
-      sel[i].translate(dx, dy);
-    }
-    _refocusDoc(doc);
-    return _ok("Aligned to artboard (" + p.toUpperCase() + ").");
-  } catch (e) {
-    return _err("Align anchor failed: " + e.message);
-  }
-}
-
 function WB_matchWidthToFirst(keepProportions) {
   try {
     var doc = _requireDoc();
@@ -501,16 +467,16 @@ function WB_matchWidthToFirst(keepProportions) {
     var sel = _requireSel(doc, 2);
     if (!sel) return _err("Select at least 2 objects first.");
 
-    var targetW = sel[0].width;
+    var b0 = _effectiveBounds(sel[0]);
+    var targetW = b0[2] - b0[0];
     var lock = keepProportions === true || keepProportions === "true";
     for (var i = 1; i < sel.length; i++) {
-      var oldW = sel[i].width;
-      if (lock && oldW > 0) {
-        var ratio = targetW / oldW;
-        sel[i].width = targetW;
-        sel[i].height = sel[i].height * ratio;
-      } else {
-        sel[i].width = targetW;
+      var bi = _effectiveBounds(sel[i]);
+      var oldW = bi[2] - bi[0];
+      if (oldW > 0 && targetW > 0) {
+        var scaleX = (targetW / oldW) * 100;
+        var scaleY = lock ? scaleX : 100;
+        sel[i].resize(scaleX, scaleY, true, true, true, true, lock ? scaleX : 100, Transformation.CENTER);
       }
     }
     _refocusDoc(doc);
@@ -527,16 +493,16 @@ function WB_matchHeightToFirst(keepProportions) {
     var sel = _requireSel(doc, 2);
     if (!sel) return _err("Select at least 2 objects first.");
 
-    var targetH = sel[0].height;
+    var b0 = _effectiveBounds(sel[0]);
+    var targetH = b0[1] - b0[3];
     var lock = keepProportions === true || keepProportions === "true";
     for (var i = 1; i < sel.length; i++) {
-      var oldH = sel[i].height;
-      if (lock && oldH > 0) {
-        var ratio = targetH / oldH;
-        sel[i].height = targetH;
-        sel[i].width = sel[i].width * ratio;
-      } else {
-        sel[i].height = targetH;
+      var bi = _effectiveBounds(sel[i]);
+      var oldH = bi[1] - bi[3];
+      if (oldH > 0 && targetH > 0) {
+        var scaleY = (targetH / oldH) * 100;
+        var scaleX = lock ? scaleY : 100;
+        sel[i].resize(scaleX, scaleY, true, true, true, true, lock ? scaleY : 100, Transformation.CENTER);
       }
     }
     _refocusDoc(doc);
@@ -558,17 +524,20 @@ function WB_distributeHorizontal(gapStr) {
     if (isNaN(gapInput)) gapInput = 0;
     var gapPt = gapInput * info.ptFactor;
 
-    var items = [];
-    for (var i = 0; i < sel.length; i++) items.push(sel[i]);
-    items.sort(function (a, b) { return a.left - b.left; });
+    var entries = [];
+    for (var i = 0; i < sel.length; i++) {
+      entries.push({ item: sel[i], b: _effectiveBounds(sel[i]) });
+    }
+    entries.sort(function (a, b) { return a.b[0] - b.b[0]; });
 
-    var cursor = items[0].left + items[0].width + gapPt;
-    for (var j = 1; j < items.length; j++) {
-      items[j].left = cursor;
-      cursor += items[j].width + gapPt;
+    var cursor = entries[0].b[2] + gapPt;
+    for (var j = 1; j < entries.length; j++) {
+      var dx = cursor - entries[j].b[0];
+      entries[j].item.translate(dx, 0);
+      cursor += (entries[j].b[2] - entries[j].b[0]) + gapPt;
     }
     _refocusDoc(doc);
-    return _ok("Distributed " + items.length + " items (" + gapInput + " " + info.label + " X gap).");
+    return _ok("Distributed " + entries.length + " items (" + gapInput + " " + info.label + " X gap).");
   } catch (e) {
     return _err("Distribute X failed: " + e.message);
   }
@@ -586,17 +555,20 @@ function WB_distributeVertical(gapStr) {
     if (isNaN(gapInput)) gapInput = 0;
     var gapPt = gapInput * info.ptFactor;
 
-    var items = [];
-    for (var i = 0; i < sel.length; i++) items.push(sel[i]);
-    items.sort(function (a, b) { return b.top - a.top; });
+    var entries = [];
+    for (var i = 0; i < sel.length; i++) {
+      entries.push({ item: sel[i], b: _effectiveBounds(sel[i]) });
+    }
+    entries.sort(function (a, b) { return b.b[1] - a.b[1]; });
 
-    var cursor = items[0].top - items[0].height - gapPt;
-    for (var j = 1; j < items.length; j++) {
-      items[j].top = cursor;
-      cursor -= items[j].height + gapPt;
+    var cursor = entries[0].b[3] - gapPt;
+    for (var j = 1; j < entries.length; j++) {
+      var dy = cursor - entries[j].b[1];
+      entries[j].item.translate(0, dy);
+      cursor -= (entries[j].b[1] - entries[j].b[3]) + gapPt;
     }
     _refocusDoc(doc);
-    return _ok("Distributed " + items.length + " items (" + gapInput + " " + info.label + " Y gap).");
+    return _ok("Distributed " + entries.length + " items (" + gapInput + " " + info.label + " Y gap).");
   } catch (e) {
     return _err("Distribute Y failed: " + e.message);
   }
@@ -610,10 +582,11 @@ function WB_swapPositions() {
     if (!sel || sel.length !== 2) return _err("Select exactly 2 objects to swap.");
 
     var a = sel[0], b = sel[1];
-    var aCx = a.left + a.width / 2;
-    var aCy = a.top - a.height / 2;
-    var bCx = b.left + b.width / 2;
-    var bCy = b.top - b.height / 2;
+    var ab = _effectiveBounds(a), bb = _effectiveBounds(b);
+    var aCx = (ab[0] + ab[2]) / 2;
+    var aCy = (ab[1] + ab[3]) / 2;
+    var bCx = (bb[0] + bb[2]) / 2;
+    var bCy = (bb[1] + bb[3]) / 2;
 
     a.translate(bCx - aCx, bCy - aCy);
     b.translate(aCx - bCx, aCy - bCy);
@@ -1483,8 +1456,24 @@ function WB_removeUnusedSwatches() {
     var doc = _requireDoc();
     if (!doc) return _err("Open a document first.");
     var before = doc.swatches.length;
+    var prevSel = [];
+    try {
+      if (doc.selection && doc.selection.length) {
+        for (var s = 0; s < doc.selection.length; s++) prevSel.push(doc.selection[s]);
+      }
+      doc.selection = null;
+    } catch (eSel) {}
     app.executeMenuCommand("selectallunused");
-    app.executeMenuCommand("clear");
+    var selectedSw = [];
+    try { selectedSw = doc.swatches.getSelected(); } catch (eSw) {}
+    for (var i = selectedSw.length - 1; i >= 0; i--) {
+      try {
+        var nm = String(selectedSw[i].name || "");
+        if (nm === "[None]" || nm === "[Registration]") continue;
+        selectedSw[i].remove();
+      } catch (eRm) {}
+    }
+    try { if (prevSel.length) doc.selection = prevSel; } catch (eRes) {}
     var after = doc.swatches.length;
     _refocusDoc(doc);
     return _ok("Removed " + Math.max(0, before - after) + " unused swatch(es).");
@@ -1752,15 +1741,24 @@ function _applyPhotoshopResults(jobList) {
     var outF = new File(jb.outPath);
     if (!outF.exists) continue;
     if (!jb.isEmbedded) {
+      var origMat = jb.item.matrix;
+      var origBounds = jb.item.geometricBounds;
       jb.item.relink(outF);
+      _caApplyExactPlacement(jb.item, origMat, origBounds);
     } else {
       var oldItem = jb.item;
-      var placed = oldItem.layer.placedItems.add();
+      var oldMat = oldItem.matrix;
+      var oldBounds = oldItem.geometricBounds;
+      var oldOpacity = oldItem.opacity;
+      var oldBlend = oldItem.blendingMode;
+      var parent = oldItem.parent;
+      var placed = (parent && parent.typename === "GroupItem")
+        ? parent.placedItems.add()
+        : oldItem.layer.placedItems.add();
       placed.file = outF;
-      placed.left = oldItem.left;
-      placed.top = oldItem.top;
-      placed.width = oldItem.width;
-      placed.height = oldItem.height;
+      _caApplyExactPlacement(placed, oldMat, oldBounds);
+      try { placed.opacity = oldOpacity; } catch (eop) {}
+      try { placed.blendingMode = oldBlend; } catch (ebl) {}
       placed.move(oldItem, ElementPlacement.PLACEBEFORE);
       placed.embed();
       oldItem.remove();
@@ -1774,9 +1772,8 @@ function WB_sendRastersToPhotoshop(keptKeysJoined, blackToCmy100, useDither, tar
     var doc = _requireDoc();
     if (!doc) return _err("Open a document first.");
     if (typeof BridgeTalk === "undefined") return _err("BridgeTalk is not available.");
-    if (!BridgeTalk.isRunning("photoshop")) {
-      BridgeTalk.launch("photoshop");
-      return _err("Launching Photoshop — click Images -> PS again once open.");
+    if (!_ensurePhotoshopRunning()) {
+      return _err("Could not launch Adobe Photoshop. Open Photoshop and retry.");
     }
 
     var warnings = [];
@@ -1814,14 +1811,16 @@ function WB_sendRastersToPhotoshop(keptKeysJoined, blackToCmy100, useDither, tar
     var stamp = new Date().getTime();
     for (var t = 0; t < meta.rasters.length; t++) {
       var it = meta.rasters[t];
-      if (it.typename === "PlacedItem" && it.file && it.file.exists) {
-        var base = it.file.name.replace(/\.[^\.]+$/, "");
-        var outP = new File(it.file.parent.fsName + "/" + base + "-artis.png");
-        jobList.push({ item: it, isEmbedded: false, srcPath: it.file.fsName, outPath: outP.fsName });
+      var pf = null;
+      try { if (it.typename === "PlacedItem") pf = it.file; } catch (ef) { pf = null; }
+      if (it.typename === "PlacedItem" && pf && pf.exists) {
+        var base = pf.name.replace(/\.[^\.]+$/, "");
+        var outP = new File(pf.parent.fsName + "/" + base + "-artis.png");
+        jobList.push({ item: it, isEmbedded: false, srcPath: pf.fsName, outPath: outP.fsName });
       } else if (it.typename === "RasterItem") {
         var tmpSrc = new File(Folder.temp.fsName + "/artis_in_" + stamp + "_" + t + ".png");
         var tmpOut = new File(Folder.temp.fsName + "/artis_out_" + stamp + "_" + t + ".png");
-        _exportEmbeddedRasterToTemp(it, tmpSrc);
+        _caExportEmbeddedRgbPng(doc, it, tmpSrc);
         jobList.push({ item: it, isEmbedded: true, srcPath: tmpSrc.fsName, outPath: tmpOut.fsName });
       }
     }
@@ -1884,7 +1883,7 @@ function WB_sendRastersToPhotoshop(keptKeysJoined, blackToCmy100, useDither, tar
       "'OK';";
 
     var bt = new BridgeTalk();
-    bt.target = "photoshop";
+    bt.target = _getPhotoshopTarget();
     bt.body = psScript;
     bt.onResult = function () {
       try { _applyPhotoshopResults(jobList); } catch (cbErr) {}
@@ -2012,15 +2011,20 @@ function _processImageCmykInPhotoshop(inputPath, outputPath, opts) {
   var mixVal = isNaN(mixParsed) ? 100 : Math.max(0, Math.min(100, mixParsed));
 
   var lines = [
+    'var prevDlg = app.displayDialogs;',
     'app.displayDialogs = DialogModes.NO;',
     'var inFile = new File("' + safeIn + '");',
     'var outFile = new File("' + safeOut + '");',
     'var psDoc = app.open(inFile);',
-    'psDoc.flatten();',
+    'try {',
+    'var hasAlpha = false;',
+    'try { if (psDoc.layers.length > 1 || (psDoc.layers.length === 1 && !psDoc.layers[0].isBackgroundLayer)) hasAlpha = true; } catch (ea) {}',
+    'if (psDoc.layers.length > 1) { if (hasAlpha) psDoc.mergeVisibleLayers(); else psDoc.flatten(); }',
     'if (psDoc.mode == DocumentMode.BITMAP || psDoc.mode == DocumentMode.INDEXEDCOLOR) {',
     '  psDoc.changeMode(ChangeMode.RGB);',
     '}',
     'if (psDoc.mode != DocumentMode.CMYK) { psDoc.changeMode(ChangeMode.CMYK); }',
+    (opts.setPpi && opts.setPpi > 0 ? ('psDoc.resizeImage(undefined, undefined, ' + Math.round(opts.setPpi) + ', ResampleMethod.NONE);') : ''),
     'var comps = psDoc.componentChannels;'
   ];
 
@@ -2062,11 +2066,16 @@ function _processImageCmykInPhotoshop(inputPath, outputPath, opts) {
   lines.push(
     'psDoc.activeChannels = comps;',
     'var tiffOpts = new TiffSaveOptions();',
-    'tiffOpts.imageCompression = TIFFEncoding.TIFFLZW;',
-    'tiffOpts.embedColorProfile = false;',
+    'tiffOpts.imageCompression = (psDoc.bitsPerChannel == BitsPerChannelType.SIXTEEN) ? TIFFEncoding.TIFFZIP : TIFFEncoding.TIFFLZW;',
+    'tiffOpts.embedColorProfile = true;',
     'tiffOpts.layers = false;',
+    'tiffOpts.saveImagePyramid = false;',
+    'tiffOpts.transparency = hasAlpha;',
     'psDoc.saveAs(outFile, tiffOpts, true, Extension.LOWERCASE);',
-    'psDoc.close(SaveOptions.DONOTSAVECHANGES);',
+    '} finally {',
+    '  try { psDoc.close(SaveOptions.DONOTSAVECHANGES); } catch (ec) {}',
+    '  app.displayDialogs = prevDlg;',
+    '}',
     '"OK";'
   );
 
@@ -2167,19 +2176,14 @@ function WB_removeCmykChannels(keepC, keepM, keepY, keepK, optionsObj) {
             }
             var baseName = srcFile.name.replace(/\.[^\.]+$/, "");
             var outFile = new File(srcFile.parent.fsName + "/" + baseName + suffix);
-            var oldW = pItem.width;
-            var oldH = pItem.height;
-            var oldLeft = pItem.left;
-            var oldTop = pItem.top;
+            var origMat = pItem.matrix;
+            var origBounds = pItem.geometricBounds;
 
             _processImageCmykInPhotoshop(srcFile.fsName, outFile.fsName, opts);
 
             if (outFile.exists) {
-              pItem.file = outFile;
-              pItem.width = oldW;
-              pItem.height = oldH;
-              pItem.left = oldLeft;
-              pItem.top = oldTop;
+              pItem.relink(outFile);
+              _caApplyExactPlacement(pItem, origMat, origBounds);
               stats.placedImagesConverted++;
             } else {
               warnings.push("Output missing for: " + srcFile.name);
@@ -2194,30 +2198,30 @@ function WB_removeCmykChannels(keepC, keepM, keepY, keepK, optionsObj) {
         for (var r = 0; r < rasterQueue.length; r++) {
           var rItem = rasterQueue[r];
           try {
-            var itemLeft = rItem.left;
-            var itemTop = rItem.top;
-            var itemW = rItem.width;
-            var itemH = rItem.height;
+            var oldMat = rItem.matrix;
+            var oldBounds = rItem.geometricBounds;
             var itemOpacity = rItem.opacity;
             var itemBlend = rItem.blendingMode;
+            var parent = rItem.parent;
 
-            var rawTiff = new File(tempFolder.fsName + "/artis_raw_" + stamp + "_" + r + ".tif");
+            var rawPng = new File(tempFolder.fsName + "/artis_raw_" + stamp + "_" + r + ".png");
             var cmyTiff = new File(tempFolder.fsName + "/artis_cmy_" + stamp + "_" + r + ".tif");
             var sourcePPI = _getRasterItemPPI(doc, rItem);
 
-            _exportEmbeddedRasterCmykTiff(rItem, rawTiff, sourcePPI);
-            _processImageCmykInPhotoshop(rawTiff.fsName, cmyTiff.fsName, opts);
+            _caExportEmbeddedRgbPng(doc, rItem, rawPng);
+            opts.setPpi = sourcePPI;
+            _processImageCmykInPhotoshop(rawPng.fsName, cmyTiff.fsName, opts);
+            opts.setPpi = 0;
 
             if (cmyTiff.exists) {
               app.activeDocument = doc;
-              var placed = doc.placedItems.add();
+              var placed = (parent && parent.typename === "GroupItem")
+                ? parent.placedItems.add()
+                : rItem.layer.placedItems.add();
               placed.file = cmyTiff;
-              placed.left = itemLeft;
-              placed.top = itemTop;
-              placed.width = itemW;
-              placed.height = itemH;
-              placed.opacity = itemOpacity;
-              placed.blendingMode = itemBlend;
+              _caApplyExactPlacement(placed, oldMat, oldBounds);
+              try { placed.opacity = itemOpacity; } catch (eop) {}
+              try { placed.blendingMode = itemBlend; } catch (ebl) {}
               placed.move(rItem, ElementPlacement.PLACEBEFORE);
               placed.embed();
               rItem.remove();
@@ -2226,7 +2230,7 @@ function WB_removeCmykChannels(keepC, keepM, keepY, keepK, optionsObj) {
               warnings.push("Failed to process embedded image #" + (r + 1));
             }
 
-            if (rawTiff.exists) rawTiff.remove();
+            if (rawPng.exists) rawPng.remove();
             if (cmyTiff.exists) cmyTiff.remove();
           } catch (re) {
             app.activeDocument = doc;

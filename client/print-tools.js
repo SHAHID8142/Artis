@@ -76,7 +76,8 @@
           format: selFmt ? selFmt.value : "JPG",
           scope: selScope ? selScope.value : "artboard",
           autoClean: chkClean ? chkClean.checked : true,
-          profileName: prof.name
+          profileName: prof.name,
+          bleed: prof.bleed
         };
         evalHost("Artis_ClientProof_generate", [opts], btnProof);
       });
@@ -198,12 +199,14 @@
     function init() {
       if (!features.safePrintCopyExport || !btnExport) return;
       btnExport.addEventListener("click", function () {
+        var prof = ArtisPrintProfile.getValues();
         var opts = {
           format: selFmt ? selFmt.value : "PDFX4",
           outline: chkOutline ? chkOutline.checked : true,
           expand: chkExpand ? chkExpand.checked : true,
           cleanLayers: chkClean ? chkClean.checked : true,
-          trimStray: chkTrim ? chkTrim.checked : true
+          trimStray: chkTrim ? chkTrim.checked : true,
+          bleed: prof.bleed
         };
         showToast("Building safe print copy...", "idle");
         evalHost("Artis_PrintCopy_export", [opts], btnExport);

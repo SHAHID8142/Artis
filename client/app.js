@@ -181,16 +181,17 @@
       try {
         var res = JSON.parse(rawResult);
         var actionFolder = (res.data && res.data.folder) ? res.data.folder : "";
+        var warnList = (res.warnings && res.warnings.length > 0) ? res.warnings : null;
         if (!quiet && res.message) {
           showToast(
             res.message,
             res.ok ? "success" : "error",
             actionFolder ? "Open" : null,
-            actionFolder ? function () { revealFolder(actionFolder); } : null
+            actionFolder ? function () { revealFolder(actionFolder); } : null,
+            warnList
           );
-        }
-        if (res.warnings && res.warnings.length > 0) {
-          showToast(res.warnings.join(" "), "warning");
+        } else if (warnList) {
+          showToast(warnList.join(" "), "warning");
         }
         if (res.ok && typeof onSuccess === "function") {
           onSuccess(res);
@@ -220,13 +221,13 @@
     } catch (e) {}
   }
 
-  function showToast(message, state, actionLabel, onAction) {
+  function showToast(message, state, actionLabel, onAction, warnings) {
     if (!toastStack || !message) return;
     var kind = state || "idle";
 
     for (var i = 0; i < toastStack.children.length; i++) {
       var existing = toastStack.children[i];
-      if (existing.getAttribute("data-msg") === message && !actionLabel) {
+      if (existing.getAttribute("data-msg") === message && !actionLabel && !(warnings && warnings.length)) {
         var cnt = parseInt(existing.getAttribute("data-count") || "1", 10) + 1;
         existing.setAttribute("data-count", String(cnt));
         var countEl = existing.querySelector(".toast-count");
@@ -264,10 +265,26 @@
     toast.appendChild(dot);
     toast.appendChild(text);
 
+    if (warnings && warnings.length > 0) {
+      var warnJoined = warnings.join(" • ");
+      var warnBtn = document.createElement("button");
+      warnBtn.type = "button";
+      warnBtn.className = "toast-warn-badge";
+      warnBtn.tabIndex = -1;
+      warnBtn.textContent = "⚠ " + warnings.length;
+      warnBtn.setAttribute("data-tip", warnJoined);
+      warnBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        showToast(warnJoined, "warning");
+      });
+      toast.appendChild(warnBtn);
+    }
+
     if (actionLabel && typeof onAction === "function") {
       var actBtn = document.createElement("button");
       actBtn.type = "button";
       actBtn.className = "toast-action-btn";
+      actBtn.tabIndex = -1;
       actBtn.textContent = actionLabel;
       actBtn.addEventListener("click", function (e) {
         e.stopPropagation();
@@ -284,15 +301,15 @@
     });
 
     toastStack.appendChild(toast);
-    scheduleToastDismiss(toast, message);
+    scheduleToastDismiss(toast, message, !!(actionLabel || (warnings && warnings.length)));
   }
 
-  function scheduleToastDismiss(toast, message) {
+  function scheduleToastDismiss(toast, message, keepLonger) {
     var words = String(message).split(/\s+/).length;
-    var ms = 4000 + Math.ceil(words / 10) * 1000;
+    var ms = (keepLonger ? 7000 : 4000) + Math.ceil(words / 10) * 1000;
     toast._timer = setTimeout(function () {
       if (document.hidden) {
-        scheduleToastDismiss(toast, message);
+        scheduleToastDismiss(toast, message, keepLonger);
         return;
       }
       if (toast.parentNode) toast.parentNode.removeChild(toast);
@@ -372,7 +389,7 @@
     });
   }
 
-  function activateTab(tab) {
+  function activateTab(tab, skipPersist) {
     closeActiveDropdown();
     tabs.forEach(function (t) {
       t.setAttribute("aria-selected", t === tab ? "true" : "false");
@@ -380,6 +397,9 @@
     panels.forEach(function (p) {
       p.hidden = p.id !== tab.getAttribute("aria-controls");
     });
+    if (!skipPersist) {
+      try { localStorage.setItem("artis_active_tab", tab.id); } catch (e) {}
+    }
     if (tab.id === "tab-quick") refreshDocumentUnits();
     if (tab.id === "tab-color") scanColors();
   }
@@ -1170,6 +1190,7 @@
 
   /* Init */
   var resetQuickOrder = initPanelDragReorder("panel-quick", "artis_quick_group_order");
+  initPanelDragReorder("panel-corners", "artis_corners_group_order");
   initPanelDragReorder("panel-prep", "artis_prep_group_order");
   initPanelDragReorder("panel-print", "artis_print_group_order");
   initPanelDragReorder("panel-registrations", "artis_reg_group_order");
@@ -1205,4 +1226,13 @@
     showToast("Preview mode (install in Illustrator to run)", "idle");
   }
   applyTheme();
+  try {
+    var savedTabId = localStorage.getItem("artis_active_tab");
+    if (savedTabId) {
+      var savedTab = document.getElementById(savedTabId);
+      if (savedTab && !savedTab.hidden && savedTab.getAttribute("role") === "tab") {
+        activateTab(savedTab, true);
+      }
+    }
+  } catch (eTab) {}
 })();
