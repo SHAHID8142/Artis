@@ -125,15 +125,17 @@ function _caCopyLinearMatrix(m) {
   return lin;
 }
 
-/* Illustrator stores RasterItem.matrix with pixel Y-down (mValueD < 0 when upright),
- * while PlacedItem.matrix uses artboard Y-up (mValueD > 0 when upright).
- * Negating column 2 (mValueC, mValueD) on RasterItem converts both into one unified world transform. */
+/* Empirical Illustrator matrix convention (verified in AI):
+ * - RasterItem.matrix stores the world transform directly: W = [a, b; c, d] (upright = [1, 0; 0, +1]).
+ * - PlacedItem.matrix stores W * Fy where Fy = [1, 0; 0, -1], i.e. [a, -b; c, -d] (upright = [1, 0; 0, -1]).
+ * - item.transform(T) right-multiplies in row-vector order: W_new = W_old * T.
+ * Negating mValueB and mValueD on PlacedItem converts both into one unified world transform W. */
 function _caNormalizeWorldMatrix(m, isRaster) {
   var lin = new Matrix();
   lin.mValueA = m.mValueA;
-  lin.mValueB = m.mValueB;
-  lin.mValueC = isRaster ? -m.mValueC : m.mValueC;
-  lin.mValueD = isRaster ? -m.mValueD : m.mValueD;
+  lin.mValueB = isRaster ? m.mValueB : -m.mValueB;
+  lin.mValueC = m.mValueC;
+  lin.mValueD = isRaster ? m.mValueD : -m.mValueD;
   lin.mValueTX = 0;
   lin.mValueTY = 0;
   return lin;
@@ -155,13 +157,13 @@ function _caInvert2x2(m) {
   return inv;
 }
 
-/* Column-vector product: out = left * right (2x2 linear part) */
-function _caMul2x2(left, right) {
+/* Row-vector 2x2 product: out = left * right (matches Illustrator's item.transform & concatenateMatrix) */
+function _caMulRow2x2(left, right) {
   var out = new Matrix();
-  out.mValueA = left.mValueA * right.mValueA + left.mValueC * right.mValueB;
-  out.mValueB = left.mValueB * right.mValueA + left.mValueD * right.mValueB;
-  out.mValueC = left.mValueA * right.mValueC + left.mValueC * right.mValueD;
-  out.mValueD = left.mValueB * right.mValueC + left.mValueD * right.mValueD;
+  out.mValueA = left.mValueA * right.mValueA + left.mValueB * right.mValueC;
+  out.mValueB = left.mValueA * right.mValueB + left.mValueB * right.mValueD;
+  out.mValueC = left.mValueC * right.mValueA + left.mValueD * right.mValueC;
+  out.mValueD = left.mValueC * right.mValueB + left.mValueD * right.mValueD;
   out.mValueTX = 0;
   out.mValueTY = 0;
   return out;
@@ -182,7 +184,8 @@ function _caApplyExactPlacement(targetItem, origMat, origBounds, origWasRaster) 
       Math.abs(curLin.mValueC - origLin.mValueC) > 1e-4 ||
       Math.abs(curLin.mValueD - origLin.mValueD) > 1e-4;
     if (needsMat) {
-      var rel = _caMul2x2(origLin, _caInvert2x2(curLin));
+      /* Solve curLin * rel = origLin so rel = inv(curLin) * origLin */
+      var rel = _caMulRow2x2(_caInvert2x2(curLin), origLin);
       targetItem.transform(rel, true, false, false, false, false, Transformation.CENTER);
     }
   } else if (origW > 0 && origH > 0) {
