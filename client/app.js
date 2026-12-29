@@ -9,7 +9,8 @@
     registrationsTab: true,
     formaImposition: true,
     cornersTab: true,
-    cmykAssets: true
+    cmykAssets: true,
+    collectLinks: true
   };
 
   var cs = new CSInterface();
@@ -66,7 +67,8 @@
   function returnHostFocusNow() {
     cancelReturnHostFocus();
     if (!isWindows || !cs.isInCEP()) return;
-    if (isBusy || openDropdownState || isTextEditable(document.activeElement)) return;
+    var openModal = document.querySelector(".artis-modal-backdrop:not([hidden])");
+    if (isBusy || openDropdownState || openModal || isTextEditable(document.activeElement)) return;
     if (document.activeElement && document.activeElement !== document.body && typeof document.activeElement.blur === "function") {
       document.activeElement.blur();
     }

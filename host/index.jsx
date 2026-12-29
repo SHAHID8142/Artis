@@ -4,6 +4,7 @@
 //@include "forma-tools.jsx"
 //@include "corners-tools.jsx"
 //@include "cmyk-assets.jsx"
+//@include "collect-links.jsx"
 
 /* ============================================================================
  * ARTIS — Adobe Illustrator ExtendScript Engine (Strict ES3)

@@ -4,6 +4,7 @@
  * color-managed CMYK linked files stored in "<docFolder>/CMYK Assets/".
  *
  * Key guarantees:
+ *   - Saves untouched raw RGB source originals into "<base>/RGB Assets/".
  *   - All converted outputs remain LINKED (never re-embedded) for easy editing.
  *   - Never overwrites original RGB source files.
  *   - Matches Illustrator's active/working CMYK ICC profile in Photoshop using
@@ -38,6 +39,39 @@ function _caSafeBaseName(name, fallback) {
 
 function _caNormalizePathKey(fsPath) {
   return String(fsPath || "").replace(/\\/g, "/").toLowerCase();
+}
+
+function _caGetExtension(fileName) {
+  var m = String(fileName || "").match(/(\.[^\.]+)$/);
+  return m ? m[1] : "";
+}
+
+function _caBackupRawFile(srcFile, rgbFolder, matchedBase, usedRgbMap) {
+  if (!srcFile || !srcFile.exists || !rgbFolder) return "";
+  if (!rgbFolder.exists) {
+    try { rgbFolder.create(); } catch (eMk) {}
+  }
+  if (!rgbFolder.exists) return "";
+  var ext = _caGetExtension(srcFile.name);
+  var base = _caSafeBaseName(matchedBase || srcFile.name, "image");
+  var candidate = base + ext;
+  var n = 2;
+  while (true) {
+    var key = candidate.toLowerCase();
+    var dest = new File(rgbFolder.fsName + "/" + candidate);
+    if (!usedRgbMap[key] && !dest.exists) {
+      usedRgbMap[key] = true;
+      var copied = false;
+      try { copied = srcFile.copy(dest); } catch (ec) { copied = false; }
+      if (copied && dest.exists && dest.length === srcFile.length) {
+        return dest.fsName;
+      }
+      try { if (dest.exists) dest.remove(); } catch (er) {}
+      return "";
+    }
+    candidate = base + "_" + n + ext;
+    n++;
+  }
 }
 
 function _caReserveUniquePaths(outFolder, baseName, usedMap, allowPsd) {
@@ -478,9 +512,10 @@ function Artis_CmykAssets_prepare() {
       return _err("BridgeTalk is not available. Photoshop is required for accurate RGB->CMYK conversion.");
     }
 
-    // Determine output "<folder>/CMYK Assets" (never prompt if 0 candidates)
+    // Determine output "<folder>/CMYK Assets" and "<folder>/RGB Assets" (never prompt if 0 candidates)
     var baseFolder = _caGetDocFolder(doc);
     var outFolder = null;
+    var rgbFolder = null;
     if (baseFolder) {
       outFolder = new Folder(baseFolder.fsName + "/CMYK Assets");
       if (!outFolder.exists) {
@@ -492,11 +527,12 @@ function Artis_CmykAssets_prepare() {
       }
     }
     if (!baseFolder) {
-      var chosen = Folder.selectDialog("Select folder to store CMYK Assets");
+      var chosen = Folder.selectDialog("Select folder to store CMYK Assets & RGB Assets");
       if (!chosen) {
         return _ok("Cancelled — no changes made.", [], { cancelled: true, total: 0 });
       }
-      outFolder = new Folder(chosen.fsName + "/CMYK Assets");
+      baseFolder = chosen;
+      outFolder = new Folder(baseFolder.fsName + "/CMYK Assets");
       if (!outFolder.exists) {
         try { outFolder.create(); } catch (eMk2) {}
       }
@@ -504,6 +540,7 @@ function Artis_CmykAssets_prepare() {
         return _err("Could not create folder: " + outFolder.fsName);
       }
     }
+    rgbFolder = new Folder(baseFolder.fsName + "/RGB Assets");
 
     // Capture source RGB profile BEFORE switching document mode to CMYK
     var targetRgbProfile = _caGetWorkingProfile(doc, DocumentColorSpace.RGB);
@@ -531,13 +568,17 @@ function Artis_CmykAssets_prepare() {
       return _err("Could not launch Adobe Photoshop. Open Photoshop and try again.");
     }
 
+    state.stats.rgbBackedUp = 0;
+
     _ARTIS_CMYK_ASSETS_JOB = {
       doc: doc,
       outFolder: outFolder,
+      rgbFolder: rgbFolder,
       targetRgbProfile: targetRgbProfile,
       targetCmykProfile: targetCmykProfile,
       queue: state.queue,
       usedOutNames: {},
+      usedRgbNames: {},
       stats: state.stats,
       warnings: state.warnings,
       docSwitched: docSwitched,
@@ -600,9 +641,19 @@ function Artis_CmykAssets_processOne(index) {
     } else {
       var rItem = task.item;
       var effectivePPI = _getRasterItemPPI(job.doc, rItem);
-      var stamp = new Date().getTime();
-      tmpPng = new File(Folder.temp.fsName + "/artis_rgb_" + stamp + "_" + idx + ".png");
       paths = _caReserveUniquePaths(job.outFolder, task.baseName, job.usedOutNames, false);
+      if (job.rgbFolder && !job.rgbFolder.exists) {
+        try { job.rgbFolder.create(); } catch (eRgbMk) {}
+      }
+      var rgbStem = paths.base.replace(/_CMYK(_\d+)?$/i, "$1");
+      var rgbPng = new File(job.rgbFolder.fsName + "/" + rgbStem + ".png");
+      var nRgb = 2;
+      while (rgbPng.exists || job.usedRgbNames[rgbPng.name.toLowerCase()]) {
+        rgbPng = new File(job.rgbFolder.fsName + "/" + rgbStem + "_" + nRgb + ".png");
+        nRgb++;
+      }
+      job.usedRgbNames[rgbPng.name.toLowerCase()] = true;
+      tmpPng = rgbPng;
 
       _caExportEmbeddedRgbPng(job.doc, rItem, tmpPng);
       resStr = _caConvertInPhotoshop({
@@ -617,14 +668,17 @@ function Artis_CmykAssets_processOne(index) {
     }
 
     if (resStr === "SKIP_CMYK") {
+      if (task.kind === "embedded" && tmpPng && tmpPng.exists) { try { tmpPng.remove(); } catch (eRm1) {} }
       job.stats.alreadyCmyk++;
       return _ok("Skipped (already CMYK): " + task.label, [], { status: "skip_cmyk" });
     }
     if (resStr === "SKIP_MODE" || resStr === "SKIP_LAB") {
+      if (task.kind === "embedded" && tmpPng && tmpPng.exists) { try { tmpPng.remove(); } catch (eRm2) {} }
       job.stats.skippedNonRgb++;
       return _ok("Skipped (non-RGB): " + task.label, [], { status: "skip_mode" });
     }
     if (resStr.indexOf("ERR:") === 0) {
+      if (task.kind === "embedded" && tmpPng && tmpPng.exists) { try { tmpPng.remove(); } catch (eRm3) {} }
       throw new Error(resStr.substring(4));
     }
 
@@ -638,12 +692,18 @@ function Artis_CmykAssets_processOne(index) {
 
     var outFile = new File(fmt === "psd" ? paths.psdPath : paths.tifPath);
     if (!outFile.exists) {
+      if (task.kind === "embedded" && tmpPng && tmpPng.exists) { try { tmpPng.remove(); } catch (eRm4) {} }
       throw new Error("Converted file not found on disk: " + outFile.name);
     }
 
     app.activeDocument = job.doc;
 
     if (task.kind === "linked") {
+      var backupStem = paths.base.replace(/_CMYK(_\d+)?$/i, "$1");
+      var savedBackup = _caBackupRawFile(new File(task.srcPath), job.rgbFolder, backupStem, job.usedRgbNames);
+      if (savedBackup) job.stats.rgbBackedUp++;
+      else job.warnings.push("Could not back up raw RGB copy for: " + task.label);
+
       for (var r = 0; r < task.refs.length; r++) {
         var pItem = task.refs[r];
         var origMat = pItem.matrix;
@@ -676,6 +736,9 @@ function Artis_CmykAssets_processOne(index) {
         try { parent.clipped = true; } catch (ecl) {}
       }
       oldItem.remove();
+      // Keep embedded raw RGB backup permanently in RGB Assets!
+      if (tmpPng && tmpPng.exists) job.stats.rgbBackedUp++;
+      tmpPng = null;
       job.stats.embeddedConverted++;
     }
 
@@ -685,6 +748,7 @@ function Artis_CmykAssets_processOne(index) {
     job.warnings.push(task.label + ": " + e.message);
     return _ok("Skipped (error): " + task.label, [], { status: "error", error: e.message });
   } finally {
+    // Only remove tmpPng if it was NOT successfully kept as an RGB backup
     try { if (tmpPng && tmpPng.exists) tmpPng.remove(); } catch (erm) {}
   }
 }
@@ -703,6 +767,7 @@ function Artis_CmykAssets_finalize(wasCancelled) {
   var summary = [];
   if (s.linkedConverted > 0) summary.push(s.linkedConverted + " linked");
   if (s.embeddedConverted > 0) summary.push(s.embeddedConverted + " embedded→linked");
+  if (s.rgbBackedUp > 0) summary.push(s.rgbBackedUp + " raw→RGB Assets");
   if (s.alreadyCmyk > 0) summary.push(s.alreadyCmyk + " already CMYK");
   if (s.skippedNonRgb > 0) summary.push(s.skippedNonRgb + " non-RGB");
   if (s.skippedVector > 0) summary.push(s.skippedVector + " vector");
@@ -715,7 +780,7 @@ function Artis_CmykAssets_finalize(wasCancelled) {
   var prefix = wasCancelled ? "Cancelled — " : "CMYK Assets: ";
   var msg = prefix + (summary.length ? summary.join(", ") : "0 converted") + ".";
 
-  // Clean up empty CMYK Assets folder if nothing was actually written
+  // Clean up empty CMYK Assets / RGB Assets folders if nothing was actually written
   var folderPath = job.outFolder ? job.outFolder.fsName : "";
   if (totalConverted === 0 && job.outFolder && job.outFolder.exists) {
     try {
@@ -725,6 +790,14 @@ function Artis_CmykAssets_finalize(wasCancelled) {
         folderPath = "";
       }
     } catch (eRm) {}
+  }
+  if (job.rgbFolder && job.rgbFolder.exists) {
+    try {
+      var rgbEntries = job.rgbFolder.getFiles();
+      if (!rgbEntries || rgbEntries.length === 0) {
+        job.rgbFolder.remove();
+      }
+    } catch (eRmRgb) {}
   }
 
   _refocusDoc(job.doc);

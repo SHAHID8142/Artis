@@ -88,13 +88,20 @@
           </button>
         </div>
 
-        <div class="tool-group" data-group-label="Images" data-feature="cmykAssets">
-          <button type="button" class="btn btn-icon-only" id="btn-cmyk-assets" data-label="Convert all RGB images to linked CMYK Assets (Photoshop)" aria-label="Convert RGB images to linked CMYK">
+        <div class="tool-group" data-group-label="Images">
+          <button type="button" class="btn btn-icon-only" id="btn-cmyk-assets" data-feature="cmykAssets" data-label="Convert all RGB images to linked CMYK Assets (raw in RGB Assets)" aria-label="Convert RGB images to linked CMYK">
             <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="2"/><circle cx="7.5" cy="7.5" r="1.25"/><path d="m17 12.5-3.5-3.5L5 17"/><circle cx="17.5" cy="17.5" r="4" fill="var(--surface-input)"/><path d="M17.5 13.5v8" stroke-width="1.2"/><circle cx="19.5" cy="17.5" r="1" fill="#00aeef" stroke="none"/></svg>
           </button>
           <span class="cmyk-assets-progress-wrap" id="cmyk-assets-progress-wrap" hidden>
             <span class="swatch-tag" id="cmyk-assets-progress"></span>
             <button type="button" class="btn btn-outline" id="btn-cmyk-assets-cancel" data-allow-busy="true" aria-label="Cancel CMYK conversion">Cancel</button>
+          </span>
+          <button type="button" class="btn btn-icon-only" id="btn-collect-links" data-feature="collectLinks" data-label="Collect &amp; arrange all linked files into filename_Links" aria-label="Collect all linked files">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M12 10v6"/><path d="m9 13 3 3 3-3"/></svg>
+          </button>
+          <span class="cmyk-assets-progress-wrap" id="collect-links-progress-wrap" hidden>
+            <span class="swatch-tag" id="collect-links-progress"></span>
+            <button type="button" class="btn btn-outline" id="btn-collect-links-cancel" data-allow-busy="true" aria-label="Cancel Collect Links">Cancel</button>
           </span>
         </div>
 
@@ -977,6 +984,64 @@
     </main>
   </div>
 
+  <div id="artis-collect-modal" class="artis-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="cl-modal-title" hidden>
+    <div class="artis-modal">
+      <div class="artis-modal-head">
+        <span class="artis-modal-title" id="cl-modal-title">Collect Links</span>
+        <span class="swatch-tag" id="cl-folder-label">_Links/</span>
+      </div>
+      <div class="preflight-chips" id="cl-scan-chips"></div>
+      <div class="artis-modal-tips" id="cl-suggestions" hidden></div>
+      <div class="artis-modal-opts">
+        <label class="cl-opt-row">
+          <input type="checkbox" id="cl-opt-convert-rgb" />
+          <span class="cl-opt-text">
+            <strong>Convert RGB → CMYK</strong>
+            <small>Saves raw RGB originals in <code>RGB Assets/</code> &amp; switches .ai to CMYK. Layered .psd stays .psd.</small>
+          </span>
+        </label>
+        <label class="cl-opt-row">
+          <input type="checkbox" id="cl-opt-embedded" />
+          <span class="cl-opt-text">
+            <strong>Collect embedded images</strong>
+            <small>Unembeds and links them inside <code>_Links/</code>.</small>
+          </span>
+        </label>
+        <label class="cl-opt-row">
+          <input type="checkbox" id="cl-opt-recover" checked />
+          <span class="cl-opt-text">
+            <strong>Auto-recover missing links</strong>
+            <small>Searches nearby folders on exact unique filename match.</small>
+          </span>
+        </label>
+        <label class="cl-opt-row">
+          <input type="checkbox" id="cl-opt-locked" checked />
+          <span class="cl-opt-text">
+            <strong>Include locked &amp; hidden layers</strong>
+            <small>Restores exact locked/visible states after (skips Template layers).</small>
+          </span>
+        </label>
+        <label class="cl-opt-row">
+          <input type="checkbox" id="cl-opt-autosave" />
+          <span class="cl-opt-text">
+            <strong>Auto-save .ai after collecting</strong>
+            <small id="cl-opt-autosave-note">Saves the active .ai immediately after relinking.</small>
+          </span>
+        </label>
+        <label class="cl-opt-row">
+          <input type="checkbox" id="cl-opt-report" checked />
+          <span class="cl-opt-text">
+            <strong>Write Links_Report.txt</strong>
+            <small>Saves a manifest of links, RGB backups &amp; warnings.</small>
+          </span>
+        </label>
+      </div>
+      <div class="artis-modal-actions">
+        <button type="button" class="btn btn-outline" id="cl-btn-cancel">Cancel</button>
+        <button type="button" class="btn btn-outline btn-accent" id="cl-btn-run">Collect Links</button>
+      </div>
+    </div>
+  </div>
   <div id="artis-dropdown-layer" class="dropdown-layer"></div>
   <div id="artis-tooltip" class="artis-tooltip" role="tooltip" aria-hidden="true"></div>
   <script src="CSInterface.js"></script>
@@ -988,5 +1053,6 @@
   <script src="forma-tools.js"></script>
   <script src="corners-tools.js"></script>
   <script src="cmyk-assets.js"></script>
+  <script src="collect-links.js"></script>
 </body>
 </html>
