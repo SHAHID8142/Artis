@@ -248,7 +248,7 @@ function _clRelinkPlacedItem(pItem, newFile, isPdf, warnings) {
     }
   }
 
-  _caApplyExactPlacement(pItem, origMat, origBounds);
+  _caApplyExactPlacement(pItem, origMat, origBounds, false);
   if (isPdf && !pagePreserved && warnings) {
     warnings.push("Verify placed PDF page number for: " + newFile.name);
   }
@@ -284,10 +284,8 @@ function _clExportEmbeddedNonRgb(doc, rItem, outFolder, baseName, usedMap) {
     try { dup.blendingMode = BlendModes.NORMAL; } catch (eb) {}
     var m = dup.matrix;
     if (m && Math.abs(_caDet(m)) > 1e-8) {
-      var invLin = app.invertMatrix(_caCopyLinearMatrix(m));
-      invLin.mValueTX = 0;
-      invLin.mValueTY = 0;
-      dup.transform(invLin, true, false, false, false, false, Transformation.CENTER);
+      var invWorld = _caInvert2x2(_caNormalizeWorldMatrix(m, true));
+      dup.transform(invWorld, true, false, false, false, false, Transformation.CENTER);
     }
     var gb = dup.geometricBounds;
     var natW = Math.max(1, gb[2] - gb[0]);
@@ -985,7 +983,7 @@ function Artis_CollectLinks_processOne(index) {
       ? parent.placedItems.add()
       : rItem.layer.placedItems.add();
     placedNew.file = finalFile;
-    _caApplyExactPlacement(placedNew, oldMat, oldBounds);
+    _caApplyExactPlacement(placedNew, oldMat, oldBounds, true);
     try { placedNew.opacity = oldOpacity; } catch (eop) {}
     try { placedNew.blendingMode = oldBlend; } catch (ebl) {}
     try { if (oldName) placedNew.name = oldName; } catch (enm) {}

@@ -125,18 +125,55 @@ function _caCopyLinearMatrix(m) {
   return lin;
 }
 
+/* Illustrator stores RasterItem.matrix with pixel Y-down (mValueD < 0 when upright),
+ * while PlacedItem.matrix uses artboard Y-up (mValueD > 0 when upright).
+ * Negating column 2 (mValueC, mValueD) on RasterItem converts both into one unified world transform. */
+function _caNormalizeWorldMatrix(m, isRaster) {
+  var lin = new Matrix();
+  lin.mValueA = m.mValueA;
+  lin.mValueB = m.mValueB;
+  lin.mValueC = isRaster ? -m.mValueC : m.mValueC;
+  lin.mValueD = isRaster ? -m.mValueD : m.mValueD;
+  lin.mValueTX = 0;
+  lin.mValueTY = 0;
+  return lin;
+}
+
 function _caDet(m) {
   return m.mValueA * m.mValueD - m.mValueB * m.mValueC;
 }
 
-function _caApplyExactPlacement(targetItem, origMat, origBounds) {
+function _caInvert2x2(m) {
+  var det = _caDet(m);
+  var inv = new Matrix();
+  inv.mValueA = m.mValueD / det;
+  inv.mValueB = -m.mValueB / det;
+  inv.mValueC = -m.mValueC / det;
+  inv.mValueD = m.mValueA / det;
+  inv.mValueTX = 0;
+  inv.mValueTY = 0;
+  return inv;
+}
+
+/* Column-vector product: out = left * right (2x2 linear part) */
+function _caMul2x2(left, right) {
+  var out = new Matrix();
+  out.mValueA = left.mValueA * right.mValueA + left.mValueC * right.mValueB;
+  out.mValueB = left.mValueB * right.mValueA + left.mValueD * right.mValueB;
+  out.mValueC = left.mValueA * right.mValueC + left.mValueC * right.mValueD;
+  out.mValueD = left.mValueB * right.mValueC + left.mValueD * right.mValueD;
+  out.mValueTX = 0;
+  out.mValueTY = 0;
+  return out;
+}
+
+function _caApplyExactPlacement(targetItem, origMat, origBounds, origWasRaster) {
   var origCenter = _caBoundsCenter(origBounds);
   var origW = Math.abs(origBounds[2] - origBounds[0]);
   var origH = Math.abs(origBounds[1] - origBounds[3]);
 
-  var curMat = targetItem.matrix;
-  var curLin = _caCopyLinearMatrix(curMat);
-  var origLin = _caCopyLinearMatrix(origMat);
+  var curLin = _caNormalizeWorldMatrix(targetItem.matrix, targetItem.typename === "RasterItem");
+  var origLin = _caNormalizeWorldMatrix(origMat, !!origWasRaster);
 
   if (Math.abs(_caDet(curLin)) > 1e-8 && Math.abs(_caDet(origLin)) > 1e-8) {
     var needsMat =
@@ -145,19 +182,8 @@ function _caApplyExactPlacement(targetItem, origMat, origBounds) {
       Math.abs(curLin.mValueC - origLin.mValueC) > 1e-4 ||
       Math.abs(curLin.mValueD - origLin.mValueD) > 1e-4;
     if (needsMat) {
-      var invCur = app.invertMatrix(curLin);
-      var rel = app.concatenateMatrix(invCur, origLin);
-      rel.mValueTX = 0;
-      rel.mValueTY = 0;
+      var rel = _caMul2x2(origLin, _caInvert2x2(curLin));
       targetItem.transform(rel, true, false, false, false, false, Transformation.CENTER);
-
-      // Verify reflection (flip/mirror) determinant sign preserved cleanly
-      var afterDet = _caDet(_caCopyLinearMatrix(targetItem.matrix));
-      var origDet = _caDet(origLin);
-      if ((afterDet < 0 && origDet > 0) || (afterDet > 0 && origDet < 0)) {
-        var flipMat = app.getScaleMatrix(-100, 100);
-        targetItem.transform(flipMat, true, false, false, false, false, Transformation.CENTER);
-      }
     }
   } else if (origW > 0 && origH > 0) {
     targetItem.width = origW;
@@ -319,10 +345,8 @@ function _caExportEmbeddedCmykTiffDirect(doc, rItem, outTiffFile) {
 
     var m = dup.matrix;
     if (m && Math.abs(_caDet(m)) > 1e-8) {
-      var invLin = app.invertMatrix(_caCopyLinearMatrix(m));
-      invLin.mValueTX = 0;
-      invLin.mValueTY = 0;
-      dup.transform(invLin, true, false, false, false, false, Transformation.CENTER);
+      var invWorld = _caInvert2x2(_caNormalizeWorldMatrix(m, true));
+      dup.transform(invWorld, true, false, false, false, false, Transformation.CENTER);
     }
 
     var gb = dup.geometricBounds;
@@ -395,10 +419,8 @@ function _caExportEmbeddedRgbPng(doc, rItem, outPngFile) {
     // Reset linear matrix (rotation/scale/flip/skew) back to 1 pt = 1 native pixel
     var m = dup.matrix;
     if (m && Math.abs(_caDet(m)) > 1e-8) {
-      var invLin = app.invertMatrix(_caCopyLinearMatrix(m));
-      invLin.mValueTX = 0;
-      invLin.mValueTY = 0;
-      dup.transform(invLin, true, false, false, false, false, Transformation.CENTER);
+      var invWorld = _caInvert2x2(_caNormalizeWorldMatrix(m, true));
+      dup.transform(invWorld, true, false, false, false, false, Transformation.CENTER);
     }
 
     var gb = dup.geometricBounds;
@@ -812,7 +834,7 @@ function Artis_CmykAssets_processOne(index) {
         ? cParent.placedItems.add()
         : oldCmyk.layer.placedItems.add();
       cPlaced.file = directFile;
-      _caApplyExactPlacement(cPlaced, cMat, cBounds);
+      _caApplyExactPlacement(cPlaced, cMat, cBounds, true);
       try { cPlaced.opacity = cOp; } catch (ecop) {}
       try { cPlaced.blendingMode = cBlend; } catch (ecbl) {}
       try { if (cName) cPlaced.name = cName; } catch (ecnm) {}
@@ -920,7 +942,7 @@ function Artis_CmykAssets_processOne(index) {
         ? cParent.placedItems.add()
         : oldCmyk.layer.placedItems.add();
       cPlaced.file = directFile;
-      _caApplyExactPlacement(cPlaced, cMat, cBounds);
+      _caApplyExactPlacement(cPlaced, cMat, cBounds, true);
       try { cPlaced.opacity = cOp; } catch (ecop) {}
       try { cPlaced.blendingMode = cBlend; } catch (ecbl) {}
       try { if (cName) cPlaced.name = cName; } catch (ecnm) {}
@@ -945,7 +967,7 @@ function Artis_CmykAssets_processOne(index) {
         var origMat = pItem.matrix;
         var origBounds = pItem.geometricBounds;
         pItem.relink(outFile);
-        _caApplyExactPlacement(pItem, origMat, origBounds);
+        _caApplyExactPlacement(pItem, origMat, origBounds, false);
       }
       job.stats.linkedConverted++;
     } else {
@@ -962,7 +984,7 @@ function Artis_CmykAssets_processOne(index) {
         ? parent.placedItems.add()
         : oldItem.layer.placedItems.add();
       placed.file = outFile;
-      _caApplyExactPlacement(placed, oldMat, oldBounds);
+      _caApplyExactPlacement(placed, oldMat, oldBounds, true);
       try { placed.opacity = oldOpacity; } catch (eop) {}
       try { placed.blendingMode = oldBlend; } catch (ebl) {}
       try { if (oldName) placed.name = oldName; } catch (enm) {}

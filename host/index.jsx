@@ -1767,7 +1767,7 @@ function _applyPhotoshopResults(jobList) {
       var origMat = jb.item.matrix;
       var origBounds = jb.item.geometricBounds;
       jb.item.relink(outF);
-      _caApplyExactPlacement(jb.item, origMat, origBounds);
+      _caApplyExactPlacement(jb.item, origMat, origBounds, false);
     } else {
       var oldItem = jb.item;
       var oldMat = oldItem.matrix;
@@ -1779,7 +1779,7 @@ function _applyPhotoshopResults(jobList) {
         ? parent.placedItems.add()
         : oldItem.layer.placedItems.add();
       placed.file = outF;
-      _caApplyExactPlacement(placed, oldMat, oldBounds);
+      _caApplyExactPlacement(placed, oldMat, oldBounds, true);
       try { placed.opacity = oldOpacity; } catch (eop) {}
       try { placed.blendingMode = oldBlend; } catch (ebl) {}
       placed.move(oldItem, ElementPlacement.PLACEBEFORE);
@@ -2206,7 +2206,7 @@ function WB_removeCmykChannels(keepC, keepM, keepY, keepK, optionsObj) {
 
             if (outFile.exists) {
               pItem.relink(outFile);
-              _caApplyExactPlacement(pItem, origMat, origBounds);
+              _caApplyExactPlacement(pItem, origMat, origBounds, false);
               stats.placedImagesConverted++;
             } else {
               warnings.push("Output missing for: " + srcFile.name);
@@ -2242,7 +2242,7 @@ function WB_removeCmykChannels(keepC, keepM, keepY, keepK, optionsObj) {
                 ? parent.placedItems.add()
                 : rItem.layer.placedItems.add();
               placed.file = cmyTiff;
-              _caApplyExactPlacement(placed, oldMat, oldBounds);
+              _caApplyExactPlacement(placed, oldMat, oldBounds, true);
               try { placed.opacity = itemOpacity; } catch (eop) {}
               try { placed.blendingMode = itemBlend; } catch (ebl) {}
               placed.move(rItem, ElementPlacement.PLACEBEFORE);
