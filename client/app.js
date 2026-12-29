@@ -67,8 +67,7 @@
   function returnHostFocusNow() {
     cancelReturnHostFocus();
     if (!isWindows || !cs.isInCEP()) return;
-    var openModal = document.querySelector(".artis-modal-backdrop:not([hidden])");
-    if (isBusy || openDropdownState || openModal || isTextEditable(document.activeElement)) return;
+    if (isBusy || openDropdownState || isTextEditable(document.activeElement)) return;
     if (document.activeElement && document.activeElement !== document.body && typeof document.activeElement.blur === "function") {
       document.activeElement.blur();
     }

@@ -14,27 +14,10 @@
   var progressText = document.getElementById("collect-links-progress");
   var btnCancelRun = document.getElementById("btn-collect-links-cancel");
 
-  var modal = document.getElementById("artis-collect-modal");
-  var elFolderLabel = document.getElementById("cl-folder-label");
-  var elSummaryChips = document.getElementById("cl-scan-chips");
-  var elSuggestions = document.getElementById("cl-suggestions");
-
-  var chkConvertRgb = document.getElementById("cl-opt-convert-rgb");
-  var chkEmbedded = document.getElementById("cl-opt-embedded");
-  var chkRecover = document.getElementById("cl-opt-recover");
-  var chkLocked = document.getElementById("cl-opt-locked");
-  var chkAutoSave = document.getElementById("cl-opt-autosave");
-  var chkAutoSaveNote = document.getElementById("cl-opt-autosave-note");
-  var chkReport = document.getElementById("cl-opt-report");
-
-  var btnModalClose = document.getElementById("cl-btn-cancel");
-  var btnModalRun = document.getElementById("cl-btn-run");
-
-  if (!btnOpen || !modal) return;
+  if (!btnOpen) return;
 
   var isRunning = false;
   var cancelRequested = false;
-  var lastPreScanned = {};
 
   function loadPrefs() {
     try {
@@ -70,162 +53,28 @@
     setProgressUI(false, "");
   }
 
-  function closeModal() {
-    modal.hidden = true;
-    if (btnModalRun) btnModalRun.blur();
-    if (btnModalClose) btnModalClose.blur();
-  }
-
-  function makeChip(text, isWarn) {
-    var span = document.createElement("span");
-    span.className = "preflight-chip" + (isWarn ? " has-issues" : "");
-    span.textContent = text;
-    return span;
-  }
-
-  function openScanDialog() {
-    if (isRunning) return;
-    evalHost("Artis_CollectLinks_scan", [], btnOpen, function (res) {
-      var d = res && res.data;
-      if (!d) return;
-
-      // Instant Node.js binary header inspection (< 0.5 ms/file) for exact RGB / CMYK / Multi-page PDF counts
-      var inspector = window.ArtisImageInspector;
-      lastPreScanned = (inspector && typeof inspector.inspectBatch === "function" && d.linkedPaths)
-        ? inspector.inspectBatch(d.linkedPaths)
-        : {};
-
-      var exactRgbLinked = 0;
-      var exactCmykLinked = 0;
-      var exactGrayLinked = 0;
-      var exactUnknownLinked = 0;
-      var multiPagePdfs = 0;
-
-      if (d.linkedPaths && d.linkedPaths.length && inspector) {
-        for (var p = 0; p < d.linkedPaths.length; p++) {
-          var info = lastPreScanned[inspector.normalizeKey(d.linkedPaths[p])];
-          if (!info) continue;
-          if (info.colorSpace === "rgb" || info.colorSpace === "indexed") exactRgbLinked++;
-          else if (info.colorSpace === "cmyk") exactCmykLinked++;
-          else if (info.colorSpace === "grayscale" || info.colorSpace === "lab" || info.colorSpace === "other") exactGrayLinked++;
-          else if (info.colorSpace === "unknown") exactUnknownLinked++;
-          if (info.pdfPages > 1) multiPagePdfs++;
-        }
-      } else {
-        exactRgbLinked = d.likelyRgbLinkedCount || 0;
-        exactUnknownLinked = d.rasterCheckCount || 0;
-      }
-
-      var totalRgb = exactRgbLinked + (d.embeddedRgbCount || 0);
-      var totalCmyk = exactCmykLinked + (d.embeddedCmykCount || 0);
-
-      if (elFolderLabel) {
-        elFolderLabel.textContent = d.isSaved
-          ? d.linksFolderName + "/"
-          : d.linksFolderName + "/ (will ask folder)";
-      }
-
-      if (elSummaryChips) {
-        elSummaryChips.innerHTML = "";
-        elSummaryChips.appendChild(makeChip(d.totalLinks + " link" + (d.totalLinks === 1 ? "" : "s"), false));
-        if (d.embeddedCount > 0) elSummaryChips.appendChild(makeChip(d.embeddedCount + " embedded", false));
-        if (totalRgb > 0) elSummaryChips.appendChild(makeChip(totalRgb + " RGB", true));
-        if (totalCmyk > 0) elSummaryChips.appendChild(makeChip(totalCmyk + " CMYK", false));
-        if (exactGrayLinked > 0) elSummaryChips.appendChild(makeChip(exactGrayLinked + " Gray/Other", false));
-        if (d.vectorCount > 0) {
-          elSummaryChips.appendChild(makeChip(d.vectorCount + " vector" + (multiPagePdfs > 0 ? " (" + multiPagePdfs + " multi-pg PDF)" : ""), multiPagePdfs > 0));
-        }
-        if (d.missingCount > 0) {
-          elSummaryChips.appendChild(makeChip(d.missingCount + " missing" + (d.recoverableCount > 0 ? " (" + d.recoverableCount + " found)" : ""), true));
-        }
-        if (d.lockedHiddenCount > 0) elSummaryChips.appendChild(makeChip(d.lockedHiddenCount + " locked/hidden", false));
-        if (d.alreadyInLinks > 0) elSummaryChips.appendChild(makeChip(d.alreadyInLinks + " in _Links", false));
-      }
-
-      if (elSuggestions) {
-        var tips = [];
-        if (totalRgb > 0) {
-          tips.push("Tip: " + totalRgb + " RGB image(s) found — enable Convert RGB → CMYK for print (raw originals stay safe in RGB Assets/, already-CMYK files skip Photoshop instantly).");
-        } else if (exactUnknownLinked > 0) {
-          tips.push("Tip: " + exactUnknownLinked + " raster link(s) will be verified in Photoshop if CMYK conversion is enabled.");
-        } else if (totalCmyk > 0) {
-          tips.push("All raster images are already CMYK — no Photoshop conversion needed.");
-        }
-        if (d.isDocRgb) {
-          tips.push("Document is RGB — enabling CMYK conversion will switch it to CMYK.");
-        }
-        if (d.missingCount > 0) {
-          tips.push(d.recoverableCount > 0
-            ? (d.recoverableCount + " missing link(s) matched uniquely nearby and can auto-recover.")
-            : ("Missing: " + d.missingNames.join(", ") + " (not found nearby)."));
-        }
-        if (d.embeddedCount > 0) {
-          tips.push("Tip: Collect Embedded unembeds images into _Links/ so everything stays editable & linked.");
-        }
-        if (multiPagePdfs > 0) {
-          tips.push("Note: " + multiPagePdfs + " multi-page PDF(s) detected — verify placed page numbers after relink.");
-        }
-        if (d.symbolCount > 0) {
-          tips.push("Note: Document has " + d.symbolCount + " symbol(s); links inside symbols aren't auto-relinked.");
-        }
-        if (d.templateCount > 0) {
-          tips.push(d.templateCount + " item(s) on Template layer(s) will be skipped.");
-        }
-        elSuggestions.textContent = tips.join(" ");
-        elSuggestions.hidden = tips.length === 0;
-      }
-
-      // Restore user's remembered preferences while guarding contextual states
-      var prefs = loadPrefs();
-      if (chkConvertRgb) chkConvertRgb.checked = (prefs.convertRgb === true);
-      if (chkLocked) chkLocked.checked = (prefs.includeLockedHidden !== false);
-      if (chkReport) chkReport.checked = (prefs.writeReport !== false);
-
-      if (chkEmbedded) {
-        chkEmbedded.disabled = (d.embeddedCount === 0);
-        chkEmbedded.checked = (d.embeddedCount > 0) && (prefs.includeEmbedded === true);
-      }
-      if (chkRecover) {
-        chkRecover.disabled = (d.missingCount === 0);
-        chkRecover.checked = (d.missingCount > 0) && (prefs.recoverMissing !== false);
-      }
-      if (chkAutoSave) {
-        chkAutoSave.disabled = !d.isSaved;
-        chkAutoSave.checked = d.isSaved && (prefs.autoSave === true);
-      }
-      if (chkAutoSaveNote) {
-        chkAutoSaveNote.textContent = d.isSaved
-          ? "Saves the active .ai immediately after relinking."
-          : "Disabled until this .ai file is saved once.";
-      }
-
-      modal.hidden = false;
-    }, true);
-  }
-
   function finishRun(wasCancelled) {
     resetRun();
     evalHost("Artis_CollectLinks_finalize", [wasCancelled], btnOpen, function () {}, false, resetRun);
   }
 
-  function startRun() {
-    var opts = {
-      convertRgb: chkConvertRgb ? chkConvertRgb.checked : false,
-      includeEmbedded: chkEmbedded ? (chkEmbedded.checked && !chkEmbedded.disabled) : false,
-      recoverMissing: chkRecover ? chkRecover.checked : true,
-      includeLockedHidden: chkLocked ? chkLocked.checked : true,
-      autoSave: chkAutoSave ? (chkAutoSave.checked && !chkAutoSave.disabled) : false,
-      writeReport: chkReport ? chkReport.checked : true,
-      preScanned: lastPreScanned
+  function startCollection(opts, preScanned) {
+    var payload = {
+      convertRgb: !!opts.convertRgb,
+      includeEmbedded: !!opts.includeEmbedded,
+      recoverMissing: opts.recoverMissing !== false,
+      includeLockedHidden: opts.includeLockedHidden !== false,
+      autoSave: !!opts.autoSave,
+      writeReport: opts.writeReport !== false,
+      preScanned: preScanned || {}
     };
-    savePrefs(opts);
-    closeModal();
+    savePrefs(payload);
 
     isRunning = true;
     cancelRequested = false;
-    setProgressUI(true, opts.convertRgb ? "Preparing..." : "Collecting...");
+    setProgressUI(true, payload.convertRgb ? "Preparing..." : "Collecting...");
 
-    evalHost("Artis_CollectLinks_prepare", [opts], btnOpen, function (res) {
+    evalHost("Artis_CollectLinks_prepare", [payload], btnOpen, function (res) {
       var data = res && res.data;
       if (!data || data.cancelled || !data.total || data.total <= 0) {
         resetRun();
@@ -261,26 +110,85 @@
     }, false, resetRun);
   }
 
-  btnOpen.addEventListener("click", openScanDialog);
-  if (btnModalClose) btnModalClose.addEventListener("click", closeModal);
-  if (btnModalRun) btnModalRun.addEventListener("click", startRun);
+  function openNativeCollectDialog() {
+    if (isRunning) return;
+    evalHost("Artis_CollectLinks_scan", [], btnOpen, function (res) {
+      var d = res && res.data;
+      if (!d) return;
 
-  modal.addEventListener("mousedown", function (e) {
-    if (e.target === modal) closeModal();
-  });
+      // Instant Node.js binary header inspection (< 0.5 ms/file) for exact RGB / CMYK / Multi-page PDF counts
+      var inspector = window.ArtisImageInspector;
+      var preScanned = (inspector && typeof inspector.inspectBatch === "function" && d.linkedPaths)
+        ? inspector.inspectBatch(d.linkedPaths)
+        : {};
 
-  document.addEventListener("keydown", function (e) {
-    if (modal.hidden) return;
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      closeModal();
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      e.stopPropagation();
-      startRun();
-    }
-  });
+      var exactRgbLinked = 0;
+      var exactCmykLinked = 0;
+      var exactGrayLinked = 0;
+      var exactUnknownLinked = 0;
+      var multiPagePdfs = 0;
+
+      if (d.linkedPaths && d.linkedPaths.length && inspector) {
+        for (var p = 0; p < d.linkedPaths.length; p++) {
+          var info = preScanned[inspector.normalizeKey(d.linkedPaths[p])];
+          if (!info) continue;
+          if (info.colorSpace === "rgb" || info.colorSpace === "indexed") exactRgbLinked++;
+          else if (info.colorSpace === "cmyk") exactCmykLinked++;
+          else if (info.colorSpace === "grayscale" || info.colorSpace === "lab" || info.colorSpace === "other") exactGrayLinked++;
+          else if (info.colorSpace === "unknown") exactUnknownLinked++;
+          if (info.pdfPages > 1) multiPagePdfs++;
+        }
+      } else {
+        exactRgbLinked = d.likelyRgbLinkedCount || 0;
+        exactUnknownLinked = d.rasterCheckCount || 0;
+      }
+
+      var totalRgb = exactRgbLinked + (d.embeddedRgbCount || 0);
+      var totalCmyk = exactCmykLinked + (d.embeddedCmykCount || 0);
+
+      var parts = [d.totalLinks + " link" + (d.totalLinks === 1 ? "" : "s")];
+      if (d.embeddedCount > 0) parts.push(d.embeddedCount + " embedded");
+      if (totalRgb > 0) parts.push(totalRgb + " RGB");
+      if (totalCmyk > 0) parts.push(totalCmyk + " CMYK");
+      if (exactGrayLinked > 0) parts.push(exactGrayLinked + " Gray/Other");
+      if (d.vectorCount > 0) parts.push(d.vectorCount + " vector" + (multiPagePdfs > 0 ? " (" + multiPagePdfs + " multi-pg PDF)" : ""));
+      if (d.missingCount > 0) parts.push(d.missingCount + " missing" + (d.recoverableCount > 0 ? " (" + d.recoverableCount + " found)" : ""));
+      if (d.lockedHiddenCount > 0) parts.push(d.lockedHiddenCount + " locked/hidden");
+      if (d.alreadyInLinks > 0) parts.push(d.alreadyInLinks + " in _Links");
+
+      var tips = [];
+      if (totalRgb > 0) {
+        tips.push("Tip: " + totalRgb + " RGB image(s) detected — enable RGB → CMYK for print (raw RGB stays in RGB Assets/, already-CMYK skips Photoshop).");
+      } else if (exactUnknownLinked > 0) {
+        tips.push("Tip: " + exactUnknownLinked + " raster link(s) will be verified in Photoshop if RGB → CMYK is enabled.");
+      } else if (totalCmyk > 0) {
+        tips.push("All raster images are already CMYK — no Photoshop conversion needed.");
+      }
+      if (d.isDocRgb) tips.push("Document is RGB (CMYK conversion switches it to CMYK).");
+      if (d.missingCount > 0 && d.recoverableCount === 0 && d.missingNames && d.missingNames.length) {
+        tips.push("Missing (not found nearby): " + d.missingNames.join(", "));
+      }
+      if (multiPagePdfs > 0) tips.push("Note: Verify placed page numbers for " + multiPagePdfs + " multi-page PDF(s).");
+      if (d.symbolCount > 0) tips.push("Note: " + d.symbolCount + " symbol(s) present (internal symbol links aren't auto-relinked).");
+
+      var dialogSummary = {
+        linksFolderName: d.linksFolderName,
+        isSaved: d.isSaved,
+        embeddedCount: d.embeddedCount,
+        missingCount: d.missingCount,
+        recoverableCount: d.recoverableCount,
+        summaryText: parts.join("  •  "),
+        tipsText: tips.join("\n")
+      };
+
+      evalHost("Artis_CollectLinks_showNativeDialog", [dialogSummary, loadPrefs()], btnOpen, function (dlgRes) {
+        if (!dlgRes || !dlgRes.data || !dlgRes.data.confirmed) return;
+        startCollection(dlgRes.data.opts || {}, preScanned);
+      }, true);
+    }, true);
+  }
+
+  btnOpen.addEventListener("click", openNativeCollectDialog);
 
   if (btnCancelRun) {
     btnCancelRun.addEventListener("click", function () {

@@ -984,64 +984,6 @@
     </main>
   </div>
 
-  <div id="artis-collect-modal" class="artis-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="cl-modal-title" hidden>
-    <div class="artis-modal">
-      <div class="artis-modal-head">
-        <span class="artis-modal-title" id="cl-modal-title">Collect Links</span>
-        <span class="swatch-tag" id="cl-folder-label">_Links/</span>
-      </div>
-      <div class="preflight-chips" id="cl-scan-chips"></div>
-      <div class="artis-modal-tips" id="cl-suggestions" hidden></div>
-      <div class="artis-modal-opts">
-        <label class="cl-opt-row">
-          <input type="checkbox" id="cl-opt-convert-rgb" />
-          <span class="cl-opt-text">
-            <strong>Convert RGB → CMYK</strong>
-            <small>Saves raw RGB originals in <code>RGB Assets/</code> &amp; switches .ai to CMYK. Layered .psd stays .psd.</small>
-          </span>
-        </label>
-        <label class="cl-opt-row">
-          <input type="checkbox" id="cl-opt-embedded" />
-          <span class="cl-opt-text">
-            <strong>Collect embedded images</strong>
-            <small>Unembeds and links them inside <code>_Links/</code>.</small>
-          </span>
-        </label>
-        <label class="cl-opt-row">
-          <input type="checkbox" id="cl-opt-recover" checked />
-          <span class="cl-opt-text">
-            <strong>Auto-recover missing links</strong>
-            <small>Searches nearby folders on exact unique filename match.</small>
-          </span>
-        </label>
-        <label class="cl-opt-row">
-          <input type="checkbox" id="cl-opt-locked" checked />
-          <span class="cl-opt-text">
-            <strong>Include locked &amp; hidden layers</strong>
-            <small>Restores exact locked/visible states after (skips Template layers).</small>
-          </span>
-        </label>
-        <label class="cl-opt-row">
-          <input type="checkbox" id="cl-opt-autosave" />
-          <span class="cl-opt-text">
-            <strong>Auto-save .ai after collecting</strong>
-            <small id="cl-opt-autosave-note">Saves the active .ai immediately after relinking.</small>
-          </span>
-        </label>
-        <label class="cl-opt-row">
-          <input type="checkbox" id="cl-opt-report" checked />
-          <span class="cl-opt-text">
-            <strong>Write Links_Report.txt</strong>
-            <small>Saves a manifest of links, RGB backups &amp; warnings.</small>
-          </span>
-        </label>
-      </div>
-      <div class="artis-modal-actions">
-        <button type="button" class="btn btn-outline" id="cl-btn-cancel">Cancel</button>
-        <button type="button" class="btn btn-outline btn-accent" id="cl-btn-run">Collect Links</button>
-      </div>
-    </div>
-  </div>
   <div id="artis-dropdown-layer" class="dropdown-layer"></div>
   <div id="artis-tooltip" class="artis-tooltip" role="tooltip" aria-hidden="true"></div>
   <script src="CSInterface.js"></script>

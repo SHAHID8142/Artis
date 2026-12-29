@@ -429,6 +429,107 @@ function Artis_CollectLinks_scan() {
   }
 }
 
+/* Native Illustrator ScriptUI Dialog (floats centered over Illustrator, never clipped by CEP strip) */
+function Artis_CollectLinks_showNativeDialog(summaryObj, prefsObj) {
+  try {
+    if (app.documents.length === 0) return _err("Open a document first.");
+    var s = summaryObj || {};
+    var p = prefsObj || {};
+
+    var dlg = new Window("dialog", "Artis — Collect Links");
+    dlg.orientation = "column";
+    dlg.alignChildren = ["fill", "top"];
+    dlg.spacing = 8;
+    dlg.margins = 14;
+    dlg.preferredSize.width = 440;
+
+    // Header: Target Folder
+    var headGrp = dlg.add("group");
+    headGrp.orientation = "row";
+    headGrp.alignChildren = ["left", "center"];
+    headGrp.add("statictext", undefined, "Output Folder:");
+    var folderTxt = headGrp.add("statictext", undefined,
+      (s.linksFolderName || "_Links") + "/" + (s.isSaved ? "" : "  (will ask where to save)"));
+    try { folderTxt.graphics.font = ScriptUI.newFont(folderTxt.graphics.font.name, "BOLD", folderTxt.graphics.font.size); } catch (ef) {}
+
+    // Scan Summary Panel
+    var scanPanel = dlg.add("panel", undefined, "Document Scan");
+    scanPanel.orientation = "column";
+    scanPanel.alignChildren = ["fill", "top"];
+    scanPanel.spacing = 4;
+    scanPanel.margins = [10, 14, 10, 10];
+
+    var summaryLine = scanPanel.add("statictext", undefined, s.summaryText || "Ready to collect links.", { multiline: true });
+    summaryLine.preferredSize.width = 400;
+
+    if (s.tipsText) {
+      var tipsLine = scanPanel.add("statictext", undefined, s.tipsText, { multiline: true });
+      tipsLine.preferredSize.width = 400;
+    }
+
+    // Options Panel
+    var optsPanel = dlg.add("panel", undefined, "Options");
+    optsPanel.orientation = "column";
+    optsPanel.alignChildren = ["fill", "top"];
+    optsPanel.spacing = 6;
+    optsPanel.margins = [10, 14, 10, 10];
+
+    var cbConvertRgb = optsPanel.add("checkbox", undefined, "Convert RGB images to CMYK (raw originals saved in RGB Assets/)");
+    cbConvertRgb.value = (p.convertRgb === true);
+
+    var cbEmbedded = optsPanel.add("checkbox", undefined,
+      "Collect embedded images (" + (s.embeddedCount || 0) + " found — unembed & link)");
+    cbEmbedded.enabled = ((s.embeddedCount || 0) > 0);
+    cbEmbedded.value = cbEmbedded.enabled && (p.includeEmbedded === true);
+
+    var cbRecover = optsPanel.add("checkbox", undefined,
+      "Auto-recover missing links (" + (s.missingCount || 0) + " missing" +
+      ((s.recoverableCount || 0) > 0 ? (", " + s.recoverableCount + " matched nearby") : "") + ")");
+    cbRecover.enabled = ((s.missingCount || 0) > 0);
+    cbRecover.value = cbRecover.enabled && (p.recoverMissing !== false);
+
+    var cbLocked = optsPanel.add("checkbox", undefined, "Include locked & hidden layers (restores state; skips Template)");
+    cbLocked.value = (p.includeLockedHidden !== false);
+
+    var cbAutoSave = optsPanel.add("checkbox", undefined,
+      s.isSaved ? "Auto-save .ai file after relinking" : "Auto-save .ai (save document once to enable)");
+    cbAutoSave.enabled = !!s.isSaved;
+    cbAutoSave.value = cbAutoSave.enabled && (p.autoSave === true);
+
+    var cbReport = optsPanel.add("checkbox", undefined, "Write Links_Report.txt manifest inside _Links/");
+    cbReport.value = (p.writeReport !== false);
+
+    // Action Buttons (native Enter = Collect Links, Escape = Cancel)
+    var btnRow = dlg.add("group");
+    btnRow.orientation = "row";
+    btnRow.alignment = ["right", "bottom"];
+    btnRow.spacing = 8;
+    btnRow.add("button", undefined, "Cancel", { name: "cancel" });
+    var okBtn = btnRow.add("button", undefined, "Collect Links", { name: "ok" });
+    try { dlg.defaultElement = okBtn; } catch (ed) {}
+
+    dlg.center();
+    var resCode = dlg.show();
+    if (resCode !== 1) {
+      return _ok("", [], { confirmed: false });
+    }
+
+    return _ok("", [], {
+      confirmed: true,
+      opts: {
+        convertRgb: !!cbConvertRgb.value,
+        includeEmbedded: !!(cbEmbedded.enabled && cbEmbedded.value),
+        recoverMissing: !!(cbRecover.enabled && cbRecover.value),
+        includeLockedHidden: !!cbLocked.value,
+        autoSave: !!(cbAutoSave.enabled && cbAutoSave.value),
+        writeReport: !!cbReport.value
+      }
+    });
+  } catch (e) {
+    return _err("Dialog error: " + e.message);
+  }
+}
+
 function Artis_CollectLinks_prepare(opts) {
   try {
     if (app.documents.length === 0) return _err("Open a document first.");
