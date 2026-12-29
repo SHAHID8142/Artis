@@ -138,6 +138,29 @@ function _sanitizeName(name) {
   return String(name).replace(/[\\\/:\*\?"<>\|]/g, "_").replace(/^\s+|\s+$/g, "") || "artboard";
 }
 
+/* Safe, version-independent RasterItem color space classifier (avoids ES3 enum case traps & undefined===undefined) */
+function _artisGetRasterColorSpace(item) {
+  if (!item) return "unknown";
+  var cs = null;
+  try { cs = item.imageColorSpace; } catch (e) { cs = null; }
+  if (cs !== null && cs !== undefined) {
+    var s = String(cs).toUpperCase();
+    if (s.indexOf("CMYK") !== -1) return "cmyk";
+    if (s.indexOf("RGB") !== -1) return "rgb";
+    if (s.indexOf("GRAY") !== -1) return "grayscale";
+    if (s.indexOf("INDEX") !== -1) return "indexed";
+    if (s.indexOf("LAB") !== -1) return "lab";
+    if (s.indexOf("SEPARATION") !== -1 || s.indexOf("DEVICEN") !== -1 || s.indexOf("MULTI") !== -1) return "other";
+  }
+  try {
+    var ch = Number(item.channels);
+    if (ch === 3) return "rgb";
+    if (ch === 4) return "cmyk";
+    if (ch === 1) return "grayscale";
+  } catch (e2) {}
+  return "unknown";
+}
+
 function _getRulerUnitInfo(doc) {
   if (!doc) return { label: "pt", ptFactor: 1 };
   var u = doc.rulerUnits;

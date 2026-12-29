@@ -255,9 +255,8 @@ function _clRelinkPlacedItem(pItem, newFile, isPdf, warnings) {
 }
 
 function _clExportEmbeddedNonRgb(doc, rItem, outFolder, baseName, usedMap) {
-  var cs = null;
-  try { cs = rItem.imageColorSpace; } catch (e) { cs = null; }
-  var isCmyk = (cs === ImageColorSpace.CMYK);
+  var csName = _artisGetRasterColorSpace(rItem);
+  var isCmyk = (csName === "cmyk");
   var ext = isCmyk ? ".tif" : ".png";
   var candidate = baseName + ext;
   var n = 2;
@@ -417,10 +416,9 @@ function Artis_CollectLinks_scan() {
       }
       if (rst.lockedOrHidden) data.lockedHiddenCount++;
       data.embeddedCount++;
-      var rcs = null;
-      try { rcs = ri.imageColorSpace; } catch (ecs) { rcs = null; }
-      if (rcs === ImageColorSpace.CMYK) data.embeddedCmykCount++;
-      else if (rcs === ImageColorSpace.RGB || rcs === ImageColorSpace.INDEXED) data.embeddedRgbCount++;
+      var rcs = _artisGetRasterColorSpace(ri);
+      if (rcs === "cmyk") data.embeddedCmykCount++;
+      else if (rcs === "rgb" || rcs === "indexed" || rcs === "unknown") data.embeddedRgbCount++;
     }
 
     return _ok("Scan complete.", [], data);
@@ -661,9 +659,8 @@ function Artis_CollectLinks_prepare(opts) {
         if (rst.lockedOrHidden && !cfg.includeLockedHidden) { skippedLockedHidden++; continue; }
         embIdx++;
         var bName = _caSafeBaseName(ri.name || ("Embedded_" + embIdx), "Embedded_" + embIdx);
-        var rcs = null;
-        try { rcs = ri.imageColorSpace; } catch (ecs) { rcs = null; }
-        var isRgbEmb = (rcs === ImageColorSpace.RGB || rcs === ImageColorSpace.INDEXED);
+        var rcs = _artisGetRasterColorSpace(ri);
+        var isRgbEmb = (rcs === "rgb" || rcs === "indexed" || rcs === "unknown");
         if (isRgbEmb) hasRasterToConvert = true;
         queue.push({
           kind: "embedded",

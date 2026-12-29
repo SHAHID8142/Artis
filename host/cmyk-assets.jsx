@@ -207,88 +207,175 @@ function _caGetDocFolder(doc) {
   return null;
 }
 
-function _caScanContainer(items, state) {
-  if (!items || !items.length) return;
-  for (var i = 0; i < items.length; i++) {
-    var it = items[i];
+function _caIsLockedOrHiddenInTree(item) {
+  var cur = item;
+  while (cur && cur.typename !== "Document") {
+    try {
+      if (cur.typename === "Layer") {
+        if (cur.template || cur.locked || !cur.visible) return true;
+      } else {
+        if (cur.locked || cur.hidden) return true;
+      }
+      cur = cur.parent;
+    } catch (e) { break; }
+  }
+  return false;
+}
+
+function _caScanDocumentImages(doc, state) {
+  // Scan doc.placedItems and doc.rasterItems directly so NO nested/clipped/grouped image is ever missed
+  var placed = doc.placedItems;
+  for (var p = 0; p < placed.length; p++) {
+    var it = placed[p];
     if (!it) continue;
     try {
-      if (it.locked || it.hidden) {
-        if (it.typename === "PlacedItem" || it.typename === "RasterItem") {
-          state.stats.skippedLockedHidden++;
-        }
+      if (_caIsLockedOrHiddenInTree(it)) {
+        state.stats.skippedLockedHidden++;
         continue;
       }
-      var t = it.typename;
-      if (t === "GroupItem") {
-        _caScanContainer(it.pageItems, state);
-      } else if (t === "PlacedItem") {
-        var f = null;
-        try { f = it.file; } catch (ef) { f = null; }
-        if (!f || !f.exists) {
-          state.stats.skippedMissing++;
-          var missingName = (f && f.name) ? f.name : (it.name || "linked item");
-          state.warnings.push("Missing link skipped: " + missingName);
-          continue;
-        }
-        if (_CA_VECTOR_EXT_RE.test(f.name)) {
-          state.stats.skippedVector++;
-          continue;
-        }
-        var key = _caNormalizePathKey(f.fsName);
-        if (state.placedByKey[key]) {
-          state.placedByKey[key].refs.push(it);
-          state.stats.deduplicated++;
-        } else {
-          var task = {
-            kind: "linked",
-            label: f.name,
-            srcPath: f.fsName,
-            isPsd: _CA_PSD_EXT_RE.test(f.name),
-            refs: [it]
-          };
-          state.placedByKey[key] = task;
-          state.queue.push(task);
-        }
-      } else if (t === "RasterItem") {
-        var cs = null;
-        try { cs = it.imageColorSpace; } catch (ecs) { cs = null; }
-        if (cs === ImageColorSpace.CMYK) {
-          state.stats.alreadyCmyk++;
-          continue;
-        }
-        if (cs === ImageColorSpace.GRAYSCALE || cs === ImageColorSpace.SEPARATION ||
-            cs === ImageColorSpace.DEVICEN || cs === ImageColorSpace.MULTICHANNEL) {
-          state.stats.skippedNonRgb++;
-          continue;
-        }
-        state.embIdx++;
-        var baseName = _caSafeBaseName(it.name || ("Embedded_" + state.embIdx), "Embedded_" + state.embIdx);
-        state.queue.push({
-          kind: "embedded",
-          label: baseName + " (embedded)",
-          baseName: baseName,
-          item: it
-        });
+      var f = null;
+      try { f = it.file; } catch (ef) { f = null; }
+      if (!f || !f.exists) {
+        state.stats.skippedMissing++;
+        var missingName = (f && f.name) ? f.name : (it.name || "linked item");
+        state.warnings.push("Missing link skipped: " + missingName);
+        continue;
       }
-    } catch (eItem) {
-      state.warnings.push("Skipped unreadable item: " + eItem.message);
+      if (_CA_VECTOR_EXT_RE.test(f.name)) {
+        state.stats.skippedVector++;
+        continue;
+      }
+      var key = _caNormalizePathKey(f.fsName);
+      if (state.placedByKey[key]) {
+        state.placedByKey[key].refs.push(it);
+        state.stats.deduplicated++;
+      } else {
+        var task = {
+          kind: "linked",
+          label: f.name,
+          srcPath: f.fsName,
+          isPsd: _CA_PSD_EXT_RE.test(f.name),
+          refs: [it]
+        };
+        state.placedByKey[key] = task;
+        state.queue.push(task);
+      }
+    } catch (eP) {
+      state.warnings.push("Skipped unreadable placed item: " + eP.message);
+    }
+  }
+
+  var rasters = doc.rasterItems;
+  for (var r = 0; r < rasters.length; r++) {
+    var ri = rasters[r];
+    if (!ri) continue;
+    try {
+      if (_caIsLockedOrHiddenInTree(ri)) {
+        state.stats.skippedLockedHidden++;
+        continue;
+      }
+      var csName = _artisGetRasterColorSpace(ri);
+      if (csName === "cmyk") {
+        state.stats.alreadyCmyk++;
+        state.embIdx++;
+        var cmykBase = _caSafeBaseName(ri.name || ("Embedded_" + state.embIdx), "Embedded_" + state.embIdx);
+        state.embeddedCmykQueue.push({
+          kind: "embedded_cmyk",
+          label: cmykBase + " (embedded CMYK)",
+          baseName: cmykBase,
+          item: ri
+        });
+        continue;
+      }
+      if (csName === "grayscale" || csName === "lab" || csName === "other") {
+        state.stats.skippedNonRgb++;
+        continue;
+      }
+      // rgb, indexed, or unknown -> process via Photoshop RGB -> CMYK
+      state.embIdx++;
+      var baseName = _caSafeBaseName(ri.name || ("Embedded_" + state.embIdx), "Embedded_" + state.embIdx);
+      state.queue.push({
+        kind: "embedded",
+        label: baseName + " (embedded)",
+        baseName: baseName,
+        item: ri
+      });
+    } catch (eR) {
+      state.warnings.push("Skipped unreadable raster item: " + eR.message);
     }
   }
 }
 
-function _caScanLayer(layer, state) {
-  if (!layer) return;
-  if (layer.locked || !layer.visible) {
-    state.skippedLayers++;
-    return;
-  }
-  _caScanContainer(layer.pageItems, state);
-  if (layer.layers && layer.layers.length > 0) {
-    for (var s = 0; s < layer.layers.length; s++) {
-      _caScanLayer(layer.layers[s], state);
+/* Export already-CMYK embedded RasterItem at exact 1:1 unrotated native pixels to lossless LZW CMYK TIFF */
+function _caExportEmbeddedCmykTiffDirect(doc, rItem, outTiffFile) {
+  var prevUI = app.userInteractionLevel;
+  var tmpDoc = null;
+  try {
+    app.userInteractionLevel = UserInteractionLevel.DONTDISPLAYALERTS;
+    tmpDoc = app.documents.add(DocumentColorSpace.CMYK, 1000, 1000);
+    var dup = rItem.duplicate(tmpDoc.activeLayer, ElementPlacement.PLACEATBEGINNING);
+    try { dup.opacity = 100; } catch (eo) {}
+    try { dup.blendingMode = BlendModes.NORMAL; } catch (eb) {}
+
+    var m = dup.matrix;
+    if (m && Math.abs(_caDet(m)) > 1e-8) {
+      var invLin = app.invertMatrix(_caCopyLinearMatrix(m));
+      invLin.mValueTX = 0;
+      invLin.mValueTY = 0;
+      dup.transform(invLin, true, false, false, false, false, Transformation.CENTER);
     }
+
+    var gb = dup.geometricBounds;
+    var natW = Math.max(1, gb[2] - gb[0]);
+    var natH = Math.max(1, gb[1] - gb[3]);
+    var scaleDown = 1;
+    if (Math.max(natW, natH) > 15000) {
+      scaleDown = 15000 / Math.max(natW, natH);
+      dup.transform(app.getScaleMatrix(scaleDown * 100, scaleDown * 100), true, false, false, false, false, Transformation.CENTER);
+      gb = dup.geometricBounds;
+      natW = Math.max(1, gb[2] - gb[0]);
+      natH = Math.max(1, gb[1] - gb[3]);
+    }
+    tmpDoc.artboards[0].artboardRect = [0, natH, natW, 0];
+    dup.translate(-gb[0], natH - gb[1]);
+
+    var tOpts = new ExportOptionsTIFF();
+    tOpts.imageColorSpace = ImageColorSpace.CMYK;
+    tOpts.resolution = 72 / scaleDown;
+    tOpts.lZWCompression = true;
+    tmpDoc.exportFile(outTiffFile, ExportType.TIFF, tOpts);
+  } finally {
+    try { if (tmpDoc) tmpDoc.close(SaveOptions.DONOTSAVECHANGES); } catch (ec) {}
+    app.userInteractionLevel = prevUI;
+    try { app.activeDocument = doc; } catch (ea) {}
   }
+}
+
+function _caConfirmExtractEmbeddedCmyk(count) {
+  var dlg = new Window("dialog", "Artis — CMYK Assets");
+  dlg.orientation = "column";
+  dlg.alignChildren = ["fill", "top"];
+  dlg.spacing = 10;
+  dlg.margins = 14;
+  dlg.preferredSize.width = 430;
+
+  var msg = dlg.add("statictext", undefined,
+    "No RGB images found — Illustrator already stores " + count + " embedded image(s) as CMYK " +
+    "(pasting or embedding an RGB image inside a CMYK document converts it automatically).\n\n" +
+    "Would you like to extract & link " + (count === 1 ? "this image" : "these " + count + " images") +
+    " into CMYK Assets/ as editable lossless TIFF file(s)?",
+    { multiline: true }
+  );
+  msg.preferredSize.width = 400;
+
+  var row = dlg.add("group");
+  row.alignment = ["right", "bottom"];
+  row.spacing = 8;
+  row.add("button", undefined, "Cancel", { name: "cancel" });
+  var okBtn = row.add("button", undefined, "Extract & Link to CMYK Assets", { name: "ok" });
+  try { dlg.defaultElement = okBtn; } catch (e) {}
+  dlg.center();
+  return dlg.show() === 1;
 }
 
 /* Export embedded RasterItem at exact 1:1 unrotated native pixels to lossless RGB PNG24 */
@@ -519,9 +606,9 @@ function Artis_CmykAssets_prepare(preScanned) {
 
     var state = {
       queue: [],
+      embeddedCmykQueue: [],
       placedByKey: {},
       embIdx: 0,
-      skippedLayers: 0,
       warnings: [],
       stats: {
         linkedConverted: 0,
@@ -536,9 +623,7 @@ function Artis_CmykAssets_prepare(preScanned) {
       }
     };
 
-    for (var l = 0; l < doc.layers.length; l++) {
-      _caScanLayer(doc.layers[l], state);
-    }
+    _caScanDocumentImages(doc, state);
 
     // Filter out already-CMYK / non-RGB linked images using fast Node.js binary header pre-scan
     if (state.queue.length > 0) {
@@ -562,8 +647,17 @@ function Artis_CmykAssets_prepare(preScanned) {
       state.queue = filtered;
     }
 
-    if (state.skippedLayers > 0) {
-      state.warnings.push("Skipped " + state.skippedLayers + " locked/hidden layer(s).");
+    var needsPhotoshop = (state.queue.length > 0);
+
+    // If 0 RGB images remain, offer to extract & link already-CMYK embedded images cleanly!
+    if (state.queue.length === 0 && state.embeddedCmykQueue.length > 0) {
+      if (_caConfirmExtractEmbeddedCmyk(state.embeddedCmykQueue.length)) {
+        state.queue = state.embeddedCmykQueue;
+        state.stats.alreadyCmyk = Math.max(0, state.stats.alreadyCmyk - state.embeddedCmykQueue.length);
+        needsPhotoshop = false;
+      } else {
+        return _ok("Cancelled — embedded CMYK images left untouched.", state.warnings, { cancelled: true, total: 0 });
+      }
     }
 
     if (state.queue.length === 0) {
@@ -577,7 +671,7 @@ function Artis_CmykAssets_prepare(preScanned) {
       return _ok("No RGB images found" + detail + ".", state.warnings, { total: 0, stats: state.stats });
     }
 
-    if (typeof BridgeTalk === "undefined") {
+    if (needsPhotoshop && typeof BridgeTalk === "undefined") {
       return _err("BridgeTalk is not available. Photoshop is required for accurate RGB->CMYK conversion.");
     }
 
@@ -633,7 +727,7 @@ function Artis_CmykAssets_prepare(preScanned) {
 
     var targetCmykProfile = _caGetWorkingProfile(doc, DocumentColorSpace.CMYK);
 
-    if (!_ensurePhotoshopRunning()) {
+    if (needsPhotoshop && !_ensurePhotoshopRunning()) {
       return _err("Could not launch Adobe Photoshop. Open Photoshop and try again.");
     }
 
@@ -695,6 +789,42 @@ function Artis_CmykAssets_processOne(index) {
 
     var resStr = "";
     var paths = null;
+
+    if (task.kind === "embedded_cmyk") {
+      var oldCmyk = task.item;
+      var cPaths = _caReserveUniquePaths(job.outFolder, task.baseName, job.usedOutNames, false);
+      var directFile = new File(cPaths.tifPath);
+      _caExportEmbeddedCmykTiffDirect(job.doc, oldCmyk, directFile);
+      if (!directFile.exists || directFile.length <= 0) {
+        throw new Error("Could not extract embedded CMYK TIFF: " + task.baseName);
+      }
+
+      app.activeDocument = job.doc;
+      var cMat = oldCmyk.matrix;
+      var cBounds = oldCmyk.geometricBounds;
+      var cOp = oldCmyk.opacity;
+      var cBlend = oldCmyk.blendingMode;
+      var cName = oldCmyk.name;
+      var cNote = oldCmyk.note;
+      var cParent = oldCmyk.parent;
+
+      var cPlaced = (cParent && cParent.typename === "GroupItem")
+        ? cParent.placedItems.add()
+        : oldCmyk.layer.placedItems.add();
+      cPlaced.file = directFile;
+      _caApplyExactPlacement(cPlaced, cMat, cBounds);
+      try { cPlaced.opacity = cOp; } catch (ecop) {}
+      try { cPlaced.blendingMode = cBlend; } catch (ecbl) {}
+      try { if (cName) cPlaced.name = cName; } catch (ecnm) {}
+      try { if (cNote) cPlaced.note = cNote; } catch (ecnt) {}
+      cPlaced.move(oldCmyk, ElementPlacement.PLACEBEFORE);
+      if (cParent && cParent.typename === "GroupItem" && cParent.clipped) {
+        try { cParent.clipped = true; } catch (eccl) {}
+      }
+      oldCmyk.remove();
+      job.stats.embeddedConverted++;
+      return _ok("Extracted & linked: " + directFile.name, [], { status: "converted", file: directFile.name, format: "tif" });
+    }
 
     if (task.kind === "linked") {
       paths = _caReserveUniquePaths(job.outFolder, task.label, job.usedOutNames, task.isPsd);
@@ -767,6 +897,42 @@ function Artis_CmykAssets_processOne(index) {
     }
 
     app.activeDocument = job.doc;
+
+    if (task.kind === "embedded_cmyk") {
+      var oldCmyk = task.item;
+      var cPaths = _caReserveUniquePaths(job.outFolder, task.baseName, job.usedOutNames, false);
+      var directFile = new File(cPaths.tifPath);
+      _caExportEmbeddedCmykTiffDirect(job.doc, oldCmyk, directFile);
+      if (!directFile.exists || directFile.length <= 0) {
+        throw new Error("Could not extract embedded CMYK TIFF: " + task.baseName);
+      }
+
+      app.activeDocument = job.doc;
+      var cMat = oldCmyk.matrix;
+      var cBounds = oldCmyk.geometricBounds;
+      var cOp = oldCmyk.opacity;
+      var cBlend = oldCmyk.blendingMode;
+      var cName = oldCmyk.name;
+      var cNote = oldCmyk.note;
+      var cParent = oldCmyk.parent;
+
+      var cPlaced = (cParent && cParent.typename === "GroupItem")
+        ? cParent.placedItems.add()
+        : oldCmyk.layer.placedItems.add();
+      cPlaced.file = directFile;
+      _caApplyExactPlacement(cPlaced, cMat, cBounds);
+      try { cPlaced.opacity = cOp; } catch (ecop) {}
+      try { cPlaced.blendingMode = cBlend; } catch (ecbl) {}
+      try { if (cName) cPlaced.name = cName; } catch (ecnm) {}
+      try { if (cNote) cPlaced.note = cNote; } catch (ecnt) {}
+      cPlaced.move(oldCmyk, ElementPlacement.PLACEBEFORE);
+      if (cParent && cParent.typename === "GroupItem" && cParent.clipped) {
+        try { cParent.clipped = true; } catch (eccl) {}
+      }
+      oldCmyk.remove();
+      job.stats.embeddedConverted++;
+      return _ok("Extracted & linked: " + directFile.name, [], { status: "converted", file: directFile.name, format: "tif" });
+    }
 
     if (task.kind === "linked") {
       var backupStem = paths.base.replace(/_CMYK(_\d+)?$/i, "$1");

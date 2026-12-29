@@ -168,9 +168,8 @@ function _regScanItemPlates(item, plates) {
     } catch (e1) {}
   } else if (t === "RasterItem") {
     plates.hasRaster = true;
-    var rcs = null;
-    try { rcs = item.imageColorSpace; } catch (erc) { rcs = null; }
-    if (rcs === ImageColorSpace.GRAYSCALE) {
+    var rcs = _artisGetRasterColorSpace(item);
+    if (rcs === "grayscale") {
       plates.hasK = true;
     } else {
       plates.hasC = true; plates.hasM = true; plates.hasY = true; plates.hasK = true;

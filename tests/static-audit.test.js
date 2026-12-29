@@ -50,7 +50,8 @@ const es3Checks = [
   ["Object.keys", /Object\.keys\s*\(/],
   ["JSON.*", /\bJSON\.(parse|stringify)\b/],
   ["Date.now()", /Date\.now\s*\(/],
-  ["ES6 string method", /\.(startsWith|endsWith|includes)\s*\(/]
+  ["ES6 string method", /\.(startsWith|endsWith|includes)\s*\(/],
+  ["Invalid ImageColorSpace enum", /ImageColorSpace\.(GRAYSCALE|INDEXED|SEPARATION|DEVICEN|MULTICHANNEL)\b/]
 ];
 
 const hostFuncs = new Map();
