@@ -3,6 +3,7 @@
 //@include "registrations-tools.jsx"
 //@include "forma-tools.jsx"
 //@include "corners-tools.jsx"
+//@include "cmyk-assets.jsx"
 
 /* ============================================================================
  * ARTIS — Adobe Illustrator ExtendScript Engine (Strict ES3)

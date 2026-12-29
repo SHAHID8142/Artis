@@ -88,6 +88,16 @@
           </button>
         </div>
 
+        <div class="tool-group" data-group-label="Images" data-feature="cmykAssets">
+          <button type="button" class="btn btn-icon-only" id="btn-cmyk-assets" data-label="Convert all RGB images to linked CMYK Assets (Photoshop)" aria-label="Convert RGB images to linked CMYK">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="2"/><circle cx="7.5" cy="7.5" r="1.25"/><path d="m17 12.5-3.5-3.5L5 17"/><circle cx="17.5" cy="17.5" r="4" fill="var(--surface-input)"/><path d="M17.5 13.5v8" stroke-width="1.2"/><circle cx="19.5" cy="17.5" r="1" fill="#00aeef" stroke="none"/></svg>
+          </button>
+          <span class="cmyk-assets-progress-wrap" id="cmyk-assets-progress-wrap" hidden>
+            <span class="swatch-tag" id="cmyk-assets-progress"></span>
+            <button type="button" class="btn btn-outline" id="btn-cmyk-assets-cancel" data-allow-busy="true" aria-label="Cancel CMYK conversion">Cancel</button>
+          </span>
+        </div>
+
         <div class="tool-group" data-group-label="Export">
           <select class="select" id="export-format" aria-label="Export format" data-tip="Export format">
             <option value="PNG">PNG</option>
@@ -977,5 +987,6 @@
   <script src="forma-preview.js"></script>
   <script src="forma-tools.js"></script>
   <script src="corners-tools.js"></script>
+  <script src="cmyk-assets.js"></script>
 </body>
 </html>

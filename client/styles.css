@@ -1039,6 +1039,28 @@ textarea {
   min-width: 140px;
 }
 
+.cmyk-assets-progress-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 240px;
+}
+.cmyk-assets-progress-wrap[hidden] {
+  display: none;
+}
+#cmyk-assets-progress {
+  max-width: 155px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#btn-cmyk-assets-cancel {
+  height: 22px;
+  min-height: 22px;
+  padding: 0 6px;
+  font-size: 10px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

@@ -8,7 +8,8 @@
     tacInkAudit: true,
     registrationsTab: true,
     formaImposition: true,
-    cornersTab: true
+    cornersTab: true,
+    cmykAssets: true
   };
 
   var cs = new CSInterface();
@@ -147,6 +148,7 @@
     if (shell) shell.classList.toggle("is-busy", busy);
     var allBtns = document.querySelectorAll(".btn");
     for (var i = 0; i < allBtns.length; i++) {
+      if (allBtns[i].getAttribute("data-allow-busy") === "true") continue;
       allBtns[i].disabled = busy;
     }
     if (triggerBtn) {
@@ -155,7 +157,7 @@
     }
   }
 
-  function evalHost(fnName, args, triggerBtn, onSuccess, quiet) {
+  function evalHost(fnName, args, triggerBtn, onSuccess, quiet, onError) {
     if (isBusy) return;
     setBusyState(true, triggerBtn);
     if (triggerBtn) triggerBtn.blur();
@@ -170,6 +172,7 @@
 
       if (!rawResult || rawResult === "EvalScript error.") {
         showToast("Illustrator could not run that command.", "error");
+        if (typeof onError === "function") onError(null);
         scheduleReturnHostFocus(40);
         return;
       }
@@ -190,9 +193,12 @@
         }
         if (res.ok && typeof onSuccess === "function") {
           onSuccess(res);
+        } else if (!res.ok && typeof onError === "function") {
+          onError(res);
         }
       } catch (e) {
         if (!quiet) showToast(String(rawResult), "idle");
+        if (typeof onError === "function") onError(null);
       }
       scheduleReturnHostFocus(40);
     });
