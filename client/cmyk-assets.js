@@ -41,40 +41,53 @@
     cancelRequested = false;
     setProgressUI(true, "Scanning...");
 
-    evalHost("Artis_CmykAssets_prepare", [], btnConvert, function (res) {
-      var data = res && res.data;
-      if (!data || data.cancelled || !data.total || data.total <= 0) {
-        resetRun();
-        return;
-      }
-
-      var total = data.total;
-      var labels = data.labels || [];
-      var idx = 0;
-
-      function step() {
-        if (cancelRequested) {
-          finishRun(true);
+    function launchPrepare(preScanned) {
+      evalHost("Artis_CmykAssets_prepare", [preScanned || {}], btnConvert, function (res) {
+        var data = res && res.data;
+        if (!data || data.cancelled || !data.total || data.total <= 0) {
+          resetRun();
           return;
         }
-        if (idx >= total) {
-          finishRun(false);
-          return;
+
+        var total = data.total;
+        var labels = data.labels || [];
+        var idx = 0;
+
+        function step() {
+          if (cancelRequested) {
+            finishRun(true);
+            return;
+          }
+          if (idx >= total) {
+            finishRun(false);
+            return;
+          }
+          var label = labels[idx] || ("Image " + (idx + 1));
+          setProgressUI(true, (idx + 1) + "/" + total + " " + label);
+
+          var current = idx;
+          idx++;
+          evalHost("Artis_CmykAssets_processOne", [current], btnConvert, function () {
+            setTimeout(step, 10);
+          }, true, function () {
+            finishRun(true);
+          });
         }
-        var label = labels[idx] || ("Image " + (idx + 1));
-        setProgressUI(true, (idx + 1) + "/" + total + " " + label);
 
-        var current = idx;
-        idx++;
-        evalHost("Artis_CmykAssets_processOne", [current], btnConvert, function () {
-          setTimeout(step, 10);
-        }, true, function () {
-          finishRun(true);
-        });
-      }
+        step();
+      }, false, resetRun);
+    }
 
-      step();
-    }, false, resetRun);
+    var inspector = window.ArtisImageInspector;
+    if (inspector && typeof inspector.inspectBatch === "function") {
+      evalHost("Artis_CmykAssets_listPaths", [], btnConvert, function (listRes) {
+        var paths = (listRes && listRes.data && listRes.data.paths) ? listRes.data.paths : [];
+        var preScanned = inspector.inspectBatch(paths);
+        launchPrepare(preScanned);
+      }, true, resetRun);
+    } else {
+      launchPrepare({});
+    }
   }
 
   btnConvert.addEventListener("click", runConversion);

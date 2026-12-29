@@ -59,7 +59,17 @@ function _caBackupRawFile(srcFile, rgbFolder, matchedBase, usedRgbMap) {
   while (true) {
     var key = candidate.toLowerCase();
     var dest = new File(rgbFolder.fsName + "/" + candidate);
-    if (!usedRgbMap[key] && !dest.exists) {
+    if (dest.exists) {
+      // Reuse identical raw RGB backup on re-run instead of creating _2 duplicates
+      try {
+        var sameSize = (dest.length === srcFile.length);
+        var sameTime = (dest.modified && srcFile.modified && Math.abs(dest.modified.getTime() - srcFile.modified.getTime()) < 2000);
+        if (sameSize && sameTime) {
+          usedRgbMap[key] = true;
+          return dest.fsName;
+        }
+      } catch (eCmp) {}
+    } else if (!usedRgbMap[key]) {
       usedRgbMap[key] = true;
       var copied = false;
       try { copied = srcFile.copy(dest); } catch (ec) { copied = false; }
@@ -140,6 +150,14 @@ function _caApplyExactPlacement(targetItem, origMat, origBounds) {
       rel.mValueTX = 0;
       rel.mValueTY = 0;
       targetItem.transform(rel, true, false, false, false, false, Transformation.CENTER);
+
+      // Verify reflection (flip/mirror) determinant sign preserved cleanly
+      var afterDet = _caDet(_caCopyLinearMatrix(targetItem.matrix));
+      var origDet = _caDet(origLin);
+      if ((afterDet < 0 && origDet > 0) || (afterDet > 0 && origDet < 0)) {
+        var flipMat = app.getScaleMatrix(-100, 100);
+        targetItem.transform(flipMat, true, false, false, false, false, Transformation.CENTER);
+      }
     }
   } else if (origW > 0 && origH > 0) {
     targetItem.width = origW;
@@ -363,30 +381,32 @@ function _caConvertInPhotoshop(payload) {
     '      d.resizeImage(undefined, undefined, cfg.setPpi, ResampleMethod.NONE);',
     '    }',
     '    var hasAlpha = false;',
-    '    try {',
-    '      if (d.layers.length > 1 || (d.layers.length === 1 && !d.layers[0].isBackgroundLayer)) {',
-    '        var trspOk = false;',
-    '        try {',
-    '          var prevLayer = d.activeLayer;',
-    '          var sel = d.selection;',
-    '          sel.deselect();',
-    '          var loadDesc = new ActionDescriptor();',
-    '          var toRef = new ActionReference();',
-    '          toRef.putProperty(charIDToTypeID("Chnl"), charIDToTypeID("fsel"));',
-    '          loadDesc.putReference(charIDToTypeID("null"), toRef);',
-    '          var fromRef = new ActionReference();',
-    '          fromRef.putEnumerated(charIDToTypeID("Chnl"), charIDToTypeID("Chnl"), charIDToTypeID("Trsp"));',
-    '          loadDesc.putReference(charIDToTypeID("T   "), fromRef);',
-    '          executeAction(charIDToTypeID("setd"), loadDesc, DialogModes.NO);',
-    '          sel.invert();',
-    '          try { var b = sel.bounds; if (b && b.length === 4) hasAlpha = true; } catch (eb) { hasAlpha = false; }',
-    '          sel.deselect();',
-    '          d.activeLayer = prevLayer;',
-    '          trspOk = true;',
-    '        } catch (et) {}',
-    '        if (!trspOk) hasAlpha = true;',
-    '      }',
-    '    } catch (ea) { hasAlpha = true; }',
+    '    if (!cfg.isOpaqueExt) {',
+    '      try {',
+    '        if (d.layers.length > 1 || (d.layers.length === 1 && !d.layers[0].isBackgroundLayer)) {',
+    '          var trspOk = false;',
+    '          try {',
+    '            var prevLayer = d.activeLayer;',
+    '            var sel = d.selection;',
+    '            sel.deselect();',
+    '            var loadDesc = new ActionDescriptor();',
+    '            var toRef = new ActionReference();',
+    '            toRef.putProperty(charIDToTypeID("Chnl"), charIDToTypeID("fsel"));',
+    '            loadDesc.putReference(charIDToTypeID("null"), toRef);',
+    '            var fromRef = new ActionReference();',
+    '            fromRef.putEnumerated(charIDToTypeID("Chnl"), charIDToTypeID("Chnl"), charIDToTypeID("Trsp"));',
+    '            loadDesc.putReference(charIDToTypeID("T   "), fromRef);',
+    '            executeAction(charIDToTypeID("setd"), loadDesc, DialogModes.NO);',
+    '            sel.invert();',
+    '            try { var b = sel.bounds; if (b && b.length === 4) hasAlpha = true; } catch (eb) { hasAlpha = false; }',
+    '            sel.deselect();',
+    '            d.activeLayer = prevLayer;',
+    '            trspOk = true;',
+    '          } catch (et) {}',
+    '          if (!trspOk) hasAlpha = true;',
+    '        }',
+    '      } catch (ea) { hasAlpha = true; }',
+    '    }',
     '    if (d.colorProfileType == ColorProfile.NONE) {',
     '      try {',
     '        d.assignProfile(cfg.rgbProfile || "Working RGB");',
@@ -422,9 +442,10 @@ function _caConvertInPhotoshop(payload) {
     '      return "OK:psd:" + (fallback ? "1" : "0");',
     '    } else {',
     '      var tiffOpts = new TiffSaveOptions();',
-    '      tiffOpts.imageCompression = TIFFEncoding.TIFFLZW;',
+    '      tiffOpts.imageCompression = (d.bitsPerChannel == BitsPerChannelType.SIXTEEN) ? TIFFEncoding.TIFFZIP : TIFFEncoding.TIFFLZW;',
     '      tiffOpts.embedColorProfile = true;',
     '      tiffOpts.layers = false;',
+    '      tiffOpts.saveImagePyramid = false;',
     '      tiffOpts.transparency = hasAlpha;',
     '      tiffOpts.alphaChannels = true;',
     '      tiffOpts.interleaveChannels = true;',
@@ -465,10 +486,36 @@ function _caConvertInPhotoshop(payload) {
  * PUBLIC API (Artis_CmykAssets_*)
  * ========================================================================== */
 
-function Artis_CmykAssets_prepare() {
+function Artis_CmykAssets_listPaths() {
   try {
     if (app.documents.length === 0) return _err("Open a document first.");
     var doc = app.activeDocument;
+    var paths = [];
+    var seen = {};
+    var placed = doc.placedItems;
+    for (var i = 0; i < placed.length; i++) {
+      try {
+        var f = placed[i].file;
+        if (f && f.exists && !_CA_VECTOR_EXT_RE.test(f.name)) {
+          var k = _caNormalizePathKey(f.fsName);
+          if (!seen[k]) {
+            seen[k] = true;
+            paths.push(f.fsName);
+          }
+        }
+      } catch (e1) {}
+    }
+    return _ok("", [], { paths: paths });
+  } catch (e) {
+    return _err("List paths failed: " + e.message);
+  }
+}
+
+function Artis_CmykAssets_prepare(preScanned) {
+  try {
+    if (app.documents.length === 0) return _err("Open a document first.");
+    var doc = app.activeDocument;
+    var preMap = preScanned || {};
 
     var state = {
       queue: [],
@@ -491,6 +538,28 @@ function Artis_CmykAssets_prepare() {
 
     for (var l = 0; l < doc.layers.length; l++) {
       _caScanLayer(doc.layers[l], state);
+    }
+
+    // Filter out already-CMYK / non-RGB linked images using fast Node.js binary header pre-scan
+    if (state.queue.length > 0) {
+      var filtered = [];
+      for (var fi = 0; fi < state.queue.length; fi++) {
+        var qt = state.queue[fi];
+        if (qt.kind === "linked") {
+          var info = preMap[_caNormalizePathKey(qt.srcPath)];
+          var pcs = info ? info.colorSpace : "";
+          if (pcs === "cmyk") {
+            state.stats.alreadyCmyk++;
+            continue;
+          }
+          if (pcs === "grayscale" || pcs === "lab" || pcs === "other") {
+            state.stats.skippedNonRgb++;
+            continue;
+          }
+        }
+        filtered.push(qt);
+      }
+      state.queue = filtered;
     }
 
     if (state.skippedLayers > 0) {
@@ -634,6 +703,7 @@ function Artis_CmykAssets_processOne(index) {
         tifPath: paths.tifPath,
         psdPath: paths.psdPath,
         keepPsdIfLayered: task.isPsd,
+        isOpaqueExt: /\.(jpe?g|bmp)$/i.test(task.srcPath),
         setPpi: 0,
         rgbProfile: job.targetRgbProfile,
         cmykProfile: job.targetCmykProfile

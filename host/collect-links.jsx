@@ -355,7 +355,8 @@ function Artis_CollectLinks_scan() {
       embeddedCmykCount: 0,
       lockedHiddenCount: 0,
       templateCount: 0,
-      symbolCount: 0
+      symbolCount: 0,
+      linkedPaths: []
     };
 
     try { data.symbolCount = doc.symbols ? doc.symbols.length : 0; } catch (es) {}
@@ -391,6 +392,7 @@ function Artis_CollectLinks_scan() {
       if (uniqueLinked[key]) continue;
       uniqueLinked[key] = true;
       data.totalLinks++;
+      data.linkedPaths.push(f.fsName);
 
       if (linksFolder && _clIsInsideFolder(f, linksFolder)) {
         data.alreadyInLinks++;
@@ -440,6 +442,7 @@ function Artis_CollectLinks_prepare(opts) {
       autoSave: !!o.autoSave,
       writeReport: (o.writeReport !== false)
     };
+    var preMap = o.preScanned || {};
 
     var baseDocName = _clSanitizeFolderBase(doc.name);
     var linksFolderName = baseDocName + "_Links";
@@ -484,7 +487,11 @@ function Artis_CollectLinks_prepare(opts) {
             byKey[rKey].recovered = true;
           } else {
             var isVecR = _CL_VECTOR_EXT_RE.test(recovered.name);
-            if (!isVecR) hasRasterToConvert = true;
+            var rPre = preMap[_caNormalizePathKey(recovered.fsName)] || {};
+            var rCs = rPre.colorSpace || "";
+            if (!isVecR && rCs !== "cmyk" && rCs !== "grayscale" && rCs !== "lab" && rCs !== "other") {
+              hasRasterToConvert = true;
+            }
             var rTask = {
               kind: "linked",
               label: recovered.name + " (recovered)",
@@ -492,6 +499,8 @@ function Artis_CollectLinks_prepare(opts) {
               origName: recovered.name,
               isVector: isVecR,
               isPdf: _CL_PDF_EXT_RE.test(recovered.name),
+              pdfPages: rPre.pdfPages || 0,
+              preColorSpace: rCs,
               isPsd: _CL_PSD_EXT_RE.test(recovered.name),
               recovered: true,
               missing: false,
@@ -518,7 +527,11 @@ function Artis_CollectLinks_prepare(opts) {
         byKey[key].refs.push(it);
       } else {
         var isVec = _CL_VECTOR_EXT_RE.test(f.name);
-        if (!isVec) hasRasterToConvert = true;
+        var lPre = preMap[key] || {};
+        var lCs = lPre.colorSpace || "";
+        if (!isVec && lCs !== "cmyk" && lCs !== "grayscale" && lCs !== "lab" && lCs !== "other") {
+          hasRasterToConvert = true;
+        }
         var task = {
           kind: "linked",
           label: f.name,
@@ -526,6 +539,8 @@ function Artis_CollectLinks_prepare(opts) {
           origName: f.name,
           isVector: isVec,
           isPdf: _CL_PDF_EXT_RE.test(f.name),
+          pdfPages: lPre.pdfPages || 0,
+          preColorSpace: lCs,
           isPsd: _CL_PSD_EXT_RE.test(f.name),
           recovered: false,
           missing: false,
@@ -646,6 +661,7 @@ function Artis_CollectLinks_prepare(opts) {
       queue: queue,
       usedNames: {},
       usedRgbNames: {},
+      activeLinkNames: {},
       report: [],
       warnings: warnings,
       origSelection: origSel,
@@ -712,22 +728,24 @@ function Artis_CollectLinks_processOne(index) {
         job.nestedVectorWarned = true;
         job.warnings.push("Linked vector files (.ai/.eps/.pdf) were copied; verify they have no nested external links.");
       }
-      if (task.isPdf && !job.pdfPageWarned) {
+      if (task.isPdf && task.pdfPages !== 1 && !job.pdfPageWarned) {
         job.pdfPageWarned = true;
-        job.warnings.push("Document has linked PDF(s) — verify placed page numbers after relink.");
+        job.warnings.push("Document has multi-page linked PDF(s) — verify placed page numbers after relink.");
       }
 
       var alreadyIn = _clIsInsideFolder(srcFile, job.linksFolder);
       var handledAsCmyk = false;
+      var skipPsByHeader = (task.preColorSpace === "cmyk" || task.preColorSpace === "grayscale" || task.preColorSpace === "lab" || task.preColorSpace === "other");
 
       // Optional RGB -> CMYK conversion for raster links (with untouched raw RGB backup!)
-      if (job.cfg.convertRgb && !task.isVector) {
+      if (job.cfg.convertRgb && !task.isVector && !skipPsByHeader) {
         var cmykPaths = _caReserveUniquePaths(job.linksFolder, srcFile.name, job.usedNames, task.isPsd);
         var resStr = _caConvertInPhotoshop({
           srcPath: srcFile.fsName,
           tifPath: cmykPaths.tifPath,
           psdPath: cmykPaths.psdPath,
           keepPsdIfLayered: task.isPsd,
+          isOpaqueExt: /\.(jpe?g|bmp)$/i.test(srcFile.fsName),
           setPpi: 0,
           rgbProfile: job.targetRgbProfile,
           cmykProfile: job.targetCmykProfile
@@ -755,7 +773,9 @@ function Artis_CollectLinks_processOne(index) {
           for (var cr = 0; cr < task.refs.length; cr++) {
             _clRelinkPlacedItem(task.refs[cr], cmykOut, false, job.warnings);
           }
+          job.activeLinkNames[cmykOut.name.toLowerCase()] = true;
           job.stats.convertedCmyk++;
+          job.activeLinkNames[destFile.name.toLowerCase()] = true;
           if (task.recovered) job.stats.recovered++;
           job.report.push("RGB->CMYK | " + cmykOut.name + " | Raw: " + (rgbBackupPath || "FAILED") + " | Source: " + srcFile.fsName);
           handledAsCmyk = true;
@@ -767,6 +787,7 @@ function Artis_CollectLinks_processOne(index) {
 
       if (!handledAsCmyk) {
         if (alreadyIn) {
+          job.activeLinkNames[srcFile.name.toLowerCase()] = true;
           job.stats.alreadyInLinks++;
           if (task.recovered) {
             savedFlags = _clUnlockAncestors(task.refs);
@@ -797,6 +818,7 @@ function Artis_CollectLinks_processOne(index) {
           for (var lr = 0; lr < task.refs.length; lr++) {
             _clRelinkPlacedItem(task.refs[lr], destFile, task.isPdf, job.warnings);
           }
+          job.activeLinkNames[destFile.name.toLowerCase()] = true;
           if (task.recovered) job.stats.recovered++;
           job.report.push((task.recovered ? "RECOVERED" : "COPIED") + " | " + destFile.name + " | Source: " + srcFile.fsName);
         }
@@ -877,6 +899,7 @@ function Artis_CollectLinks_processOne(index) {
     rItem.remove();
 
     if (keptBackup) tmpPng = null;
+    job.activeLinkNames[finalFile.name.toLowerCase()] = true;
     job.stats.embeddedLinked++;
     job.report.push((keptBackup ? "EMBEDDED RGB->CMYK" : "EMBEDDED->LINKED") + " | " + finalFile.name + (keptBackup ? (" | Raw: " + keptRgbPath) : ""));
     return _ok("Unembedded: " + finalFile.name, [], { status: "ok" });
@@ -917,6 +940,25 @@ function Artis_CollectLinks_finalize(wasCancelled) {
     } catch (e2) {}
   }
 
+  // Check for unused/orphan files sitting in <filename>_Links/ from previous runs
+  var orphanFiles = [];
+  if (!wasCancelled && folderPath && job.linksFolder && job.linksFolder.exists) {
+    try {
+      var dirItems = job.linksFolder.getFiles();
+      for (var oi = 0; oi < dirItems.length; oi++) {
+        if (dirItems[oi] instanceof File) {
+          var fn = String(dirItems[oi].name || "");
+          var fnLow = fn.toLowerCase();
+          if (fnLow === "links_report.txt" || fn.charAt(0) === ".") continue;
+          if (!job.activeLinkNames[fnLow]) orphanFiles.push(fn);
+        }
+      }
+      if (orphanFiles.length > 0) {
+        job.warnings.push(orphanFiles.length + " unused file(s) in " + job.linksFolder.name + " (see Links_Report.txt).");
+      }
+    } catch (eOrph) {}
+  }
+
   // Optional UTF-8 manifest report
   if (job.cfg.writeReport && !wasCancelled && folderPath && job.linksFolder.exists) {
     try {
@@ -930,6 +972,10 @@ function Artis_CollectLinks_finalize(wasCancelled) {
         if (job.rgbFolder.exists) repFile.writeln("RGB Backups: " + job.rgbFolder.fsName);
         repFile.writeln("---");
         for (var i = 0; i < job.report.length; i++) repFile.writeln(job.report[i]);
+        if (orphanFiles.length > 0) {
+          repFile.writeln("--- UNUSED / ORPHAN FILES IN _LINKS (" + orphanFiles.length + ") ---");
+          for (var u = 0; u < orphanFiles.length; u++) repFile.writeln("UNUSED | " + orphanFiles[u]);
+        }
         if (job.warnings.length > 0) {
           repFile.writeln("--- WARNINGS ---");
           for (var w = 0; w < job.warnings.length; w++) repFile.writeln(job.warnings[w]);
