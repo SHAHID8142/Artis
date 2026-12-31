@@ -24,7 +24,7 @@
   var EVT_THEME_SYNC = "com.shahid.artis.themeChanged";
 
   var POPUP_META = {
-    tabs:          { title: "Artis — Tab Stops",     w: 630, h: 540 },
+    tabs:          { title: "Artis — Tab Stops",     w: 560, h: 210 },
     corners:       { title: "Artis — Corners",       w: 500, h: 165 },
     prep:          { title: "Artis — Prep & Layers", w: 465, h: 105 },
     print:         { title: "Artis — Print",         w: 645, h: 255 },

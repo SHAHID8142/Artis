@@ -42,135 +42,137 @@
     </header>
 
     <main class="strip-body popup-body">
-      <!-- 0. TAB STOPS MANAGER -->
+      <!-- 0. TAB STOPS MANAGER (Simple Quick Bar + Collapsible Advanced Drawer) -->
       <section class="tab-panel" id="panel-tabs" role="tabpanel" aria-labelledby="tab-tabs" data-feature="tabsManager">
-        <!-- Selection Bar & Presets -->
-        <div class="tool-group forma-sec-grid" data-group-label="Selection &amp; Presets">
-          <div class="forma-row tabs-top-row">
-            <button type="button" class="btn btn-outline" id="btn-tabs-read" data-tip="Read frame width, document unit &amp; existing tab stops from selection">Read Selection</button>
-            <button type="button" class="btn btn-outline btn-accent" id="btn-tabs-match-detected" hidden data-tip="Set tab count to match detected Tab characters in selected text">Match Tabs</button>
-            <span class="swatch-tag tabs-sel-info" id="tabs-sel-info">Select a text frame or paragraphs in Illustrator</span>
-          </div>
-          <div class="reg-preset-bar">
-            <span class="reg-card-title">Presets</span>
-            <button type="button" class="btn btn-outline reg-preset-pill" data-tabs-preset="price_list" data-tip="1 Right tab at right edge with dot leader (Item .... $10)">Price List</button>
-            <button type="button" class="btn btn-outline reg-preset-pill" data-tabs-preset="toc_dots" data-tip="Table of Contents: Right tab at edge with spaced dot leader">TOC Dots</button>
-            <button type="button" class="btn btn-outline reg-preset-pill" data-tabs-preset="table_3col" data-tip="3-Column Table: Center at 50% + Right at 100%">3-Col (C+R)</button>
-            <button type="button" class="btn btn-outline reg-preset-pill" data-tabs-preset="table_4col" data-tip="4 Equal Columns (3 evenly spaced Left stops)">4-Col Grid</button>
-            <button type="button" class="btn btn-outline reg-preset-pill" data-tabs-preset="invoice_4col" data-tip="Invoice / Bill: Desc | Qty (C) | Rate (R) | Total (R)">Invoice</button>
-            <button type="button" class="btn btn-outline reg-preset-pill" data-tabs-preset="bilingual_2col" data-tip="2-Column Split (52% Left)">2-Col Split</button>
-          </div>
-        </div>
-
-        <!-- Live Interactive Ruler Preview -->
-        <div class="tool-group forma-sec-grid" data-group-label="Ruler Preview">
-          <div class="tabs-ruler-box" id="tabs-ruler-box"></div>
-        </div>
-
-        <!-- Auto-Generator Controls -->
-        <div class="tool-group forma-sec-grid" data-group-label="Auto Generate">
-          <div class="forma-row">
-            <select class="select" id="tabs-unit" aria-label="Tab measurement unit" data-tip="Measurement unit (auto-converts all values)">
+        <!-- Simple Primary Bar: Count + Distance + Unit + Align + Apply -->
+        <div class="tool-group forma-sec-grid" data-group-label="Quick Tabs">
+          <div class="forma-row tabs-quick-row">
+            <label class="num-field">
+              <span class="num-field-label">Tabs</span>
+              <input class="input input-num-xs" id="tabs-count" type="number" value="3" min="1" max="50" step="1" aria-label="Number of tabs" data-tip="How many tab stops (Enter to apply)" />
+            </label>
+            <label class="num-field is-wide">
+              <span class="num-field-label">Distance</span>
+              <input class="input input-num-xs" id="tabs-step" type="number" value="20" min="0.5" step="any" aria-label="Distance between tabs" data-tip="Spacing between each tab stop (Enter to apply)" />
+            </label>
+            <select class="select" id="tabs-unit" aria-label="Tab measurement unit" data-tip="Measurement unit (auto-converts values)">
               <option value="mm" selected>mm</option>
               <option value="in">in</option>
               <option value="cm">cm</option>
               <option value="pt">pt</option>
               <option value="px">px</option>
             </select>
-            <label class="num-field is-wide">
-              <span class="num-field-label">Frame W</span>
-              <input class="input input-num-xs" id="tabs-width" type="number" value="100" min="1" step="any" aria-label="Text frame width" data-tip="Target text width (auto-read from selection)" />
-            </label>
-            <select class="select" id="tabs-mode" aria-label="Distribution mode" data-tip="How tab distances are calculated">
-              <option value="even_end" selected>Even to Right</option>
-              <option value="even_cols">Equal Columns</option>
-              <option value="fixed">Fixed Step</option>
-            </select>
-            <label class="num-field">
-              <span class="num-field-label">Count</span>
-              <input class="input input-num-xs" id="tabs-count" type="number" value="3" min="1" max="50" step="1" aria-label="Number of tabs" data-tip="How many tab stops to generate" />
-            </label>
-            <label class="num-field">
-              <span class="num-field-label">Start</span>
-              <input class="input input-num-xs" id="tabs-start" type="number" value="0" min="0" step="any" aria-label="Start offset" data-tip="Left start offset (0 = start from left edge)" />
-            </label>
-            <label class="num-field" id="tabs-end-wrap">
-              <span class="num-field-label">End Inset</span>
-              <input class="input input-num-xs" id="tabs-end" type="number" value="0" min="0" step="any" aria-label="Right edge inset" data-tip="Inset from right edge" />
-            </label>
-            <label class="num-field" id="tabs-step-wrap" hidden>
-              <span class="num-field-label">Step Dist</span>
-              <input class="input input-num-xs" id="tabs-step" type="number" value="20" min="0.5" step="any" aria-label="Fixed step distance" data-tip="Fixed spacing between tabs" />
-            </label>
+            <div class="tabs-align-seg tabs-quick-align" id="tabs-quick-align" role="group" aria-label="Tab alignment">
+              <button type="button" class="btn tabs-align-btn" data-quick-align="left" aria-pressed="true" data-tip="Left align">L</button>
+              <button type="button" class="btn tabs-align-btn" data-quick-align="center" aria-pressed="false" data-tip="Middle / Center align">C</button>
+              <button type="button" class="btn tabs-align-btn" data-quick-align="right" aria-pressed="false" data-tip="Right align">R</button>
+              <button type="button" class="btn tabs-align-btn" data-quick-align="decimal" aria-pressed="false" data-tip="Decimal align">D</button>
+            </div>
+            <button type="button" class="btn btn-outline btn-accent" id="btn-tabs-apply" data-tip="Apply tab stops to selected text in Illustrator">Apply</button>
+            <button type="button" class="btn btn-outline" id="btn-tabs-clear-text" data-tip="Clear custom tab stops on selected text (keeps font &amp; style)">Clear</button>
           </div>
-          <div class="forma-row">
-            <select class="select" id="tabs-align" aria-label="Default tab alignment" data-tip="Default tab type (Left / Center / Right / Decimal)">
-              <option value="left" selected>Left</option>
-              <option value="center">Center</option>
-              <option value="right">Right</option>
-              <option value="decimal">Decimal</option>
-            </select>
-            <select class="select" id="tabs-pattern" aria-label="Alignment pattern" data-tip="Per-stop alignment pattern">
-              <option value="uniform">All Same</option>
-              <option value="last_right" selected>Last → Right</option>
-              <option value="center_last_right">Mid C, Last R</option>
-              <option value="alternating_lr">Alt L / R</option>
-            </select>
-            <select class="select" id="tabs-leader-preset" aria-label="Tab leader character" data-tip="Fill leader between tab columns">
-              <option value="" selected>No Leader</option>
-              <option value=".">Dot (.)</option>
-              <option value=". ">Spaced Dot (. )</option>
-              <option value="-">Dash (-)</option>
-              <option value="_">Line (_)</option>
-              <option value="custom">Custom...</option>
-            </select>
-            <input class="input input-xs" id="tabs-leader-custom" type="text" maxlength="8" placeholder="Chars" aria-label="Custom leader" hidden />
-            <select class="select" id="tabs-leader-scope" aria-label="Leader scope" data-tip="Apply leader to all stops or last stop only">
-              <option value="last" selected>Last Stop</option>
-              <option value="all">All Stops</option>
-            </select>
-            <label class="num-field tabs-dec-wrap" id="tabs-dec-wrap" hidden>
-              <span class="num-field-label">Dec</span>
-              <input class="input tabs-dec-input" id="tabs-decimal-char" type="text" maxlength="1" value="." aria-label="Decimal align character" data-tip="Decimal align character (. or ,)" />
-            </label>
-            <button type="button" class="btn btn-outline" id="btn-tabs-generate" data-tip="Preview generated tab stops in the list below">Generate</button>
-            <button type="button" class="btn btn-outline btn-accent" id="btn-tabs-gen-apply" data-tip="Generate tab stops and immediately apply to selected text">Gen &amp; Apply</button>
+          <div class="tabs-ruler-box" id="tabs-ruler-box"></div>
+          <div class="forma-row tabs-mini-status">
+            <span class="swatch-tag tabs-sel-info" id="tabs-sel-info">Select a text frame in Illustrator</span>
+            <button type="button" class="btn btn-outline btn-tabs-mini" id="btn-tabs-match-detected" hidden data-tip="Match tab count to detected Tab characters in selected text">Match Tabs</button>
+            <button type="button" class="btn btn-outline btn-tabs-mini" id="btn-tabs-read" data-tip="Read frame width &amp; existing tab stops from selection">Read</button>
           </div>
         </div>
 
-        <!-- Editable Per-Tab Stop Table -->
-        <div class="tool-group forma-sec-grid" data-group-label="Tab Stops">
-          <div class="forma-row tabs-list-toolbar">
-            <span class="swatch-tag" id="tabs-stop-count">3 stops</span>
-            <button type="button" class="btn btn-outline" id="btn-tabs-add-stop" data-tip="Add one more tab stop">+ Add</button>
-            <label class="num-field tabs-shift-field">
-              <span class="num-field-label">Shift</span>
-              <input class="input input-num-xs" id="tabs-shift-amt" type="number" value="5" min="0.1" step="any" aria-label="Shift delta" data-tip="Nudge all tab stops by this distance" />
-            </label>
-            <button type="button" class="btn btn-outline" id="btn-tabs-shift-minus" data-tip="Shift all stops left">− Shift</button>
-            <button type="button" class="btn btn-outline" id="btn-tabs-shift-plus" data-tip="Shift all stops right">+ Shift</button>
-            <button type="button" class="btn btn-outline" id="btn-tabs-scale-fit" data-tip="Proportionally scale stops to fit Frame W">Fit W</button>
-            <button type="button" class="btn btn-outline" id="btn-tabs-sort" data-tip="Sort ascending &amp; merge duplicates">Sort</button>
-            <button type="button" class="btn btn-outline" id="btn-tabs-clear-list" data-tip="Clear stops in this editor list">Clear List</button>
-          </div>
-          <div class="tabs-stop-list" id="tabs-stop-list"></div>
-        </div>
+        <!-- Collapsed Advanced Drawer (All Power Features Preserved) -->
+        <details class="forma-advanced tabs-advanced" id="tabs-advanced">
+          <summary>Advanced (Presets, Even Fit, Leaders, Per-Tab Editor)</summary>
+          <div class="tabs-advanced-stack">
+            <!-- Presets -->
+            <div class="reg-preset-bar">
+              <span class="reg-card-title">Presets</span>
+              <button type="button" class="btn btn-outline reg-preset-pill" data-tabs-preset="price_list" data-tip="1 Right tab at right edge with dot leader (Item .... $10)">Price List</button>
+              <button type="button" class="btn btn-outline reg-preset-pill" data-tabs-preset="toc_dots" data-tip="Table of Contents: Right tab at edge with spaced dot leader">TOC Dots</button>
+              <button type="button" class="btn btn-outline reg-preset-pill" data-tabs-preset="table_3col" data-tip="3-Column Table: Center at 50% + Right at 100%">3-Col (C+R)</button>
+              <button type="button" class="btn btn-outline reg-preset-pill" data-tabs-preset="table_4col" data-tip="4 Equal Columns (3 evenly spaced Left stops)">4-Col Grid</button>
+              <button type="button" class="btn btn-outline reg-preset-pill" data-tabs-preset="invoice_4col" data-tip="Invoice / Bill: Desc | Qty (C) | Rate (R) | Total (R)">Invoice</button>
+              <button type="button" class="btn btn-outline reg-preset-pill" data-tabs-preset="bilingual_2col" data-tip="2-Column Split (52% Left)">2-Col Split</button>
+            </div>
 
-        <!-- Apply Bar (Sticky Footer) -->
-        <div class="tool-group forma-sec-grid popup-sticky-bar" data-group-label="Apply">
-          <div class="forma-row tabs-apply-bar">
-            <select class="select" id="tabs-apply-mode" aria-label="Apply mode" data-tip="Replace existing tab stops or merge with them">
-              <option value="replace" selected>Replace Tabs</option>
-              <option value="merge">Merge w/ Existing</option>
-            </select>
-            <select class="select" id="tabs-scope" aria-label="Target scope" data-tip="Apply to selected paragraphs or whole frame(s)">
-              <option value="auto" selected>Auto (Sel Para / Frames)</option>
-              <option value="all_paragraphs">All Paragraphs in Frame</option>
-            </select>
-            <button type="button" class="btn btn-outline" id="btn-tabs-clear-text" data-tip="Clear custom tab stops on selected text (keeps font &amp; style)">Clear on Text</button>
-            <button type="button" class="btn btn-outline btn-accent" id="btn-tabs-apply" data-tip="Apply tab stops to selected text in Illustrator">Apply Tabs</button>
+            <!-- Auto-Distribution & Leaders -->
+            <div class="forma-row">
+              <select class="select" id="tabs-mode" aria-label="Distribution mode" data-tip="How tab distances are calculated">
+                <option value="fixed" selected>Fixed Distance</option>
+                <option value="even_end">Even to Right</option>
+                <option value="even_cols">Equal Columns</option>
+              </select>
+              <label class="num-field is-wide" id="tabs-width-wrap" hidden>
+                <span class="num-field-label">Frame W</span>
+                <input class="input input-num-xs" id="tabs-width" type="number" value="100" min="1" step="any" aria-label="Text frame width" data-tip="Target text width (auto-read from selection)" />
+              </label>
+              <label class="num-field">
+                <span class="num-field-label">Start</span>
+                <input class="input input-num-xs" id="tabs-start" type="number" value="0" min="0" step="any" aria-label="Start offset" data-tip="Left start offset (0 = start at 1×Distance)" />
+              </label>
+              <label class="num-field" id="tabs-end-wrap" hidden>
+                <span class="num-field-label">End Inset</span>
+                <input class="input input-num-xs" id="tabs-end" type="number" value="0" min="0" step="any" aria-label="Right edge inset" data-tip="Inset from right edge" />
+              </label>
+              <select class="select" id="tabs-align" aria-label="Default tab alignment" data-tip="Default tab type">
+                <option value="left" selected>Left</option>
+                <option value="center">Center</option>
+                <option value="right">Right</option>
+                <option value="decimal">Decimal</option>
+              </select>
+              <select class="select" id="tabs-pattern" aria-label="Alignment pattern" data-tip="Per-stop alignment pattern">
+                <option value="uniform" selected>All Same</option>
+                <option value="last_right">Last → Right</option>
+                <option value="center_last_right">Mid C, Last R</option>
+                <option value="alternating_lr">Alt L / R</option>
+              </select>
+            </div>
+            <div class="forma-row">
+              <select class="select" id="tabs-leader-preset" aria-label="Tab leader character" data-tip="Fill leader between tab columns">
+                <option value="" selected>No Leader</option>
+                <option value=".">Dot (.)</option>
+                <option value=". ">Spaced Dot (. )</option>
+                <option value="-">Dash (-)</option>
+                <option value="_">Line (_)</option>
+                <option value="custom">Custom...</option>
+              </select>
+              <input class="input input-xs" id="tabs-leader-custom" type="text" maxlength="8" placeholder="Chars" aria-label="Custom leader" hidden />
+              <select class="select" id="tabs-leader-scope" aria-label="Leader scope" data-tip="Apply leader to all stops or last stop only">
+                <option value="last" selected>Last Stop</option>
+                <option value="all">All Stops</option>
+              </select>
+              <label class="num-field tabs-dec-wrap" id="tabs-dec-wrap" hidden>
+                <span class="num-field-label">Dec</span>
+                <input class="input tabs-dec-input" id="tabs-decimal-char" type="text" maxlength="1" value="." aria-label="Decimal align character" data-tip="Decimal align character (. or ,)" />
+              </label>
+              <select class="select" id="tabs-apply-mode" aria-label="Apply mode" data-tip="Replace existing tab stops or merge with them">
+                <option value="replace" selected>Replace</option>
+                <option value="merge">Merge</option>
+              </select>
+              <select class="select" id="tabs-scope" aria-label="Target scope" data-tip="Apply to selected paragraphs or whole frame(s)">
+                <option value="auto" selected>Auto Scope</option>
+                <option value="all_paragraphs">All Paras</option>
+              </select>
+              <button type="button" class="btn btn-outline" id="btn-tabs-generate" data-tip="Regenerate tab stops from these settings">Generate</button>
+              <button type="button" class="btn btn-outline btn-accent" id="btn-tabs-gen-apply" data-tip="Generate and apply immediately">Gen &amp; Apply</button>
+            </div>
+
+            <!-- Per-Tab Stop Editor -->
+            <div class="forma-row tabs-list-toolbar">
+              <span class="swatch-tag" id="tabs-stop-count">3 stops</span>
+              <button type="button" class="btn btn-outline" id="btn-tabs-add-stop" data-tip="Add one more tab stop">+ Add</button>
+              <label class="num-field tabs-shift-field">
+                <span class="num-field-label">Shift</span>
+                <input class="input input-num-xs" id="tabs-shift-amt" type="number" value="5" min="0.1" step="any" aria-label="Shift delta" data-tip="Nudge all tab stops by this distance" />
+              </label>
+              <button type="button" class="btn btn-outline" id="btn-tabs-shift-minus" data-tip="Shift all stops left">− Shift</button>
+              <button type="button" class="btn btn-outline" id="btn-tabs-shift-plus" data-tip="Shift all stops right">+ Shift</button>
+              <button type="button" class="btn btn-outline" id="btn-tabs-scale-fit" data-tip="Proportionally scale stops to fit Frame W">Fit W</button>
+              <button type="button" class="btn btn-outline" id="btn-tabs-sort" data-tip="Sort ascending &amp; merge duplicates">Sort</button>
+              <button type="button" class="btn btn-outline" id="btn-tabs-clear-list" data-tip="Clear stops in this editor list">Clear List</button>
+            </div>
+            <div class="tabs-stop-list" id="tabs-stop-list"></div>
           </div>
-        </div>
+        </details>
       </section>
 
       <!-- 1. CORNERS (Minimal Icon-First Rounded Corners Control) -->

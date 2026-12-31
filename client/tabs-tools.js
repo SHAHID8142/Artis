@@ -15,13 +15,13 @@
   var showToast = bridge.showToast;
 
   var elUnit = document.getElementById("tabs-unit");
+  var elWidthWrap = document.getElementById("tabs-width-wrap");
   var elWidth = document.getElementById("tabs-width");
   var elMode = document.getElementById("tabs-mode");
   var elCount = document.getElementById("tabs-count");
   var elStart = document.getElementById("tabs-start");
   var elEndWrap = document.getElementById("tabs-end-wrap");
   var elEnd = document.getElementById("tabs-end");
-  var elStepWrap = document.getElementById("tabs-step-wrap");
   var elStep = document.getElementById("tabs-step");
   var elAlign = document.getElementById("tabs-align");
   var elPattern = document.getElementById("tabs-pattern");
@@ -33,6 +33,7 @@
   var elApplyMode = document.getElementById("tabs-apply-mode");
   var elScope = document.getElementById("tabs-scope");
   var elShiftAmt = document.getElementById("tabs-shift-amt");
+  var elAdvanced = document.getElementById("tabs-advanced");
 
   var elSelInfo = document.getElementById("tabs-sel-info");
   var elRulerBox = document.getElementById("tabs-ruler-box");
@@ -53,6 +54,7 @@
   var btnApply = document.getElementById("btn-tabs-apply");
 
   var presetBtns = Array.prototype.slice.call(panel.querySelectorAll("[data-tabs-preset]"));
+  var quickAlignBtns = Array.prototype.slice.call(panel.querySelectorAll("[data-quick-align]"));
 
   var currentUnit = "mm";
   var lastFrameWidthPt = math.toPt(100, "mm");
@@ -79,16 +81,49 @@
     return v;
   }
 
+  function syncQuickAlignButtons(alignKey) {
+    quickAlignBtns.forEach(function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-quick-align") === alignKey ? "true" : "false");
+    });
+  }
+
   function syncModeVisibility() {
-    var mode = elMode ? elMode.value : "even_end";
-    if (elStepWrap) elStepWrap.hidden = (mode !== "fixed");
-    if (elEndWrap) elEndWrap.hidden = (mode === "fixed");
+    var mode = elMode ? elMode.value : "fixed";
+    var isFixed = (mode === "fixed");
+    if (elEndWrap) elEndWrap.hidden = isFixed;
+    if (elWidthWrap) elWidthWrap.hidden = isFixed;
     if (elLeaderCustom && elLeaderPreset) {
       elLeaderCustom.hidden = (elLeaderPreset.value !== "custom");
     }
     if (elDecWrap && elAlign) {
       elDecWrap.hidden = (elAlign.value !== "decimal");
     }
+    if (elAlign) syncQuickAlignButtons(elAlign.value);
+  }
+
+  /* Rebuild stops live when the user adjusts Simple Quick Bar (Count / Distance) */
+  function rebuildFromQuickControls() {
+    var count = Math.max(1, Math.min(50, parseInt(elCount ? elCount.value : "3", 10) || 1));
+    var stepPt = math.toPt(elStep ? elStep.value : 20, currentUnit);
+    if (!isFinite(stepPt) || stepPt <= 0.1) return;
+    if (elMode && elMode.value !== "fixed") {
+      elMode.value = "fixed";
+      if (elMode._syncCustomTrigger) elMode._syncCustomTrigger();
+    }
+    stops = math.generateStops({
+      mode: "fixed",
+      count: count,
+      widthPt: lastFrameWidthPt || 283.465,
+      startPt: math.toPt(elStart ? elStart.value : 0, currentUnit),
+      stepPt: stepPt,
+      align: elAlign ? elAlign.value : "left",
+      alignPattern: elPattern ? elPattern.value : "uniform",
+      leader: getLeaderValue(),
+      leaderScope: elLeaderScope ? elLeaderScope.value : "last",
+      decimalChar: elDecimalChar ? elDecimalChar.value : "."
+    });
+    highlightedIndex = stops.length > 0 ? 0 : -1;
+    renderAll();
   }
 
   function switchUnit(newUnit) {
@@ -404,8 +439,8 @@
   function readFromSelection(quiet) {
     evalHost("Artis_Tabs_inspect", [], quiet ? null : btnRead, function (res) {
       var d = res.data || {};
-      if (d.docUnit && math.VALID_UNITS[d.docUnit] && elUnit && !elUnit._userPicked) {
-        currentUnit = d.docUnit;
+      if (d.docUnit && math.VALID_UNITS[d.docUnit] && elUnit && !elUnit._userPicked && d.docUnit !== currentUnit) {
+        switchUnit(d.docUnit);
         elUnit.value = d.docUnit;
         if (elUnit._syncCustomTrigger) elUnit._syncCustomTrigger();
       }
@@ -505,17 +540,56 @@
       switchUnit(elUnit.value);
     });
   }
+  if (elCount) {
+    elCount.addEventListener("input", rebuildFromQuickControls);
+    elCount.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); applyToSelection(); }
+    });
+  }
+  if (elStep) {
+    elStep.addEventListener("input", rebuildFromQuickControls);
+    elStep.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); applyToSelection(); }
+    });
+  }
+  quickAlignBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var alKey = btn.getAttribute("data-quick-align") || "left";
+      if (elAlign) {
+        elAlign.value = alKey;
+        if (elAlign._syncCustomTrigger) elAlign._syncCustomTrigger();
+      }
+      syncQuickAlignButtons(alKey);
+      for (var i = 0; i < stops.length; i++) {
+        stops[i].align = alKey;
+      }
+      renderAll();
+    });
+  });
   if (elMode) elMode.addEventListener("change", syncModeVisibility);
-  if (elAlign) elAlign.addEventListener("change", syncModeVisibility);
+  if (elAlign) {
+    elAlign.addEventListener("change", function () {
+      syncModeVisibility();
+      for (var i = 0; i < stops.length; i++) stops[i].align = elAlign.value;
+      renderAll();
+    });
+  }
   if (elLeaderPreset) elLeaderPreset.addEventListener("change", syncModeVisibility);
   if (elWidth) elWidth.addEventListener("input", renderRuler);
+  if (elAdvanced) {
+    elAdvanced.addEventListener("toggle", function () {
+      if (typeof bridge.fitPopupHeight === "function") {
+        setTimeout(function () { bridge.fitPopupHeight("tabs"); }, 35);
+      }
+    });
+  }
 
   if (btnRead) btnRead.addEventListener("click", function () { readFromSelection(false); });
   if (btnMatchDetected) {
     btnMatchDetected.addEventListener("click", function () {
       if (detectedTabChars > 0 && elCount) {
         elCount.value = String(detectedTabChars);
-        runGenerate(false);
+        rebuildFromQuickControls();
       }
     });
   }
@@ -607,9 +681,15 @@
 
   if (typeof bridge.initPersistedControls === "function") {
     bridge.initPersistedControls([
-      "tabs-mode", "tabs-count", "tabs-align", "tabs-pattern",
+      "tabs-unit", "tabs-count", "tabs-step", "tabs-align", "tabs-mode", "tabs-pattern",
       "tabs-leader-preset", "tabs-leader-scope", "tabs-apply-mode", "tabs-scope"
     ]);
+  }
+  if (elUnit && math.VALID_UNITS[elUnit.value]) {
+    currentUnit = elUnit.value;
+    if (elWidth && currentUnit !== "mm") {
+      elWidth.value = String(math.fromPt(lastFrameWidthPt, currentUnit));
+    }
   }
 
   // Expose auto-refresh hook when popup opens or switches to Tabs
@@ -617,13 +697,14 @@
     readFromSelection(true);
   };
 
-  // Seed default 3 evenly spaced stops so the ruler looks useful immediately
+  // Seed default stops from Quick Bar (Count × Distance)
   stops = math.generateStops({
-    mode: "even_end",
-    count: 3,
+    mode: "fixed",
+    count: Math.max(1, parseInt(elCount ? elCount.value : "3", 10) || 3),
     widthPt: lastFrameWidthPt,
-    align: "left",
-    alignPattern: "last_right"
+    stepPt: math.toPt(elStep ? elStep.value : 20, currentUnit) || math.toPt(20, "mm"),
+    align: elAlign ? elAlign.value : "left",
+    alignPattern: "uniform"
   });
   renderAll();
 })();
