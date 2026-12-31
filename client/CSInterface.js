@@ -73,6 +73,13 @@
 
   CSInterface.prototype.dispatchEvent = function (event) {
     if (global.__adobe_cep__ && typeof global.__adobe_cep__.dispatchEvent === "function") {
+      if (!event.appId) {
+        var env = this.getHostEnvironment();
+        event.appId = (env && env.appId) ? env.appId : "ILST";
+      }
+      if (!event.extensionId) {
+        event.extensionId = this.getExtensionID() || "";
+      }
       if (typeof event.data === "object") {
         event.data = JSON.stringify(event.data);
       }
