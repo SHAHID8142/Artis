@@ -1416,6 +1416,17 @@ function WB_convertSpotsToProcess() {
     for (var i = 0; i < target.roots.length; i++) {
       _spotItemToProcess(target.roots[i], stats);
     }
+    if (stats.changed === 0 && target.scope === "selection") {
+      // Nothing in selection had spot colors; check full document automatically
+      var docTarget = _collectEditableRoots(doc, warnings, "document");
+      for (var d = 0; d < docTarget.roots.length; d++) {
+        _spotItemToProcess(docTarget.roots[d], stats);
+      }
+      if (stats.changed > 0) {
+        _refocusDoc(doc);
+        return _ok("Converted " + stats.changed + " spot color(s) to process (full doc).", warnings, { changed: stats.changed });
+      }
+    }
     _refocusDoc(doc);
     return _ok("Converted " + stats.changed + " spot color(s) to process.", warnings, { changed: stats.changed });
   } catch (e) {
@@ -1475,29 +1486,126 @@ function WB_convertSelectionToGrayscale() {
   }
 }
 
+function _swatchColorSig(c) {
+  if (!c) return "";
+  var t = c.typename;
+  if (t === "CMYKColor") {
+    return "CMYK:" + Math.round(c.cyan) + "," + Math.round(c.magenta) + "," + Math.round(c.yellow) + "," + Math.round(c.black);
+  }
+  if (t === "RGBColor") {
+    return "RGB:" + Math.round(c.red) + "," + Math.round(c.green) + "," + Math.round(c.blue);
+  }
+  if (t === "GrayColor") {
+    return "GRAY:" + Math.round(c.gray);
+  }
+  if (t === "SpotColor" && c.spot) {
+    return "SPOT:" + String(c.spot.name || "");
+  }
+  if (t === "GradientColor" && c.gradient) {
+    return "GRAD:" + String(c.gradient.name || "");
+  }
+  if (t === "PatternColor" && c.pattern) {
+    return "PAT:" + String(c.pattern.name || "");
+  }
+  return "";
+}
+
+function _collectUsedColorSigs(item, usedMap) {
+  if (!item) return;
+  var t = "";
+  try { t = item.typename; } catch (e0) { return; }
+  if (t === "GroupItem") {
+    for (var g = 0; g < item.pageItems.length; g++) _collectUsedColorSigs(item.pageItems[g], usedMap);
+  } else if (t === "CompoundPathItem") {
+    for (var cp = 0; cp < item.pathItems.length; cp++) _collectUsedColorSigs(item.pathItems[cp], usedMap);
+  } else if (t === "PathItem") {
+    try {
+      if (item.filled) {
+        var fs = _swatchColorSig(item.fillColor);
+        if (fs) usedMap[fs] = true;
+        if (item.fillColor && item.fillColor.typename === "GradientColor" && item.fillColor.gradient) {
+          var gsf = item.fillColor.gradient.gradientStops;
+          for (var i = 0; i < gsf.length; i++) {
+            var s1 = _swatchColorSig(gsf[i].color);
+            if (s1) usedMap[s1] = true;
+          }
+        }
+      }
+    } catch (e1) {}
+    try {
+      if (item.stroked) {
+        var ss = _swatchColorSig(item.strokeColor);
+        if (ss) usedMap[ss] = true;
+      }
+    } catch (e2) {}
+  } else if (t === "TextFrame") {
+    try {
+      var chars = item.textRange.characters;
+      for (var c = 0; c < chars.length; c++) {
+        var ca = chars[c].characterAttributes;
+        var tf1 = _swatchColorSig(ca.fillColor);
+        if (tf1) usedMap[tf1] = true;
+        var ts1 = _swatchColorSig(ca.strokeColor);
+        if (ts1) usedMap[ts1] = true;
+      }
+    } catch (e3) {}
+  }
+}
+
+function _collectLayerUsedSigs(layer, usedMap) {
+  for (var p = 0; p < layer.pageItems.length; p++) _collectUsedColorSigs(layer.pageItems[p], usedMap);
+  if (layer.layers) {
+    for (var sl = 0; sl < layer.layers.length; sl++) _collectLayerUsedSigs(layer.layers[sl], usedMap);
+  }
+}
+
 function WB_removeUnusedSwatches() {
   try {
     var doc = _requireDoc();
     if (!doc) return _err("Open a document first.");
     var before = doc.swatches.length;
-    var prevSel = [];
+
+    // Try Illustrator's native command first when Swatches panel allows it; otherwise fall back to safe DOM scan
+    var usedMenu = false;
     try {
+      var prevSel = [];
       if (doc.selection && doc.selection.length) {
         for (var s = 0; s < doc.selection.length; s++) prevSel.push(doc.selection[s]);
       }
       doc.selection = null;
-    } catch (eSel) {}
-    app.executeMenuCommand("selectallunused");
-    var selectedSw = [];
-    try { selectedSw = doc.swatches.getSelected(); } catch (eSw) {}
-    for (var i = selectedSw.length - 1; i >= 0; i--) {
-      try {
-        var nm = String(selectedSw[i].name || "");
-        if (nm === "[None]" || nm === "[Registration]") continue;
-        selectedSw[i].remove();
-      } catch (eRm) {}
+      app.executeMenuCommand("selectallunused");
+      var selectedSw = doc.swatches.getSelected();
+      for (var i = selectedSw.length - 1; i >= 0; i--) {
+        try {
+          var nm = String(selectedSw[i].name || "");
+          if (nm === "[None]" || nm === "[Registration]") continue;
+          selectedSw[i].remove();
+        } catch (eRm) {}
+      }
+      try { if (prevSel.length) doc.selection = prevSel; } catch (eRes) {}
+      usedMenu = true;
+    } catch (eMenu) {
+      usedMenu = false;
     }
-    try { if (prevSel.length) doc.selection = prevSel; } catch (eRes) {}
+
+    if (!usedMenu) {
+      var usedMap = {};
+      for (var l = 0; l < doc.layers.length; l++) {
+        _collectLayerUsedSigs(doc.layers[l], usedMap);
+      }
+      for (var j = doc.swatches.length - 1; j >= 0; j--) {
+        try {
+          var sw = doc.swatches[j];
+          var sName = String(sw.name || "");
+          if (sName === "[None]" || sName === "[Registration]") continue;
+          var sig = _swatchColorSig(sw.color);
+          if (sig && !usedMap[sig]) {
+            sw.remove();
+          }
+        } catch (eSwRm) {}
+      }
+    }
+
     var after = doc.swatches.length;
     _refocusDoc(doc);
     return _ok("Removed " + Math.max(0, before - after) + " unused swatch(es).");

@@ -28,6 +28,7 @@
   var elLeaderPreset = document.getElementById("tabs-leader-preset");
   var elLeaderCustom = document.getElementById("tabs-leader-custom");
   var elLeaderScope = document.getElementById("tabs-leader-scope");
+  var elDecWrap = document.getElementById("tabs-dec-wrap");
   var elDecimalChar = document.getElementById("tabs-decimal-char");
   var elApplyMode = document.getElementById("tabs-apply-mode");
   var elScope = document.getElementById("tabs-scope");
@@ -41,6 +42,7 @@
   var btnRead = document.getElementById("btn-tabs-read");
   var btnMatchDetected = document.getElementById("btn-tabs-match-detected");
   var btnGenerate = document.getElementById("btn-tabs-generate");
+  var btnGenApply = document.getElementById("btn-tabs-gen-apply");
   var btnAddStop = document.getElementById("btn-tabs-add-stop");
   var btnShiftMinus = document.getElementById("btn-tabs-shift-minus");
   var btnShiftPlus = document.getElementById("btn-tabs-shift-plus");
@@ -84,6 +86,9 @@
     if (elLeaderCustom && elLeaderPreset) {
       elLeaderCustom.hidden = (elLeaderPreset.value !== "custom");
     }
+    if (elDecWrap && elAlign) {
+      elDecWrap.hidden = (elAlign.value !== "decimal");
+    }
   }
 
   function switchUnit(newUnit) {
@@ -112,9 +117,9 @@
     var spanUnit = Math.max(1, math.fromPt(spanPt, currentUnit));
 
     var svgW = 540;
-    var svgH = 52;
-    var padL = 12;
-    var padR = 12;
+    var svgH = 58;
+    var padL = 14;
+    var padR = 18;
     var trackW = svgW - padL - padR;
 
     function xOf(pt) {
@@ -133,9 +138,9 @@
 
     // Frame width background band
     var frameRightX = xOf(widthPt);
-    parts.push('<rect x="' + padL + '" y="22" width="' + Math.max(2, frameRightX - padL) + '" height="24" rx="2" fill="var(--surface-input)" stroke="var(--border-subtle)" stroke-width="1"/>');
+    parts.push('<rect x="' + padL + '" y="22" width="' + Math.max(2, frameRightX - padL) + '" height="28" rx="2" fill="var(--surface-input)" stroke="var(--border-subtle)" stroke-width="1"/>');
     // Right frame edge marker
-    parts.push('<line x1="' + frameRightX.toFixed(1) + '" y1="16" x2="' + frameRightX.toFixed(1) + '" y2="48" stroke="var(--accent)" stroke-width="1" stroke-dasharray="2,2" opacity="0.65"/>');
+    parts.push('<line x1="' + frameRightX.toFixed(1) + '" y1="16" x2="' + frameRightX.toFixed(1) + '" y2="52" stroke="var(--accent)" stroke-width="1" stroke-dasharray="2,2" opacity="0.65"/>');
 
     // Ruler baseline & ticks
     parts.push('<line x1="' + padL + '" y1="22" x2="' + (svgW - padR) + '" y2="22" stroke="var(--border-input)" stroke-width="1"/>');
@@ -156,23 +161,25 @@
       var isHi = (s === highlightedIndex);
 
       if (st.leader && sx - prevX > 8) {
-        parts.push('<line x1="' + (prevX + 4).toFixed(1) + '" y1="38" x2="' + (sx - 4).toFixed(1) + '" y2="38" stroke="' + meta.color + '" stroke-width="1.2" stroke-dasharray="1.5,3" opacity="0.7"/>');
+        parts.push('<line x1="' + (prevX + 4).toFixed(1) + '" y1="40" x2="' + (sx - 4).toFixed(1) + '" y2="40" stroke="' + meta.color + '" stroke-width="1.2" stroke-dasharray="1.5,3" opacity="0.7"/>');
       }
 
       parts.push('<g class="tabs-ruler-pin' + (isHi ? ' is-active' : '') + '" data-pin-idx="' + s + '">');
-      parts.push('<line x1="' + sx.toFixed(1) + '" y1="22" x2="' + sx.toFixed(1) + '" y2="46" stroke="' + meta.color + '" stroke-width="' + (isHi ? "2" : "1.2") + '" opacity="0.9"/>');
+      // Wide invisible hit area for effortless drag/click
+      parts.push('<rect x="' + (sx - 8).toFixed(1) + '" y="18" width="16" height="36" fill="transparent"/>');
+      parts.push('<line x1="' + sx.toFixed(1) + '" y1="22" x2="' + sx.toFixed(1) + '" y2="50" stroke="' + meta.color + '" stroke-width="' + (isHi ? "2" : "1.2") + '" opacity="0.9"/>');
       // Alignment glyph at top of track
       if (st.align === "left") {
-        parts.push('<path d="M' + sx.toFixed(1) + ' 32 L' + sx.toFixed(1) + ' 24 L' + (sx + 6).toFixed(1) + ' 24" fill="none" stroke="' + meta.color + '" stroke-width="2" stroke-linecap="round"/>');
+        parts.push('<path d="M' + sx.toFixed(1) + ' 33 L' + sx.toFixed(1) + ' 24 L' + (sx + 6).toFixed(1) + ' 24" fill="none" stroke="' + meta.color + '" stroke-width="2" stroke-linecap="round"/>');
       } else if (st.align === "right") {
-        parts.push('<path d="M' + sx.toFixed(1) + ' 32 L' + sx.toFixed(1) + ' 24 L' + (sx - 6).toFixed(1) + ' 24" fill="none" stroke="' + meta.color + '" stroke-width="2" stroke-linecap="round"/>');
+        parts.push('<path d="M' + sx.toFixed(1) + ' 33 L' + sx.toFixed(1) + ' 24 L' + (sx - 6).toFixed(1) + ' 24" fill="none" stroke="' + meta.color + '" stroke-width="2" stroke-linecap="round"/>');
       } else if (st.align === "center") {
-        parts.push('<path d="M' + (sx - 5).toFixed(1) + ' 24 L' + (sx + 5).toFixed(1) + ' 24 M' + sx.toFixed(1) + ' 24 L' + sx.toFixed(1) + ' 32" fill="none" stroke="' + meta.color + '" stroke-width="2" stroke-linecap="round"/>');
+        parts.push('<path d="M' + (sx - 5).toFixed(1) + ' 24 L' + (sx + 5).toFixed(1) + ' 24 M' + sx.toFixed(1) + ' 24 L' + sx.toFixed(1) + ' 33" fill="none" stroke="' + meta.color + '" stroke-width="2" stroke-linecap="round"/>');
       } else {
-        parts.push('<path d="M' + (sx - 5).toFixed(1) + ' 24 L' + (sx + 5).toFixed(1) + ' 24 M' + sx.toFixed(1) + ' 24 L' + sx.toFixed(1) + ' 32" fill="none" stroke="' + meta.color + '" stroke-width="2" stroke-linecap="round"/>');
-        parts.push('<circle cx="' + (sx + 4).toFixed(1) + '" cy="30" r="1.6" fill="' + meta.color + '"/>');
+        parts.push('<path d="M' + (sx - 5).toFixed(1) + ' 24 L' + (sx + 5).toFixed(1) + ' 24 M' + sx.toFixed(1) + ' 24 L' + sx.toFixed(1) + ' 33" fill="none" stroke="' + meta.color + '" stroke-width="2" stroke-linecap="round"/>');
+        parts.push('<circle cx="' + (sx + 4).toFixed(1) + '" cy="31" r="1.6" fill="' + meta.color + '"/>');
       }
-      parts.push('<text x="' + sx.toFixed(1) + '" y="44" text-anchor="middle" font-size="8" font-weight="600" fill="' + meta.color + '" font-family="var(--font-mono)">' + (s + 1) + meta.short + '</text>');
+      parts.push('<text x="' + sx.toFixed(1) + '" y="47" text-anchor="middle" font-size="8" font-weight="600" fill="' + meta.color + '" font-family="var(--font-mono)">' + (s + 1) + meta.short + '</text>');
       parts.push('</g>');
       prevX = sx;
     }
@@ -180,24 +187,56 @@
     parts.push('</svg>');
     elRulerBox.innerHTML = parts.join("");
 
+    // Click & drag-to-reposition pins directly along the ruler
     var pins = elRulerBox.querySelectorAll("[data-pin-idx]");
     for (var pi = 0; pi < pins.length; pi++) {
       (function (pinEl) {
-        pinEl.addEventListener("click", function () {
+        pinEl.addEventListener("mousedown", function (ev) {
+          if (ev.button !== 0) return;
+          ev.preventDefault();
+          ev.stopPropagation();
           var idx = parseInt(pinEl.getAttribute("data-pin-idx"), 10);
-          if (!isNaN(idx)) {
-            highlightedIndex = idx;
+          if (isNaN(idx) || !stops[idx]) return;
+          highlightedIndex = idx;
+          var startX = ev.clientX;
+          var moved = false;
+
+          function onMove(mv) {
+            if (Math.abs(mv.clientX - startX) > 2) moved = true;
+            var rect = elRulerBox.getBoundingClientRect();
+            var relSvgX = ((mv.clientX - rect.left) / Math.max(1, rect.width)) * svgW;
+            var frac = Math.max(0.005, Math.min(1, (relSvgX - padL) / trackW));
+            var rawPt = frac * spanPt;
+            // Snap gently to 0.5mm / 0.05in / 1pt unless Shift held for fine control
+            var unitVal = math.fromPt(rawPt, currentUnit);
+            var snap = mv.shiftKey ? 0.01 : (currentUnit === "in" ? 0.05 : (currentUnit === "cm" ? 0.1 : 0.5));
+            unitVal = Math.max(snap, Math.round(unitVal / snap) * snap);
+            stops[idx].posPt = math.roundPt(math.toPt(unitVal, currentUnit));
             renderRuler();
             var row = elStopList ? elStopList.querySelector('[data-stop-row="' + idx + '"]') : null;
             if (row) {
-              var prevActive = elStopList.querySelectorAll(".tabs-stop-row.is-active");
-              for (var k = 0; k < prevActive.length; k++) prevActive[k].classList.remove("is-active");
-              row.classList.add("is-active");
-              if (row.scrollIntoView) row.scrollIntoView({ block: "nearest" });
               var posInput = row.querySelector(".tabs-row-pos");
-              if (posInput) posInput.focus();
+              if (posInput) posInput.value = fmtVal(stops[idx].posPt);
             }
           }
+
+          function onUp() {
+            window.removeEventListener("mousemove", onMove);
+            window.removeEventListener("mouseup", onUp);
+            if (!moved) {
+              renderRuler();
+              var row = elStopList ? elStopList.querySelector('[data-stop-row="' + idx + '"]') : null;
+              if (row) {
+                var prevActive = elStopList.querySelectorAll(".tabs-stop-row.is-active");
+                for (var k = 0; k < prevActive.length; k++) prevActive[k].classList.remove("is-active");
+                row.classList.add("is-active");
+                if (row.scrollIntoView) row.scrollIntoView({ block: "nearest" });
+              }
+            }
+          }
+
+          window.addEventListener("mousemove", onMove);
+          window.addEventListener("mouseup", onUp);
         });
       })(pins[pi]);
     }
@@ -467,6 +506,7 @@
     });
   }
   if (elMode) elMode.addEventListener("change", syncModeVisibility);
+  if (elAlign) elAlign.addEventListener("change", syncModeVisibility);
   if (elLeaderPreset) elLeaderPreset.addEventListener("change", syncModeVisibility);
   if (elWidth) elWidth.addEventListener("input", renderRuler);
 
@@ -480,8 +520,19 @@
     });
   }
   if (btnGenerate) btnGenerate.addEventListener("click", function () { runGenerate(false); });
+  if (btnGenApply) btnGenApply.addEventListener("click", function () { runGenerate(true); });
   if (btnApply) btnApply.addEventListener("click", applyToSelection);
   if (btnClearText) btnClearText.addEventListener("click", clearTextTabs);
+
+  // Auto-read newly selected text frame when returning focus to the Tabs popup
+  var lastAutoFocusRead = 0;
+  window.addEventListener("focus", function () {
+    if (!panel || panel.hidden) return;
+    var now = Date.now();
+    if (now - lastAutoFocusRead < 700) return;
+    lastAutoFocusRead = now;
+    readFromSelection(true);
+  });
 
   if (btnAddStop) {
     btnAddStop.addEventListener("click", function () {

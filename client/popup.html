@@ -129,8 +129,12 @@
               <option value="last" selected>Last Stop</option>
               <option value="all">All Stops</option>
             </select>
-            <input class="input tabs-dec-input" id="tabs-decimal-char" type="text" maxlength="1" value="." aria-label="Decimal align character" data-tip="Decimal align character (. or ,)" />
-            <button type="button" class="btn btn-outline btn-accent" id="btn-tabs-generate" data-tip="Generate tab stops into the editable list below">Generate</button>
+            <label class="num-field tabs-dec-wrap" id="tabs-dec-wrap" hidden>
+              <span class="num-field-label">Dec</span>
+              <input class="input tabs-dec-input" id="tabs-decimal-char" type="text" maxlength="1" value="." aria-label="Decimal align character" data-tip="Decimal align character (. or ,)" />
+            </label>
+            <button type="button" class="btn btn-outline" id="btn-tabs-generate" data-tip="Preview generated tab stops in the list below">Generate</button>
+            <button type="button" class="btn btn-outline btn-accent" id="btn-tabs-gen-apply" data-tip="Generate tab stops and immediately apply to selected text">Gen &amp; Apply</button>
           </div>
         </div>
 
@@ -152,8 +156,8 @@
           <div class="tabs-stop-list" id="tabs-stop-list"></div>
         </div>
 
-        <!-- Apply Bar -->
-        <div class="tool-group forma-sec-grid" data-group-label="Apply">
+        <!-- Apply Bar (Sticky Footer) -->
+        <div class="tool-group forma-sec-grid popup-sticky-bar" data-group-label="Apply">
           <div class="forma-row tabs-apply-bar">
             <select class="select" id="tabs-apply-mode" aria-label="Apply mode" data-tip="Replace existing tab stops or merge with them">
               <option value="replace" selected>Replace Tabs</option>
@@ -619,7 +623,7 @@
           </div>
         </div>
 
-        <div class="tool-group reg-preview-wrap" data-group-label="Preview">
+        <div class="tool-group reg-preview-wrap popup-sticky-bar" data-group-label="Preview">
           <div class="reg-preview-box" id="reg-preview-box"></div>
           <div class="reg-action-col">
             <span class="swatch-tag" id="reg-live-summary">Ready</span>
@@ -765,7 +769,7 @@
           </div>
         </div>
 
-        <div class="tool-group forma-sec-grid" data-group-label="Marks &amp; Output">
+        <div class="tool-group forma-sec-grid popup-sticky-bar" data-group-label="Marks &amp; Output">
           <div class="forma-row">
             <label class="checkbox-inline"><input type="checkbox" id="forma-mk-crop" checked /><span>Crop</span></label>
             <label class="checkbox-inline"><input type="checkbox" id="forma-mk-fold" checked /><span>Fold</span></label>

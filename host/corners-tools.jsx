@@ -608,6 +608,9 @@ function Artis_Corners_apply(opts) {
 
     var applyMode = o.applyMode || "edit";
     var unit = o.unit || "mm";
+    if (o.linked !== false && !(parseFloat(o.radius) > 0)) {
+      return _err("Enter a positive corner radius (> 0) or click Sharpen/Reset.");
+    }
 
     // Live Round Corners Effect mode
     if (applyMode === "live") {

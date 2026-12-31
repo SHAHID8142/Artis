@@ -120,13 +120,29 @@ function Artis_Forma_beginBatch(batchOpts) {
     var b0 = boards[0];
     var newDoc = app.documents.add(DocumentColorSpace.CMYK, Math.max(72, b0.wPt), Math.max(72, b0.hPt));
 
-    // Position artboards in 2D grid (Y-up)
-    newDoc.artboards[0].artboardRect = [b0.xPt, b0.yPt, b0.xPt + b0.wPt, b0.yPt - b0.hPt];
+    // Compute 2D grid bounding box and center it on Illustrator's (0, 0) canvas origin
+    // so multi-forma batches stay strictly inside Illustrator's [-8191, +8191] pt limits
+    var minX = boards[0].xPt;
+    var maxX = boards[0].xPt + boards[0].wPt;
+    var maxY = boards[0].yPt;
+    var minY = boards[0].yPt - boards[0].hPt;
+    for (var g = 1; g < boards.length; g++) {
+      var bg = boards[g];
+      if (bg.xPt < minX) minX = bg.xPt;
+      if (bg.xPt + bg.wPt > maxX) maxX = bg.xPt + bg.wPt;
+      if (bg.yPt > maxY) maxY = bg.yPt;
+      if (bg.yPt - bg.hPt < minY) minY = bg.yPt - bg.hPt;
+    }
+    var offX = -((minX + maxX) * 0.5);
+    var offY = -((minY + maxY) * 0.5);
+
+    // Position artboards in centered 2D grid (Y-up)
+    newDoc.artboards[0].artboardRect = [b0.xPt + offX, b0.yPt + offY, b0.xPt + b0.wPt + offX, b0.yPt - b0.hPt + offY];
     newDoc.artboards[0].name = "F" + b0.formaNumber + "_" + b0.side;
 
     for (var i = 1; i < boards.length; i++) {
       var bi = boards[i];
-      var ab = newDoc.artboards.add([bi.xPt, bi.yPt, bi.xPt + bi.wPt, bi.yPt - bi.hPt]);
+      var ab = newDoc.artboards.add([bi.xPt + offX, bi.yPt + offY, bi.xPt + bi.wPt + offX, bi.yPt - bi.hPt + offY]);
       ab.name = "F" + bi.formaNumber + "_" + bi.side;
     }
 

@@ -24,13 +24,13 @@
   var EVT_THEME_SYNC = "com.shahid.artis.themeChanged";
 
   var POPUP_META = {
-    tabs:          { title: "Artis — Tab Stops",     w: 610, h: 495 },
-    corners:       { title: "Artis — Corners",       w: 500, h: 250 },
-    prep:          { title: "Artis — Prep & Layers", w: 470, h: 190 },
-    print:         { title: "Artis — Print",         w: 640, h: 380 },
-    registrations: { title: "Artis — Registrations", w: 690, h: 550 },
-    forma:         { title: "Artis — Forma Setting", w: 740, h: 575 },
-    color:         { title: "Artis — Color & CMYK",  w: 660, h: 390 }
+    tabs:          { title: "Artis — Tab Stops",     w: 630, h: 540 },
+    corners:       { title: "Artis — Corners",       w: 500, h: 165 },
+    prep:          { title: "Artis — Prep & Layers", w: 465, h: 105 },
+    print:         { title: "Artis — Print",         w: 645, h: 255 },
+    registrations: { title: "Artis — Registrations", w: 695, h: 615 },
+    forma:         { title: "Artis — Forma Setting", w: 745, h: 560 },
+    color:         { title: "Artis — Color & CMYK",  w: 660, h: 300 }
   };
 
   var activePopupTool = null;
@@ -201,6 +201,22 @@
     }
   }
 
+  function fitPopupHeight(toolKey) {
+    if (!isPopupWindow || !cs.isInCEP()) return;
+    var key = toolKey || activePopupTool || "tabs";
+    var meta = POPUP_META[key] || { w: 600, h: 420 };
+    var header = document.querySelector(".popup-header-strip");
+    var activePanel = document.querySelector('.tab-panel:not([hidden])');
+    if (!activePanel) {
+      cs.resizeContent(meta.w, meta.h);
+      return;
+    }
+    var headerH = header ? Math.ceil(header.getBoundingClientRect().height) : 24;
+    var panelH = Math.ceil(activePanel.scrollHeight) + 18;
+    var targetH = Math.max(100, Math.min(760, headerH + panelH));
+    cs.resizeContent(meta.w, targetH);
+  }
+
   function switchPopupTool(toolKey) {
     if (!isPopupWindow) return;
     var key = POPUP_META[toolKey] ? toolKey : "tabs";
@@ -209,6 +225,7 @@
       targetTab = tabs.filter(function (t) { return !t.hidden; })[0] || null;
       if (targetTab) key = targetTab.getAttribute("data-popup-key") || key;
     }
+    activePopupTool = key;
     if (targetTab) {
       activateTab(targetTab, true);
     }
@@ -216,6 +233,7 @@
     cs.setWindowTitle(meta.title);
     if (cs.isInCEP()) {
       cs.resizeContent(meta.w, meta.h);
+      setTimeout(function () { fitPopupHeight(key); }, 35);
     }
     try { localStorage.setItem("artis_popup_tool", key); } catch (e) {}
     dispatchCepEvent(EVT_POPUP_STATE, { open: true, tool: key });
@@ -535,8 +553,12 @@
     if (isPopupWindow) {
       var pKey = tab.getAttribute("data-popup-key");
       if (pKey && POPUP_META[pKey]) {
+        activePopupTool = pKey;
         cs.setWindowTitle(POPUP_META[pKey].title);
-        if (cs.isInCEP()) cs.resizeContent(POPUP_META[pKey].w, POPUP_META[pKey].h);
+        if (cs.isInCEP()) {
+          cs.resizeContent(POPUP_META[pKey].w, POPUP_META[pKey].h);
+          setTimeout(function () { fitPopupHeight(pKey); }, 35);
+        }
         try { localStorage.setItem("artis_popup_tool", pKey); } catch (ep) {}
         dispatchCepEvent(EVT_POPUP_STATE, { open: true, tool: pKey });
       }
@@ -693,6 +715,8 @@
     if (!cmykMix || !cmykMode || !chK) return;
     var active = (cmykMode.value === "composite") && !chK.checked;
     cmykMix.disabled = !active;
+    var wrap = cmykMix.closest ? cmykMix.closest(".num-stepper-wrap") : null;
+    if (wrap) wrap.classList.toggle("is-disabled", !active);
   }
 
   if (cmykMode) cmykMode.addEventListener("change", syncCmykMixState);
@@ -1348,18 +1372,20 @@
     initPersistedControls: initPersistedControls,
     enhanceNumericSteppers: enhanceNumericSteppers,
     openPopupTool: openPopupTool,
+    fitPopupHeight: fitPopupHeight,
     isPopupWindow: isPopupWindow
   };
 
   /* Init */
-  var resetQuickOrder = initPanelDragReorder("panel-quick", "artis_quick_group_order");
-  initPanelDragReorder("panel-tabs", "artis_tabs_group_order");
-  initPanelDragReorder("panel-corners", "artis_corners_group_order");
-  initPanelDragReorder("panel-prep", "artis_prep_group_order");
-  initPanelDragReorder("panel-print", "artis_print_group_order");
-  initPanelDragReorder("panel-registrations", "artis_reg_group_order");
-  initPanelDragReorder("panel-forma", "artis_forma_group_order");
-  initPanelDragReorder("panel-color", "artis_color_group_order");
+  var resetQuickOrder = isPopupWindow ? null : initPanelDragReorder("panel-quick", "artis_quick_group_order");
+  if (isPopupWindow) {
+    // Re-fit popup height cleanly when expandable drawers/toggles open or close
+    document.addEventListener("click", function (e) {
+      if (e.target.closest("#btn-crn-link, #btn-crn-opts, [data-crn-style], .forma-advanced summary, #forma-autocenter")) {
+        setTimeout(function () { fitPopupHeight(activePopupTool); }, 40);
+      }
+    });
+  }
   var btnResetQuick = document.getElementById("btn-reset-quick-order");
   if (btnResetQuick && resetQuickOrder) {
     btnResetQuick.addEventListener("click", function () {

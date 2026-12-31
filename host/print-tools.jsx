@@ -357,7 +357,7 @@ function _artisScanLayerTree(layer, minPpi, hairlinePt, buckets) {
   }
 }
 
-function _artisPopulatePreflightCache(doc, minPpi, hairlinePt, warnings) {
+function _artisPopulatePreflightCache(doc, minPpi, hairlinePt, warnings, scopeMode) {
   var buckets = {
     nonCmykColors: [],
     lowPpi: [],
@@ -366,8 +366,8 @@ function _artisPopulatePreflightCache(doc, minPpi, hairlinePt, warnings) {
     hairlines: [],
     smallDarkNoOverprint: []
   };
-  var hasSel = (doc.selection && doc.selection.typename !== "TextRange" && doc.selection.length > 0);
-  if (hasSel) {
+  var useSelection = (scopeMode === "selection") && (doc.selection && doc.selection.typename !== "TextRange" && doc.selection.length > 0);
+  if (useSelection) {
     for (var i = 0; i < doc.selection.length; i++) {
       _artisScanItem(doc.selection[i], minPpi, hairlinePt, buckets);
     }
@@ -385,8 +385,8 @@ function _artisPopulatePreflightCache(doc, minPpi, hairlinePt, warnings) {
     }
   }
   _artisPreflightCache = buckets;
-  _artisPreflightLastOpts = { minPpi: minPpi, hairlinePt: hairlinePt };
-  return { scope: hasSel ? "selection" : "document", buckets: buckets };
+  _artisPreflightLastOpts = { minPpi: minPpi, hairlinePt: hairlinePt, scope: useSelection ? "selection" : "document" };
+  return { scope: useSelection ? "selection" : "document", buckets: buckets };
 }
 
 function Artis_Preflight_scan(opts) {
@@ -397,8 +397,9 @@ function Artis_Preflight_scan(opts) {
     var o = opts || {};
     var minPpi = Math.max(72, Number(o.minPpi) || 300);
     var hairlinePt = Math.max(0.05, Number(o.hairlinePt) || 0.25);
+    var scopeMode = String(o.scope || "document");
     var warnings = [];
-    var scanRes = _artisPopulatePreflightCache(doc, minPpi, hairlinePt, warnings);
+    var scanRes = _artisPopulatePreflightCache(doc, minPpi, hairlinePt, warnings, scopeMode);
     var buckets = scanRes.buckets;
     var isRgbMode = (doc.documentColorSpace !== DocumentColorSpace.CMYK);
 
@@ -698,10 +699,14 @@ function Artis_PrintCopy_export(opts) {
       }
       if (fmt === "PDFX1A") {
         pdfOpts.compatibility = PDFCompatibility.ACROBAT4;
-        pdfOpts.pDFXStandard = PDFXStandard.PDFX1A2001;
+        try { pdfOpts.pDFXStandard = PDFXStandard.PDFX1A2001; } catch (eX1) {}
       } else {
         pdfOpts.compatibility = PDFCompatibility.ACROBAT7;
-        pdfOpts.pDFXStandard = PDFXStandard.PDFX42008;
+        try {
+          pdfOpts.pDFXStandard = PDFXStandard.PDFX42007;
+        } catch (eX4) {
+          try { pdfOpts.pDFXStandard = PDFXStandard.PDFXNONE; } catch (eXn) {}
+        }
       }
       copyDoc.saveAs(outFile, pdfOpts);
     }
@@ -770,8 +775,9 @@ function Artis_TacAudit_check(opts) {
     if (!doc) return _err("Open a document first.");
     var o = opts || {};
     var limit = Math.max(100, Number(o.tacLimit) || 300);
+    var scopeMode = String(o.scope || "document");
     var warnings = [];
-    var target = _collectEditableRoots(doc, warnings, "auto");
+    var target = _collectEditableRoots(doc, warnings, scopeMode);
     var res = { maxTac: 0, maxK: 0, overTac: 0, limit: limit };
 
     for (var i = 0; i < target.roots.length; i++) {

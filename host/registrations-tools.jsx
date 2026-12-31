@@ -728,6 +728,7 @@ function Artis_Reg_clear() {
     var removed = 0;
     for (var i = doc.layers.length - 1; i >= 0; i--) {
       if (doc.layers[i].name === "ARTIS_MARKS") {
+        doc.layers[i].visible = true;
         doc.layers[i].locked = false;
         doc.layers[i].remove();
         removed++;
