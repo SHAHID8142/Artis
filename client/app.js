@@ -25,7 +25,7 @@
 
   var POPUP_META = {
     tabs:          { title: "Artis — Tab Stops",     w: 560, h: 210 },
-    corners:       { title: "Artis — Corners",       w: 500, h: 165 },
+    corners:       { title: "Artis — Corners",       w: 540, h: 195 },
     prep:          { title: "Artis — Prep & Layers", w: 465, h: 105 },
     print:         { title: "Artis — Print",         w: 645, h: 255 },
     registrations: { title: "Artis — Registrations", w: 695, h: 615 },
@@ -897,6 +897,82 @@
     });
   }
 
+  /* Simple Quick Corners Bar (main toolbar) */
+  var qCrnRadius = document.getElementById("quick-crn-radius");
+  var qCrnMode = document.getElementById("quick-crn-mode");
+  var qCrnApply = document.getElementById("btn-quick-crn-apply");
+  var qCrnReset = document.getElementById("btn-quick-crn-reset");
+  var qCrnDocUnit = "mm";
+  var qCrnUserEdited = false;
+  var QCRN_DEFAULT_BY_UNIT = { mm: "5", cm: "0.5", "in": "0.2", pt: "12", px: "12" };
+
+  function syncQuickCornerUnitLabels(unit) {
+    if (!unit) return;
+    qCrnDocUnit = unit;
+    if (qCrnMode && qCrnMode.options && qCrnMode.options.length >= 3) {
+      qCrnMode.options[0].textContent = unit;
+      qCrnMode.options[2].textContent = "Smart (" + unit + ")";
+      if (qCrnMode._syncCustomTrigger) qCrnMode._syncCustomTrigger();
+    }
+    if (qCrnRadius && !qCrnUserEdited && (!qCrnMode || qCrnMode.value !== "percent")) {
+      if (QCRN_DEFAULT_BY_UNIT[unit]) qCrnRadius.value = QCRN_DEFAULT_BY_UNIT[unit];
+    }
+  }
+
+  function runQuickCornersApply() {
+    if (!qCrnRadius) return;
+    var val = parseFloat(qCrnRadius.value);
+    if (isNaN(val) || val <= 0) {
+      showToast("Enter a positive corner radius (> 0).", "error");
+      return;
+    }
+    var mode = qCrnMode ? qCrnMode.value : "fixed";
+    var payload = {
+      style: "round",
+      scaleMode: mode,
+      unit: (mode === "percent") ? "%" : qCrnDocUnit,
+      method: "absolute",
+      linked: true,
+      radius: val,
+      tl: val, tr: val, br: val, bl: val,
+      smoothness: 60,
+      target: "all",
+      applyMode: "edit",
+      minAngle: 1,
+      maxAngle: 178
+    };
+    evalHost("Artis_Corners_apply", [payload], qCrnApply);
+  }
+
+  if (qCrnRadius) {
+    qCrnRadius.addEventListener("input", function () { qCrnUserEdited = true; });
+    qCrnRadius.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        qCrnRadius.blur();
+        runQuickCornersApply();
+      }
+    });
+  }
+  if (qCrnMode) {
+    qCrnMode.addEventListener("change", function () {
+      if (!qCrnRadius) return;
+      if (qCrnMode.value === "percent") {
+        var cur = parseFloat(qCrnRadius.value);
+        if (isNaN(cur) || cur <= 0 || cur > 100 || !qCrnUserEdited) qCrnRadius.value = "25";
+      } else if (!qCrnUserEdited && QCRN_DEFAULT_BY_UNIT[qCrnDocUnit]) {
+        qCrnRadius.value = QCRN_DEFAULT_BY_UNIT[qCrnDocUnit];
+      }
+    });
+  }
+  if (qCrnApply) qCrnApply.addEventListener("click", runQuickCornersApply);
+  if (qCrnReset) qCrnReset.addEventListener("click", function () {
+    evalHost("Artis_Corners_reset", [], qCrnReset);
+  });
+  window.addEventListener("artis:docUnit", function (e) {
+    if (e && e.detail && e.detail.unit) syncQuickCornerUnitLabels(e.detail.unit);
+  });
+
   /* Keep non-text controls from holding keyboard focus (never block text/number inputs or drag handles!) */
   document.addEventListener("mousedown", function (e) {
     cancelReturnHostFocus();
@@ -1481,6 +1557,7 @@
   }
   initPersistedControls([
     "export-format", "export-prefix", "export-scale", "export-active-only",
+    "quick-crn-mode",
     "ch-c", "ch-m", "ch-y", "ch-k", "cmyk-mode", "cmyk-mix", "cmyk-scope",
     "cmyk-tgt-vectors", "cmyk-tgt-text", "cmyk-tgt-gradients", "cmyk-tgt-linked", "cmyk-tgt-embedded"
   ]);

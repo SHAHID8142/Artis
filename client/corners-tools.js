@@ -5,13 +5,19 @@
   var features = bridge.features || {};
   if (features.cornersTab === false) return;
 
+  var panel = document.getElementById("panel-corners");
+  if (!panel) return;
+
   var evalHost = bridge.evalHost;
   var showToast = bridge.showToast;
 
-  var styleBtns = Array.prototype.slice.call(document.querySelectorAll("[data-crn-style]"));
-  var patternBtns = Array.prototype.slice.call(document.querySelectorAll("[data-crn-pattern]"));
+  var styleBtns = Array.prototype.slice.call(panel.querySelectorAll("[data-crn-style]"));
+  var scaleBtns = Array.prototype.slice.call(panel.querySelectorAll("[data-crn-scale]"));
+  var patternBtns = Array.prototype.slice.call(panel.querySelectorAll("[data-crn-pattern]"));
 
+  var elUnitWrap = document.getElementById("crn-unit-wrap");
   var elUnit = document.getElementById("crn-unit");
+  var elRadiusLbl = document.getElementById("crn-radius-lbl");
   var elMethod = document.getElementById("crn-method");
   var elRadius = document.getElementById("crn-radius");
   var elSmoothWrap = document.getElementById("crn-smooth-wrap");
@@ -22,7 +28,6 @@
   var btnApply = document.getElementById("btn-crn-apply");
   var btnReset = document.getElementById("btn-crn-reset");
   var btnSample = document.getElementById("btn-crn-sample");
-  var btnOpts = document.getElementById("btn-crn-opts");
 
   var elIndivGroup = document.getElementById("crn-indiv-group");
   var elOptsGroup = document.getElementById("crn-opts-group");
@@ -37,11 +42,15 @@
   var elMaxAngle = document.getElementById("crn-max-angle");
 
   var currentStyle = "round";
+  var currentScale = "fixed"; // "fixed" | "percent" | "smart"
   var currentUnit = "mm";
   var isLinked = true;
   var STYLE_KEY = "artis_crn_style";
+  var SCALE_KEY = "artis_crn_scale";
   var LINK_KEY = "artis_crn_linked";
   var VALID_STYLES = { round: 1, squircle: 1, inverted: 1, chamfer: 1, notch: 1 };
+  var VALID_SCALES = { fixed: 1, percent: 1, smart: 1 };
+  var RADIUS_INPUTS = [elRadius, elTL, elTR, elBR, elBL];
 
   function toPt(val, unit) {
     var n = parseFloat(val);
@@ -60,22 +69,12 @@
     return Math.round(v * 1000) / 1000;
   }
 
-  var RADIUS_INPUTS = [elRadius, elTL, elTR, elBR, elBL];
-
   function switchUnit(newUnit) {
-    if (newUnit === currentUnit) return;
-    if (currentUnit !== "%" && newUnit !== "%") {
-      RADIUS_INPUTS.forEach(function (inp) {
-        if (!inp || inp.value === "") return;
-        inp.value = String(fromPt(toPt(inp.value, currentUnit), newUnit));
-      });
-    } else if (newUnit === "%") {
-      RADIUS_INPUTS.forEach(function (inp) {
-        if (!inp) return;
-        var n = parseFloat(inp.value);
-        inp.value = (isNaN(n) || n <= 0) ? "0" : String(Math.min(100, Math.round(n)));
-      });
-    }
+    if (!newUnit || newUnit === currentUnit || newUnit === "%") return;
+    RADIUS_INPUTS.forEach(function (inp) {
+      if (!inp || inp.value === "") return;
+      inp.value = String(fromPt(toPt(inp.value, currentUnit), newUnit));
+    });
     currentUnit = newUnit;
   }
 
@@ -87,6 +86,36 @@
       b.setAttribute("aria-pressed", b.getAttribute("data-crn-style") === style ? "true" : "false");
     });
     if (elSmoothWrap) elSmoothWrap.hidden = (style !== "squircle");
+  }
+
+  function setScaleMode(scaleMode, skipValueAdjust) {
+    if (!VALID_SCALES[scaleMode]) scaleMode = "fixed";
+    var prev = currentScale;
+    currentScale = scaleMode;
+    try { localStorage.setItem(SCALE_KEY, scaleMode); } catch (e) {}
+    scaleBtns.forEach(function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-crn-scale") === scaleMode ? "true" : "false");
+    });
+    var isPct = (scaleMode === "percent");
+    if (elUnitWrap) elUnitWrap.hidden = isPct;
+    if (elRadiusLbl) {
+      elRadiusLbl.textContent = isPct ? "Ratio %" : (scaleMode === "smart" ? "Base R" : "Radius");
+    }
+    if (!skipValueAdjust && prev !== scaleMode) {
+      if (isPct) {
+        RADIUS_INPUTS.forEach(function (inp) {
+          if (!inp) return;
+          var n = parseFloat(inp.value);
+          if (isNaN(n) || n <= 0 || n > 100) inp.value = "25";
+        });
+      } else if (prev === "percent") {
+        var defByU = { mm: "5", cm: "0.5", "in": "0.2", pt: "12", px: "12" };
+        var dVal = defByU[currentUnit] || "5";
+        RADIUS_INPUTS.forEach(function (inp) {
+          if (inp && parseFloat(inp.value) > 0) inp.value = dVal;
+        });
+      }
+    }
   }
 
   function setLinked(linked) {
@@ -106,13 +135,18 @@
       if (elBR) elBR.value = v;
       if (elBL) elBL.value = v;
     }
+    if (typeof bridge.fitPopupHeight === "function") {
+      setTimeout(function () { bridge.fitPopupHeight("corners"); }, 35);
+    }
   }
 
   function getPayload() {
     var r = elRadius ? (parseFloat(elRadius.value) || 0) : 0;
+    var effUnit = (currentScale === "percent") ? "%" : currentUnit;
     return {
       style: currentStyle,
-      unit: currentUnit,
+      scaleMode: currentScale,
+      unit: effUnit,
       method: elMethod ? elMethod.value : "absolute",
       linked: isLinked,
       radius: r,
@@ -134,7 +168,7 @@
 
   function applyCornerPattern(pattern) {
     var base = parseFloat(elRadius ? elRadius.value : "5");
-    if (isNaN(base) || base <= 0) base = (currentUnit === "%") ? 40 : 5;
+    if (isNaN(base) || base <= 0) base = (currentScale === "percent") ? 30 : 5;
     var s = String(base);
     var map = {
       top:    [s, s, "0", "0"],
@@ -156,11 +190,13 @@
 
   function loadSampledOpts(opts) {
     if (!opts) return;
-    if (opts.unit && elUnit) {
+    var sampledScale = opts.scaleMode || ((opts.unit === "%") ? "percent" : "fixed");
+    if (opts.unit && opts.unit !== "%" && elUnit) {
       elUnit.value = opts.unit;
       currentUnit = opts.unit;
       if (elUnit._syncCustomTrigger) elUnit._syncCustomTrigger();
     }
+    setScaleMode(sampledScale, true);
     if (opts.method && elMethod) {
       elMethod.value = opts.method;
       if (elMethod._syncCustomTrigger) elMethod._syncCustomTrigger();
@@ -184,7 +220,7 @@
   function init() {
     if (typeof bridge.initPersistedControls === "function") {
       bridge.initPersistedControls([
-        "crn-unit", "crn-method", "crn-radius", "crn-smooth",
+        "crn-method", "crn-radius", "crn-smooth",
         "crn-tl", "crn-tr", "crn-br", "crn-bl",
         "crn-target", "crn-apply-mode", "crn-min-angle", "crn-max-angle"
       ]);
@@ -193,6 +229,8 @@
     try {
       var savedStyle = localStorage.getItem(STYLE_KEY);
       if (savedStyle && VALID_STYLES[savedStyle]) currentStyle = savedStyle;
+      var savedScale = localStorage.getItem(SCALE_KEY);
+      if (savedScale && VALID_SCALES[savedScale]) currentScale = savedScale;
       if (localStorage.getItem(LINK_KEY) === "false") isLinked = false;
     } catch (e) {}
 
@@ -207,9 +245,10 @@
         var d = e && e.detail;
         if (!d || !d.unit) return;
         if (d.changed) userPickedCrnUnit = false;
-        if (userPickedCrnUnit || currentUnit === "%") return;
+        if (userPickedCrnUnit) return;
         if (d.unit !== currentUnit) {
-          switchUnit(d.unit);
+          if (currentScale !== "percent") switchUnit(d.unit);
+          else currentUnit = d.unit;
           elUnit.value = d.unit;
           if (elUnit._syncCustomTrigger) elUnit._syncCustomTrigger();
         }
@@ -222,27 +261,29 @@
       });
     });
 
+    scaleBtns.forEach(function (b) {
+      b.addEventListener("click", function () {
+        setScaleMode(b.getAttribute("data-crn-scale"), false);
+      });
+    });
+
     if (btnLink) {
       btnLink.addEventListener("click", function () {
         setLinked(!isLinked);
       });
     }
 
-    if (btnOpts && elOptsGroup) {
-      btnOpts.addEventListener("click", function () {
-        var open = elOptsGroup.hidden;
-        elOptsGroup.hidden = !open;
-        btnOpts.setAttribute("aria-pressed", open ? "true" : "false");
+    if (elOptsGroup) {
+      elOptsGroup.addEventListener("toggle", function () {
+        if (typeof bridge.fitPopupHeight === "function") {
+          setTimeout(function () { bridge.fitPopupHeight("corners"); }, 35);
+        }
       });
     }
 
     if (btnPill) {
       btnPill.addEventListener("click", function () {
-        if (elUnit) {
-          elUnit.value = "%";
-          if (elUnit._syncCustomTrigger) elUnit._syncCustomTrigger();
-        }
-        currentUnit = "%";
+        setScaleMode("percent", true);
         if (elRadius) elRadius.value = "100";
         setLinked(true);
         runApply(btnPill);
@@ -289,11 +330,12 @@
           } else {
             showToast("No saved Artis corner style on selection.", "warning");
           }
-        }, true);
+        });
       });
     }
 
     setStyle(currentStyle);
+    setScaleMode(currentScale, true);
     setLinked(isLinked);
   }
 

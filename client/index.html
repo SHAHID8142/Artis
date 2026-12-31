@@ -128,6 +128,26 @@
           </button>
         </div>
 
+        <div class="tool-group" data-group-label="Corners" data-feature="cornersTab">
+          <label class="num-field-inline" data-tip="Corner radius amount (Enter to apply)">
+            <input class="input input-num-xs" id="quick-crn-radius" type="number" value="5" min="0" step="any" aria-label="Quick corner radius" data-tip="Corner radius (Enter to apply)" />
+          </label>
+          <select class="select" id="quick-crn-mode" aria-label="Corner scaling mode" data-tip="Fixed = doc unit | % Ratio = proportional to shape | Smart √ = optical multi-size scale">
+            <option value="fixed" selected>mm</option>
+            <option value="percent">% Ratio</option>
+            <option value="smart">Smart √</option>
+          </select>
+          <button type="button" class="btn btn-icon-only btn-accent" id="btn-quick-crn-apply" aria-label="Apply rounded corners" data-tip="Apply rounded corners to selection (Enter)">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only" id="btn-quick-crn-reset" aria-label="Sharpen corners to 0" data-tip="Sharpen / Reset corners to 0">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19V5h14"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only btn-launcher" id="btn-quick-crn-adv" data-open-popup="corners" aria-pressed="false" aria-label="Open Advanced Corners" data-tip="Advanced Corners (Styles, Per-Corner, Pill, Filters)">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="11" cy="18" r="2"/></svg>
+          </button>
+        </div>
+
         <div class="tool-group" data-group-label="Size">
           <button class="btn btn-icon-only" data-action="matchWidthToFirst" data-label="Match width" aria-label="Match width">
             <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 8 4 4-4 4"/><path d="M2 12h20"/><path d="m6 8-4 4 4 4"/></svg>

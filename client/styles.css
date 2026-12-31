@@ -1401,6 +1401,36 @@ textarea {
   gap: 5px;
 }
 
+/* Refined Corners Studio */
+.crn-main-row {
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.crn-style-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.crn-action-row {
+  align-items: center;
+  gap: 4px;
+}
+.crn-scale-btn {
+  height: 26px;
+  min-height: 26px;
+  padding: 0 8px;
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+.crn-scale-btn[aria-pressed="true"] {
+  background: var(--accent-tint);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

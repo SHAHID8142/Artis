@@ -316,7 +316,7 @@ function _crnReconstructSharp(snap) {
 
 /* ---------- Core Corner Geometry Builder ---------- */
 
-function _crnBuildPath(baseSnap, selectedFlags, o) {
+function _crnBuildPath(baseSnap, selectedFlags, o, opticalFactor) {
   var pts = baseSnap.pts;
   var closed = baseSnap.closed;
   var n = pts.length;
@@ -329,7 +329,9 @@ function _crnBuildPath(baseSnap, selectedFlags, o) {
   var maxAng = (typeof o.maxAngle === "number" && !isNaN(o.maxAngle)) ? o.maxAngle : 178;
   var style = o.style || "round";
   var method = o.method || "absolute";
-  var unit = o.unit || "mm";
+  var scaleMode = o.scaleMode || ((o.unit === "%") ? "percent" : "fixed");
+  var unit = (scaleMode === "percent") ? "%" : (o.unit || "mm");
+  var optMul = (scaleMode === "smart" && opticalFactor > 0) ? opticalFactor : 1;
   var smooth = Math.max(0, Math.min(1, (Number(o.smoothness) || 0) / 100));
 
   // Pass 1: evaluate each vertex's eligibility and desired tangent distance
@@ -382,11 +384,11 @@ function _crnBuildPath(baseSnap, selectedFlags, o) {
     if (!rawVal || rawVal <= 0) continue;
 
     var dWant = 0;
-    if (unit === "%") {
+    if (unit === "%" || scaleMode === "percent") {
       var pct = Math.max(0, Math.min(100, rawVal));
       dWant = (pct / 100) * Math.min(L1, L2) * 0.5;
     } else {
-      var rPt = _crnToPt(rawVal, unit);
+      var rPt = _crnToPt(rawVal, unit) * optMul;
       if (method === "relative") {
         dWant = rPt;
       } else {
@@ -607,7 +609,8 @@ function Artis_Corners_apply(opts) {
     }
 
     var applyMode = o.applyMode || "edit";
-    var unit = o.unit || "mm";
+    var scaleMode = o.scaleMode || ((o.unit === "%") ? "percent" : "fixed");
+    var unit = (scaleMode === "percent") ? "%" : (o.unit || "mm");
     if (o.linked !== false && !(parseFloat(o.radius) > 0)) {
       return _err("Enter a positive corner radius (> 0) or click Sharpen/Reset.");
     }
@@ -622,6 +625,24 @@ function Artis_Corners_apply(opts) {
         liveCount++;
       }
       return _ok("Applied Live Round Corners to " + liveCount + " path(s).");
+    }
+
+    // For Smart (Optical sqrt) multi-shape scaling, compute geometric mean short side across selection
+    var refShortPt = 0;
+    if (scaleMode === "smart" && paths.length > 1) {
+      var logSum = 0;
+      var logCount = 0;
+      for (var gi = 0; gi < paths.length; gi++) {
+        try {
+          var gbb = paths[gi].geometricBounds;
+          var sw = Math.min(Math.abs(gbb[2] - gbb[0]), Math.abs(gbb[1] - gbb[3]));
+          if (sw > 0.5) {
+            logSum += Math.log(sw);
+            logCount++;
+          }
+        } catch (eg) {}
+      }
+      if (logCount > 0) refShortPt = Math.exp(logSum / logCount);
     }
 
     var modifiedPaths = 0;
@@ -708,7 +729,16 @@ function Artis_Corners_apply(opts) {
         continue;
       }
 
-      var built = _crnBuildPath(baseSnap, selFlags, o);
+      var optFactor = 1;
+      if (scaleMode === "smart" && refShortPt > 0.5) {
+        var bSnap = _crnBounds(baseSnap.pts);
+        var thisShort = Math.min(bSnap.w, bSnap.h);
+        if (thisShort > 0.5) {
+          optFactor = Math.sqrt(thisShort / refShortPt);
+        }
+      }
+
+      var built = _crnBuildPath(baseSnap, selFlags, o, optFactor);
       if (built.roundedCount > 0) {
         _crnApplyPointsToPath(targetPath, built.pts, baseSnap.closed);
         if (o.target !== "selected") {
@@ -716,6 +746,7 @@ function Artis_Corners_apply(opts) {
             orig: baseSnap,
             opts: {
               style: o.style,
+              scaleMode: scaleMode,
               unit: o.unit,
               method: o.method,
               linked: !!o.linked,
