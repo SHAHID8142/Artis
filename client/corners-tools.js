@@ -197,8 +197,23 @@
     } catch (e) {}
 
     if (elUnit) {
+      var userPickedCrnUnit = false;
       currentUnit = elUnit.value || "mm";
-      elUnit.addEventListener("change", function () { switchUnit(elUnit.value); });
+      elUnit.addEventListener("change", function () {
+        userPickedCrnUnit = true;
+        switchUnit(elUnit.value);
+      });
+      window.addEventListener("artis:docUnit", function (e) {
+        var d = e && e.detail;
+        if (!d || !d.unit) return;
+        if (d.changed) userPickedCrnUnit = false;
+        if (userPickedCrnUnit || currentUnit === "%") return;
+        if (d.unit !== currentUnit) {
+          switchUnit(d.unit);
+          elUnit.value = d.unit;
+          if (elUnit._syncCustomTrigger) elUnit._syncCustomTrigger();
+        }
+      });
     }
 
     styleBtns.forEach(function (b) {

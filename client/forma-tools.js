@@ -520,7 +520,23 @@
     applySheetPreset("double_demy");
 
     if (elUnit) {
-      elUnit.addEventListener("change", function () { switchUnit(elUnit.value); });
+      var userPickedFormaUnit = false;
+      elUnit.addEventListener("change", function () {
+        userPickedFormaUnit = true;
+        switchUnit(elUnit.value);
+      });
+      window.addEventListener("artis:docUnit", function (e) {
+        var d = e && e.detail;
+        if (!d || !d.unit) return;
+        if (d.changed) userPickedFormaUnit = false;
+        if (userPickedFormaUnit) return;
+        var mapped = (d.unit === "in") ? "in" : "mm";
+        if (mapped !== currentUnit) {
+          switchUnit(mapped);
+          elUnit.value = mapped;
+          if (elUnit._syncCustomTrigger) elUnit._syncCustomTrigger();
+        }
+      });
     }
     if (elSheetPreset) {
       elSheetPreset.addEventListener("change", function () {

@@ -245,4 +245,19 @@
       "printcopy-format", "printcopy-outline", "printcopy-expand", "printcopy-clean", "printcopy-trim"
     ]);
   }
+  var proofUnitEl = document.getElementById("proof-unit");
+  if (proofUnitEl) {
+    var userPickedProofUnit = false;
+    proofUnitEl.addEventListener("change", function () { userPickedProofUnit = true; });
+    window.addEventListener("artis:docUnit", function (e) {
+      var d = e && e.detail;
+      if (!d || !d.unit) return;
+      if (d.changed) userPickedProofUnit = false;
+      if (userPickedProofUnit) return;
+      if (d.unit === "mm" || d.unit === "cm" || d.unit === "in") {
+        proofUnitEl.value = d.unit;
+        if (proofUnitEl._syncCustomTrigger) proofUnitEl._syncCustomTrigger();
+      }
+    });
+  }
 })();

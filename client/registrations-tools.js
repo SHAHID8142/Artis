@@ -488,8 +488,24 @@
     }
 
     if (elUnit) {
+      var userPickedRegUnit = false;
       currentUnit = elUnit.value || "mm";
-      elUnit.addEventListener("change", function () { switchUnit(elUnit.value); });
+      elUnit.addEventListener("change", function () {
+        userPickedRegUnit = true;
+        switchUnit(elUnit.value);
+      });
+      window.addEventListener("artis:docUnit", function (e) {
+        var d = e && e.detail;
+        if (!d || !d.unit) return;
+        if (d.changed) userPickedRegUnit = false;
+        if (userPickedRegUnit) return;
+        var mapped = (d.unit === "px") ? "pt" : d.unit;
+        if (mapped !== currentUnit && (mapped === "mm" || mapped === "in" || mapped === "cm" || mapped === "pt")) {
+          switchUnit(mapped);
+          elUnit.value = mapped;
+          if (elUnit._syncCustomTrigger) elUnit._syncCustomTrigger();
+        }
+      });
     }
 
     presetBtns.forEach(function (b) {

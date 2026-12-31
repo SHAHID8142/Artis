@@ -57,10 +57,44 @@
   var quickAlignBtns = Array.prototype.slice.call(panel.querySelectorAll("[data-quick-align]"));
 
   var currentUnit = "mm";
+  var lastDocUnit = null;
+  var userPickedUnit = false;
+  var userEditedDist = false;
   var lastFrameWidthPt = math.toPt(100, "mm");
   var detectedTabChars = 0;
   var stops = []; // [{ posPt, align, decimalChar, leader }]
   var highlightedIndex = -1;
+
+  var DEFAULT_DIST_BY_UNIT = { mm: 20, cm: 2, "in": 0.5, pt: 36, px: 36 };
+  var DEFAULT_SHIFT_BY_UNIT = { mm: 5, cm: 0.5, "in": 0.25, pt: 10, px: 10 };
+
+  function adoptDocUnit(docUnit) {
+    if (!docUnit || !math.VALID_UNITS[docUnit]) return;
+    var docSwitched = (lastDocUnit !== null && lastDocUnit !== docUnit);
+    lastDocUnit = docUnit;
+    if (docSwitched) userPickedUnit = false;
+    if (userPickedUnit) return;
+    if (docUnit !== currentUnit) {
+      if (!userEditedDist) {
+        // Use a clean round distance for the document's ruler unit (e.g. 0.5 in, 20 mm, 2 cm, 36 pt)
+        currentUnit = docUnit;
+        if (elUnit) {
+          elUnit.value = docUnit;
+          if (elUnit._syncCustomTrigger) elUnit._syncCustomTrigger();
+        }
+        if (elStep) elStep.value = String(DEFAULT_DIST_BY_UNIT[docUnit] || 20);
+        if (elShiftAmt) elShiftAmt.value = String(DEFAULT_SHIFT_BY_UNIT[docUnit] || 5);
+        if (elWidth) elWidth.value = String(math.fromPt(lastFrameWidthPt, docUnit));
+        rebuildFromQuickControls();
+      } else {
+        switchUnit(docUnit);
+        if (elUnit) {
+          elUnit.value = docUnit;
+          if (elUnit._syncCustomTrigger) elUnit._syncCustomTrigger();
+        }
+      }
+    }
+  }
 
   var ALIGN_META = {
     left:    { short: "L", label: "Left",    color: "#4b8bf4" },
@@ -439,10 +473,8 @@
   function readFromSelection(quiet) {
     evalHost("Artis_Tabs_inspect", [], quiet ? null : btnRead, function (res) {
       var d = res.data || {};
-      if (d.docUnit && math.VALID_UNITS[d.docUnit] && elUnit && !elUnit._userPicked && d.docUnit !== currentUnit) {
-        switchUnit(d.docUnit);
-        elUnit.value = d.docUnit;
-        if (elUnit._syncCustomTrigger) elUnit._syncCustomTrigger();
+      if (d.docUnit && math.VALID_UNITS[d.docUnit]) {
+        adoptDocUnit(d.docUnit);
       }
       if (!d.hasSelection) {
         detectedTabChars = 0;
@@ -472,11 +504,12 @@
       if (Array.isArray(d.existingStops) && d.existingStops.length > 0) {
         stops = math.normalizeStops(d.existingStops);
         if (elCount) elCount.value = String(stops.length);
-      } else if (!quiet) {
-        stops = [];
+        highlightedIndex = 0;
+        renderAll();
+      } else {
+        // Text has 0 custom stops yet — keep Quick Bar preview stops ready to Apply immediately
+        rebuildFromQuickControls();
       }
-      highlightedIndex = stops.length > 0 ? 0 : -1;
-      renderAll();
     }, !!quiet);
   }
 
@@ -509,7 +542,12 @@
   function applyToSelection() {
     var clean = math.normalizeStops(stops);
     if (clean.length === 0) {
-      showToast("Generate or add at least one tab stop first.", "error");
+      // Automatically generate from Quick Bar (Tabs × Distance) so Apply always works cleanly
+      rebuildFromQuickControls();
+      clean = math.normalizeStops(stops);
+    }
+    if (clean.length === 0) {
+      showToast("Enter a positive Distance (> 0) and Tabs count (>= 1).", "error");
       return;
     }
     stops = clean;
@@ -536,10 +574,13 @@
    * ====================================================================== */
   if (elUnit) {
     elUnit.addEventListener("change", function () {
-      elUnit._userPicked = true;
+      userPickedUnit = true;
       switchUnit(elUnit.value);
     });
   }
+  window.addEventListener("artis:docUnit", function (e) {
+    if (e && e.detail && e.detail.unit) adoptDocUnit(e.detail.unit);
+  });
   if (elCount) {
     elCount.addEventListener("input", rebuildFromQuickControls);
     elCount.addEventListener("keydown", function (e) {
@@ -547,7 +588,10 @@
     });
   }
   if (elStep) {
-    elStep.addEventListener("input", rebuildFromQuickControls);
+    elStep.addEventListener("input", function () {
+      userEditedDist = true;
+      rebuildFromQuickControls();
+    });
     elStep.addEventListener("keydown", function (e) {
       if (e.key === "Enter") { e.preventDefault(); applyToSelection(); }
     });
@@ -681,15 +725,9 @@
 
   if (typeof bridge.initPersistedControls === "function") {
     bridge.initPersistedControls([
-      "tabs-unit", "tabs-count", "tabs-step", "tabs-align", "tabs-mode", "tabs-pattern",
+      "tabs-count", "tabs-align", "tabs-mode", "tabs-pattern",
       "tabs-leader-preset", "tabs-leader-scope", "tabs-apply-mode", "tabs-scope"
     ]);
-  }
-  if (elUnit && math.VALID_UNITS[elUnit.value]) {
-    currentUnit = elUnit.value;
-    if (elWidth && currentUnit !== "mm") {
-      elWidth.value = String(math.fromPt(lastFrameWidthPt, currentUnit));
-    }
   }
 
   // Expose auto-refresh hook when popup opens or switches to Tabs

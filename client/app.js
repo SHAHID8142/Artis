@@ -549,6 +549,8 @@
     if (tab.id === "tab-color") scanColors();
     if (tab.id === "tab-tabs" && typeof window.ArtisTabsRefresh === "function") {
       window.ArtisTabsRefresh();
+    } else if (isPopupWindow) {
+      refreshDocumentUnits(false);
     }
     if (isPopupWindow) {
       var pKey = tab.getAttribute("data-popup-key");
@@ -582,15 +584,41 @@
     popupCloseBtn.addEventListener("click", closePopupWindow);
   }
 
-  function refreshDocumentUnits() {
-    if (!cs.isInCEP() || !spacingGapInput) return;
+  var lastDocRulerUnit = null;
+  var lastUnitRefreshAt = 0;
+
+  function normalizeRulerUnit(u) {
+    if (!u) return null;
+    var s = String(u);
+    if (s === "mm" || s === "in" || s === "cm" || s === "pt" || s === "px") return s;
+    if (s === "pc" || s === "Q") return "pt";
+    return null;
+  }
+
+  function refreshDocumentUnits(force) {
+    if (!cs.isInCEP() || isBusy) return;
+    var now = Date.now();
+    if (!force && now - lastUnitRefreshAt < 650) return;
+    lastUnitRefreshAt = now;
     evalHost("getDocumentUnits", [], null, function (res) {
       if (res.data && res.data.unit) {
-        var unit = res.data.unit;
-        spacingGapInput.setAttribute("data-tip", "Gap (" + unit + ")");
-        if (!gapUserEdited) {
-          var defaultByUnit = { "in": "0.25", "cm": "0.5", "mm": "5", "pc": "1", "pt": "16", "px": "16", "Q": "20" };
-          if (defaultByUnit[unit]) spacingGapInput.value = defaultByUnit[unit];
+        var rawUnit = res.data.unit;
+        if (spacingGapInput) {
+          spacingGapInput.setAttribute("data-tip", "Gap (" + rawUnit + ")");
+          if (!gapUserEdited) {
+            var defaultByUnit = { "in": "0.25", "cm": "0.5", "mm": "5", "pc": "1", "pt": "16", "px": "16", "Q": "20" };
+            if (defaultByUnit[rawUnit]) spacingGapInput.value = defaultByUnit[rawUnit];
+          }
+        }
+        var norm = normalizeRulerUnit(rawUnit);
+        if (norm) {
+          var changed = (lastDocRulerUnit !== null && lastDocRulerUnit !== norm);
+          lastDocRulerUnit = norm;
+          try {
+            window.dispatchEvent(new CustomEvent("artis:docUnit", {
+              detail: { unit: norm, rawUnit: rawUnit, changed: changed }
+            }));
+          } catch (eEvt) {}
         }
       }
     }, true);
@@ -1428,6 +1456,11 @@
       window.addEventListener("pagehide", function () {
         dispatchCepEvent(EVT_POPUP_STATE, { open: false, tool: null });
       });
+      window.addEventListener("focus", function () {
+        if (activePopupTool !== "tabs") {
+          refreshDocumentUnits(false);
+        }
+      });
     } else {
       cs.addEventListener(EVT_POPUP_STATE, function (evt) {
         var data = parseEventData(evt);
@@ -1437,7 +1470,8 @@
         }
         syncLauncherHighlight(data.open ? data.tool : null);
       });
-      refreshDocumentUnits();
+      window.addEventListener("focus", function () { refreshDocumentUnits(false); });
+      refreshDocumentUnits(true);
     }
   } else {
     if (!isPopupWindow) showToast("Preview mode (install in Illustrator to run)", "idle");
