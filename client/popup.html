@@ -202,15 +202,16 @@
               </label>
             </div>
             <div class="tabs-align-seg crn-scale-seg" role="group" aria-label="Corner size scaling mode">
-              <button type="button" class="btn tabs-align-btn crn-scale-btn" data-crn-scale="fixed" aria-pressed="true" data-tip="Fixed radius in document unit (exact size on all shapes)">Fixed</button>
-              <button type="button" class="btn tabs-align-btn crn-scale-btn" data-crn-scale="percent" aria-pressed="false" data-tip="Proportional % of each shape's short side (consistent ratio across all sizes)">% Ratio</button>
-              <button type="button" class="btn tabs-align-btn crn-scale-btn" data-crn-scale="smart" aria-pressed="false" data-tip="Optical √ scale across mixed sizes (balanced curves on tiny &amp; huge shapes)">Smart √</button>
+              <button type="button" class="btn tabs-align-btn crn-scale-btn" data-crn-scale="concentric_in" aria-pressed="true" data-tip="Concentric In→Out (R_outer = R_inner + gap) on nested shapes; Optical √ on separate shapes">Auto +</button>
+              <button type="button" class="btn tabs-align-btn crn-scale-btn" data-crn-scale="concentric_out" aria-pressed="false" data-tip="Concentric Out→In (R_inner = R_outer − gap) on nested shapes; Optical √ on separate shapes">Auto −</button>
+              <button type="button" class="btn tabs-align-btn crn-scale-btn" data-crn-scale="fixed" aria-pressed="false" data-tip="Fixed radius in document unit (exact same radius on all shapes)">Fixed</button>
+              <button type="button" class="btn tabs-align-btn crn-scale-btn" data-crn-scale="percent" aria-pressed="false" data-tip="Proportional % of each shape's short side (100% = full pill)">% Ratio</button>
             </div>
           </div>
 
           <div class="forma-row crn-action-row">
             <label class="num-field-inline is-wide">
-              <span class="num-field-inline-label" id="crn-radius-lbl">Radius</span>
+              <span class="num-field-inline-label" id="crn-radius-lbl">Inner R</span>
               <input class="input input-num-xs" id="crn-radius" type="number" value="5" min="0" step="any" aria-label="Corner radius" data-tip="Radius (Enter to apply)" />
             </label>
             <span id="crn-unit-wrap">

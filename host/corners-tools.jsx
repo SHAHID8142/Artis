@@ -26,6 +26,19 @@ function _crnToPt(val, unit) {
   return n; // pt or px
 }
 
+function _crnDocUnit(doc) {
+  try {
+    var ru = doc.rulerUnits;
+    if (ru === RulerUnits.Millimeters) return "mm";
+    if (ru === RulerUnits.Centimeters) return "cm";
+    if (ru === RulerUnits.Inches) return "in";
+    if (ru === RulerUnits.Pixels) return "px";
+    return "pt";
+  } catch (e) {
+    return "mm";
+  }
+}
+
 function _crnDist(a, b) {
   var dx = b[0] - a[0];
   var dy = b[1] - a[1];
@@ -316,7 +329,223 @@ function _crnReconstructSharp(snap) {
 
 /* ---------- Core Corner Geometry Builder ---------- */
 
-function _crnBuildPath(baseSnap, selectedFlags, o, opticalFactor) {
+function _crnMergeCoincidentPoints(pts, closed) {
+  if (!pts || pts.length < 3) return pts;
+  var out = [];
+  for (var i = 0; i < pts.length; i++) {
+    var curr = pts[i];
+    if (out.length > 0 && _crnDist(out[out.length - 1].a, curr.a) < 0.05) {
+      var prev = out[out.length - 1];
+      var hl = _crnDist(prev.a, prev.l);
+      var hr = _crnDist(curr.a, curr.r);
+      var isSmooth = 0;
+      if (hl > 0.05 && hr > 0.05) {
+        var lx = (prev.a[0] - prev.l[0]) / hl, ly = (prev.a[1] - prev.l[1]) / hl;
+        var rx = (curr.r[0] - curr.a[0]) / hr, ry = (curr.r[1] - curr.a[1]) / hr;
+        if (lx * rx + ly * ry > 0.98) isSmooth = 1;
+      }
+      out[out.length - 1] = { a: prev.a, l: prev.l, r: curr.r, t: isSmooth };
+    } else {
+      out.push(curr);
+    }
+  }
+  if (closed && out.length > 2 && _crnDist(out[out.length - 1].a, out[0].a) < 0.05) {
+    var last = out.pop();
+    var first = out[0];
+    var hl2 = _crnDist(last.a, last.l);
+    var hr2 = _crnDist(first.a, first.r);
+    var isSm2 = 0;
+    if (hl2 > 0.05 && hr2 > 0.05) {
+      var lx2 = (last.a[0] - last.l[0]) / hl2, ly2 = (last.a[1] - last.l[1]) / hl2;
+      var rx2 = (first.r[0] - first.a[0]) / hr2, ry2 = (first.r[1] - first.a[1]) / hr2;
+      if (lx2 * rx2 + ly2 * ry2 > 0.98) isSm2 = 1;
+    }
+    out[0] = { a: first.a, l: last.l, r: first.r, t: isSm2 };
+  }
+  return out;
+}
+
+function _crnResolveBaseSnap(targetPath, isSelectedMode) {
+  var meta = _crnReadMeta(targetPath);
+  if (!isSelectedMode && meta && meta.orig && meta.orig.pts && meta.orig.pts.length >= 3) {
+    var origB = _crnBounds(meta.orig.pts);
+    var currGb = targetPath.geometricBounds;
+    var currW = Math.abs(currGb[2] - currGb[0]);
+    var currH = Math.abs(currGb[1] - currGb[3]);
+    var currCx = (currGb[0] + currGb[2]) * 0.5;
+    var currCy = (currGb[1] + currGb[3]) * 0.5;
+    var sizeChanged = (origB.w > 1 && Math.abs(currW - origB.w) / origB.w > 0.08) ||
+                      (origB.h > 1 && Math.abs(currH - origB.h) / origB.h > 0.08);
+    if (!sizeChanged) {
+      var dx = currCx - origB.cx;
+      var dy = currCy - origB.cy;
+      if (Math.abs(dx) > 0.25 || Math.abs(dy) > 0.25) {
+        var shiftedPts = [];
+        for (var sp = 0; sp < meta.orig.pts.length; sp++) {
+          var pt0 = meta.orig.pts[sp];
+          shiftedPts.push({
+            a: [pt0.a[0] + dx, pt0.a[1] + dy],
+            l: [pt0.l[0] + dx, pt0.l[1] + dy],
+            r: [pt0.r[0] + dx, pt0.r[1] + dy],
+            t: pt0.t
+          });
+        }
+        return { snap: { closed: meta.orig.closed, pts: shiftedPts }, fromMeta: true };
+      }
+      return { snap: meta.orig, fromMeta: true };
+    }
+  }
+  var rawSnap = _crnSnapshotPath(targetPath);
+  if (!isSelectedMode) {
+    var reconstructed = _crnReconstructSharp(rawSnap);
+    if (reconstructed) return { snap: reconstructed, fromMeta: false };
+  }
+  return { snap: rawSnap, fromMeta: false };
+}
+
+function _crnComputeScalePlans(entries, scaleMode) {
+  var count = entries.length;
+  var plans = [];
+  for (var i = 0; i < count; i++) {
+    plans.push({ kind: "fixed", mul: 1, mode: "none", gapPt: 0, clampRefPt: 0 });
+  }
+  if (count <= 1) return { hasNesting: false, plans: plans };
+  if (scaleMode !== "concentric_in" && scaleMode !== "concentric_out" && scaleMode !== "smart") {
+    return { hasNesting: false, plans: plans };
+  }
+
+  // 1. Detect immediate enclosing parent for every path using sharp bounding boxes
+  var parent = [];
+  var parentGap = [];
+  var children = [];
+  var areas = [];
+  var maxRs = [];
+  var hasNesting = false;
+
+  for (var a = 0; a < count; a++) {
+    var ba = entries[a].bounds;
+    parent.push(-1);
+    parentGap.push(0);
+    children.push([]);
+    areas.push(ba.w * ba.h);
+    maxRs.push(Math.min(ba.w, ba.h) * 0.5);
+  }
+
+  for (var c = 0; c < count; c++) {
+    var bc = entries[c].bounds;
+    var bestP = -1;
+    var bestArea = 1e18;
+    for (var p = 0; p < count; p++) {
+      if (p === c) continue;
+      var bp = entries[p].bounds;
+      if (areas[p] <= areas[c] * 1.01) continue;
+      if ((bp.w - bc.w) <= 0.5 && (bp.h - bc.h) <= 0.5) continue;
+      if (bp.left <= bc.left + 0.5 &&
+          bp.right >= bc.right - 0.5 &&
+          bp.bottom <= bc.bottom + 0.5 &&
+          bp.top >= bc.top - 0.5) {
+        if (areas[p] < bestArea) {
+          bestArea = areas[p];
+          bestP = p;
+        }
+      }
+    }
+    if (bestP >= 0) {
+      var bPar = entries[bestP].bounds;
+      var gL = Math.max(0, bc.left - bPar.left);
+      var gR = Math.max(0, bPar.right - bc.right);
+      var gT = Math.max(0, bPar.top - bc.top);
+      var gB = Math.max(0, bc.bottom - bPar.bottom);
+      // Concentric corner offset: exact for centered frames AND tightest corner for asymmetric/bento nests
+      var gH = Math.min(gL, gR);
+      var gV = Math.min(gT, gB);
+      var gap = (gH > 0.25 && gV > 0.25 && Math.max(gH, gV) <= Math.min(gH, gV) * 2.5)
+        ? ((gH + gV) * 0.5)
+        : Math.min(gH, gV);
+      parent[c] = bestP;
+      parentGap[c] = gap;
+      children[bestP].push(c);
+      hasNesting = true;
+    }
+  }
+
+  if (hasNesting) {
+    // Sort indices by area so trees evaluate cleanly in topological order
+    var order = [];
+    for (var oi = 0; oi < count; oi++) order.push(oi);
+    order.sort(function (x, y) { return areas[x] - areas[y]; });
+
+    if (scaleMode === "concentric_out") {
+      // Top-down: Outer = R, Inner = max(0, min(R, rootMaxR) - insetFromRoot)
+      var inset = [];
+      var rootMax = [];
+      for (var k0 = 0; k0 < count; k0++) { inset.push(0); rootMax.push(maxRs[k0]); }
+      for (var di = count - 1; di >= 0; di--) {
+        var idx = order[di];
+        var par = parent[idx];
+        if (par >= 0) {
+          inset[idx] = inset[par] + parentGap[idx];
+          rootMax[idx] = rootMax[par];
+        } else {
+          inset[idx] = 0;
+          rootMax[idx] = maxRs[idx];
+        }
+        plans[idx] = { kind: "concentric_out", mul: 1, gapPt: inset[idx], clampRefPt: rootMax[idx] };
+      }
+    } else {
+      // Bottom-up (concentric_in / smart): Inner = min(R, leafMaxR), Outer = Inner + cumGap
+      var cumGap = [];
+      var leafMax = [];
+      for (var k1 = 0; k1 < count; k1++) { cumGap.push(0); leafMax.push(maxRs[k1]); }
+      for (var ui = 0; ui < count; ui++) {
+        var idx2 = order[ui];
+        var kids = children[idx2];
+        if (kids.length === 0) {
+          cumGap[idx2] = 0;
+          leafMax[idx2] = maxRs[idx2];
+        } else {
+          // Pick child with tightest concentric target so outer frame hugs nested inner smoothly
+          var bestGap = 1e12;
+          var bestLeafMax = maxRs[idx2];
+          for (var ci = 0; ci < kids.length; ci++) {
+            var ch = kids[ci];
+            var candGap = cumGap[ch] + parentGap[ch];
+            if (candGap < bestGap) {
+              bestGap = candGap;
+              bestLeafMax = leafMax[ch];
+            }
+          }
+          cumGap[idx2] = bestGap;
+          leafMax[idx2] = bestLeafMax;
+        }
+        plans[idx2] = { kind: "concentric_in", mul: 1, gapPt: cumGap[idx2], clampRefPt: leafMax[idx2] };
+      }
+    }
+    return { hasNesting: true, plans: plans };
+  }
+
+  // 2. Non-nested multi-size fallback: optical sqrt scaling around geometric mean short side
+  var logSum = 0;
+  var logCount = 0;
+  for (var gi = 0; gi < count; gi++) {
+    var sw = Math.min(entries[gi].bounds.w, entries[gi].bounds.h);
+    if (sw > 0.5) {
+      logSum += Math.log(sw);
+      logCount++;
+    }
+  }
+  var refShortPt = (logCount > 0) ? Math.exp(logSum / logCount) : 0;
+  if (refShortPt > 0.5) {
+    for (var si = 0; si < count; si++) {
+      var thisS = Math.min(entries[si].bounds.w, entries[si].bounds.h);
+      var f = (thisS > 0.5) ? Math.sqrt(thisS / refShortPt) : 1;
+      plans[si] = { kind: "optical", mul: f, gapPt: 0, clampRefPt: 0 };
+    }
+  }
+  return { hasNesting: false, plans: plans };
+}
+
+function _crnBuildPath(baseSnap, selectedFlags, o, scalePlan) {
   var pts = baseSnap.pts;
   var closed = baseSnap.closed;
   var n = pts.length;
@@ -331,7 +560,7 @@ function _crnBuildPath(baseSnap, selectedFlags, o, opticalFactor) {
   var method = o.method || "absolute";
   var scaleMode = o.scaleMode || ((o.unit === "%") ? "percent" : "fixed");
   var unit = (scaleMode === "percent") ? "%" : (o.unit || "mm");
-  var optMul = (scaleMode === "smart" && opticalFactor > 0) ? opticalFactor : 1;
+  var plan = scalePlan || { kind: "fixed", mul: 1, gapPt: 0, clampRefPt: 0 };
   var smooth = Math.max(0, Math.min(1, (Number(o.smoothness) || 0) / 100));
 
   // Pass 1: evaluate each vertex's eligibility and desired tangent distance
@@ -388,7 +617,17 @@ function _crnBuildPath(baseSnap, selectedFlags, o, opticalFactor) {
       var pct = Math.max(0, Math.min(100, rawVal));
       dWant = (pct / 100) * Math.min(L1, L2) * 0.5;
     } else {
-      var rPt = _crnToPt(rawVal, unit) * optMul;
+      var rPt = _crnToPt(rawVal, unit);
+      if (plan.kind === "concentric_in") {
+        var baseClamped = (plan.clampRefPt > 0) ? Math.min(rPt, plan.clampRefPt) : rPt;
+        rPt = baseClamped + plan.gapPt;
+      } else if (plan.kind === "concentric_out") {
+        var outerClamped = (plan.clampRefPt > 0) ? Math.min(rPt, plan.clampRefPt) : rPt;
+        rPt = Math.max(0, outerClamped - plan.gapPt);
+      } else if (plan.kind === "optical" && plan.mul > 0) {
+        rPt = rPt * plan.mul;
+      }
+      if (rPt <= 0.01) continue;
       if (method === "relative") {
         dWant = rPt;
       } else {
@@ -516,6 +755,10 @@ function _crnBuildPath(baseSnap, selectedFlags, o, opticalFactor) {
     }
   }
 
+  if (roundedCount > 0 && (style === "round" || style === "squircle")) {
+    newPts = _crnMergeCoincidentPoints(newPts, closed);
+  }
+
   return { pts: newPts, roundedCount: roundedCount };
 }
 
@@ -610,14 +853,31 @@ function Artis_Corners_apply(opts) {
 
     var applyMode = o.applyMode || "edit";
     var scaleMode = o.scaleMode || ((o.unit === "%") ? "percent" : "fixed");
-    var unit = (scaleMode === "percent") ? "%" : (o.unit || "mm");
-    if (o.linked !== false && !(parseFloat(o.radius) > 0)) {
+    var resolvedUnit = (scaleMode === "percent")
+      ? "%"
+      : ((o.useDocUnit || o.unit === "auto" || !o.unit) ? _crnDocUnit(doc) : o.unit);
+    var effOpts = {
+      style: o.style || "round",
+      scaleMode: scaleMode,
+      unit: resolvedUnit,
+      method: o.method || "absolute",
+      linked: o.linked !== false,
+      radius: o.radius,
+      tl: o.tl, tr: o.tr, br: o.br, bl: o.bl,
+      smoothness: o.smoothness,
+      target: o.target || "all",
+      applyMode: applyMode,
+      minAngle: o.minAngle,
+      maxAngle: o.maxAngle
+    };
+
+    if (effOpts.linked && !(parseFloat(effOpts.radius) > 0)) {
       return _err("Enter a positive corner radius (> 0) or click Sharpen/Reset.");
     }
 
     // Live Round Corners Effect mode
     if (applyMode === "live") {
-      var rLive = (unit === "%") ? 10 : _crnToPt(o.radius, unit);
+      var rLive = (resolvedUnit === "%") ? 10 : _crnToPt(effOpts.radius, resolvedUnit);
       if (rLive <= 0) return _err("Enter a positive radius for Live Effect.");
       var liveCount = 0;
       for (var li = 0; li < paths.length; li++) {
@@ -627,41 +887,20 @@ function Artis_Corners_apply(opts) {
       return _ok("Applied Live Round Corners to " + liveCount + " path(s).");
     }
 
-    // For Smart (Optical sqrt) multi-shape scaling, compute geometric mean short side across selection
-    var refShortPt = 0;
-    if (scaleMode === "smart" && paths.length > 1) {
-      var logSum = 0;
-      var logCount = 0;
-      for (var gi = 0; gi < paths.length; gi++) {
-        try {
-          var gbb = paths[gi].geometricBounds;
-          var sw = Math.min(Math.abs(gbb[2] - gbb[0]), Math.abs(gbb[1] - gbb[3]));
-          if (sw > 0.5) {
-            logSum += Math.log(sw);
-            logCount++;
-          }
-        } catch (eg) {}
-      }
-      if (logCount > 0) refShortPt = Math.exp(logSum / logCount);
-    }
-
-    var modifiedPaths = 0;
-    var totalCorners = 0;
-    var warnings = [];
-
-    for (var i = 0; i < paths.length; i++) {
-      var p = paths[i];
-      var targetPath = p;
-
+    // Pass 1: prepare target paths & resolve sharp base snapshots BEFORE scaling/nesting math
+    var isSelMode = (effOpts.target === "selected");
+    var entries = [];
+    for (var pIdx = 0; pIdx < paths.length; pIdx++) {
+      var origPath = paths[pIdx];
+      var targetPath = origPath;
       if (applyMode === "duplicate") {
-        targetPath = p.duplicate(p, ElementPlacement.PLACEBEFORE);
-        p.selected = false;
+        targetPath = origPath.duplicate(origPath, ElementPlacement.PLACEBEFORE);
+        origPath.selected = false;
         targetPath.selected = true;
       }
 
-      // Capture selected anchor flags before restoring original snapshot
       var selFlags = null;
-      if (o.target === "selected") {
+      if (isSelMode) {
         selFlags = [];
         var anySel = false;
         for (var s = 0; s < targetPath.pathPoints.length; s++) {
@@ -669,112 +908,114 @@ function Artis_Corners_apply(opts) {
           selFlags.push(isSel);
           if (isSel) anySel = true;
         }
-        if (!anySel) {
-          continue;
-        }
+        if (!anySel) continue;
       }
 
-      // Re-editable workflow: use stored original sharp vertices if available
-      // (only when not in "selected" anchor mode, since anchor indices differ)
-      var meta = _crnReadMeta(targetPath);
-      var baseSnap = null;
-      if (o.target !== "selected" && meta && meta.orig && meta.orig.pts && meta.orig.pts.length >= 3) {
-        var origB = _crnBounds(meta.orig.pts);
-        var currGb = targetPath.geometricBounds;
-        var currW = Math.abs(currGb[2] - currGb[0]);
-        var currH = Math.abs(currGb[1] - currGb[3]);
-        var currCx = (currGb[0] + currGb[2]) * 0.5;
-        var currCy = (currGb[1] + currGb[3]) * 0.5;
-        var sizeChanged = (origB.w > 1 && Math.abs(currW - origB.w) / origB.w > 0.08) ||
-                          (origB.h > 1 && Math.abs(currH - origB.h) / origB.h > 0.08);
-        if (!sizeChanged) {
-          var dx = currCx - origB.cx;
-          var dy = currCy - origB.cy;
-          if (Math.abs(dx) > 0.25 || Math.abs(dy) > 0.25) {
-            var shiftedPts = [];
-            for (var sp = 0; sp < meta.orig.pts.length; sp++) {
-              var pt0 = meta.orig.pts[sp];
-              shiftedPts.push({
-                a: [pt0.a[0] + dx, pt0.a[1] + dy],
-                l: [pt0.l[0] + dx, pt0.l[1] + dy],
-                r: [pt0.r[0] + dx, pt0.r[1] + dy],
-                t: pt0.t
-              });
-            }
-            baseSnap = { closed: meta.orig.closed, pts: shiftedPts };
-          } else {
-            baseSnap = meta.orig;
-          }
-        }
-      }
-      if (!baseSnap) {
-        var rawSnap = _crnSnapshotPath(targetPath);
-        if (o.target !== "selected") {
-          var reconstructed = _crnReconstructSharp(rawSnap);
-          baseSnap = reconstructed ? reconstructed : rawSnap;
-        } else {
-          baseSnap = rawSnap;
-        }
-      }
+      var resolved = _crnResolveBaseSnap(targetPath, isSelMode);
+      entries.push({
+        path: targetPath,
+        selFlags: selFlags,
+        baseSnap: resolved.snap,
+        bounds: _crnBounds(resolved.snap.pts)
+      });
+    }
 
-      // If all requested radii are 0, sharpen/restore the base polygon cleanly
-      var allZero = o.linked
-        ? (!o.radius || o.radius <= 0)
-        : ((!o.tl || o.tl <= 0) && (!o.tr || o.tr <= 0) && (!o.br || o.br <= 0) && (!o.bl || o.bl <= 0));
-      if (allZero && o.target !== "selected") {
-        _crnApplyPointsToPath(targetPath, baseSnap.pts, baseSnap.closed);
-        _crnClearMeta(targetPath);
+    if (entries.length === 0) {
+      return _err("No sharp selected anchor points found. Use Direct Selection (A) to pick corner anchors.");
+    }
+
+    // Pass 2: compute Concentric nesting tree or Optical sqrt scaling plans
+    var scaleCalc = _crnComputeScalePlans(entries, scaleMode);
+
+    var modifiedPaths = 0;
+    var sharpenedInner = 0;
+    var totalCorners = 0;
+    var warnings = [];
+
+    var allZero = effOpts.linked
+      ? (!effOpts.radius || effOpts.radius <= 0)
+      : ((!effOpts.tl || effOpts.tl <= 0) && (!effOpts.tr || effOpts.tr <= 0) &&
+         (!effOpts.br || effOpts.br <= 0) && (!effOpts.bl || effOpts.bl <= 0));
+
+    for (var i = 0; i < entries.length; i++) {
+      var ent = entries[i];
+      var plan = scaleCalc.plans[i];
+
+      if (allZero && !isSelMode) {
+        _crnApplyPointsToPath(ent.path, ent.baseSnap.pts, ent.baseSnap.closed);
+        _crnClearMeta(ent.path);
         modifiedPaths++;
-        totalCorners += baseSnap.pts.length;
+        totalCorners += ent.baseSnap.pts.length;
         continue;
       }
 
-      var optFactor = 1;
-      if (scaleMode === "smart" && refShortPt > 0.5) {
-        var bSnap = _crnBounds(baseSnap.pts);
-        var thisShort = Math.min(bSnap.w, bSnap.h);
-        if (thisShort > 0.5) {
-          optFactor = Math.sqrt(thisShort / refShortPt);
-        }
-      }
-
-      var built = _crnBuildPath(baseSnap, selFlags, o, optFactor);
+      var built = _crnBuildPath(ent.baseSnap, ent.selFlags, effOpts, plan);
       if (built.roundedCount > 0) {
-        _crnApplyPointsToPath(targetPath, built.pts, baseSnap.closed);
-        if (o.target !== "selected") {
-          _crnWriteMeta(targetPath, {
-            orig: baseSnap,
+        _crnApplyPointsToPath(ent.path, built.pts, ent.baseSnap.closed);
+        if (!isSelMode) {
+          _crnWriteMeta(ent.path, {
+            orig: ent.baseSnap,
             opts: {
-              style: o.style,
+              style: effOpts.style,
               scaleMode: scaleMode,
-              unit: o.unit,
-              method: o.method,
-              linked: !!o.linked,
-              radius: o.radius,
-              tl: o.tl, tr: o.tr, br: o.br, bl: o.bl,
-              smoothness: o.smoothness,
-              target: o.target,
-              minAngle: o.minAngle,
-              maxAngle: o.maxAngle
+              unit: resolvedUnit,
+              method: effOpts.method,
+              linked: !!effOpts.linked,
+              radius: effOpts.radius,
+              tl: effOpts.tl, tr: effOpts.tr, br: effOpts.br, bl: effOpts.bl,
+              smoothness: effOpts.smoothness,
+              target: effOpts.target,
+              minAngle: effOpts.minAngle,
+              maxAngle: effOpts.maxAngle
             }
           });
         }
         modifiedPaths++;
         totalCorners += built.roundedCount;
+      } else if (plan.kind === "concentric_out" && !isSelMode) {
+        // Outer radius <= inset gap: exact concentric inner corner is 0 (sharp)
+        _crnApplyPointsToPath(ent.path, ent.baseSnap.pts, ent.baseSnap.closed);
+        _crnWriteMeta(ent.path, {
+          orig: ent.baseSnap,
+          opts: {
+            style: effOpts.style,
+            scaleMode: scaleMode,
+            unit: resolvedUnit,
+            method: effOpts.method,
+            linked: !!effOpts.linked,
+            radius: effOpts.radius,
+            tl: effOpts.tl, tr: effOpts.tr, br: effOpts.br, bl: effOpts.bl,
+            smoothness: effOpts.smoothness,
+            target: effOpts.target,
+            minAngle: effOpts.minAngle,
+            maxAngle: effOpts.maxAngle
+          }
+        });
+        sharpenedInner++;
       }
     }
 
-    if (modifiedPaths === 0) {
-      if (o.target === "selected") {
+    if (modifiedPaths === 0 && sharpenedInner === 0) {
+      if (isSelMode) {
         return _err("No sharp selected anchor points found. Use Direct Selection (A) to pick corner anchors.");
       }
       return _err("No eligible sharp corners found (check radius, target filter, or angle range).");
     }
 
+    var modeTag = "";
+    if (scaleCalc.hasNesting) {
+      modeTag = (scaleMode === "concentric_out") ? " [Concentric Out->In]" : " [Concentric In->Out]";
+    } else if (entries.length > 1 && (scaleMode === "concentric_in" || scaleMode === "concentric_out" || scaleMode === "smart")) {
+      modeTag = " [Optical Scale]";
+    }
+    var msg = "Styled " + totalCorners + " corner(s) on " + modifiedPaths + " path(s)" + modeTag;
+    if (sharpenedInner > 0) {
+      msg += " (" + sharpenedInner + " inner path sharp: R <= gap)";
+    }
     return _ok(
-      "Styled " + totalCorners + " corner(s) on " + modifiedPaths + " path(s).",
+      msg + ".",
       warnings,
-      { paths: modifiedPaths, corners: totalCorners }
+      { paths: modifiedPaths, corners: totalCorners, concentric: scaleCalc.hasNesting, sharpenedInner: sharpenedInner, unit: resolvedUnit }
     );
   } catch (e) {
     return _err("Corners error: " + e.message);
@@ -800,15 +1041,16 @@ function Artis_Corners_reset() {
 
     for (var i = 0; i < paths.length; i++) {
       var p = paths[i];
-      var meta = _crnReadMeta(p);
-      if (meta && meta.orig && meta.orig.pts && meta.orig.pts.length >= 3) {
-        _crnApplyPointsToPath(p, meta.orig.pts, meta.orig.closed);
+      var resolved = _crnResolveBaseSnap(p, false);
+      if (resolved.fromMeta) {
+        _crnApplyPointsToPath(p, resolved.snap.pts, resolved.snap.closed);
         _crnClearMeta(p);
         restored++;
       } else {
         var reconstructedReset = _crnReconstructSharp(_crnSnapshotPath(p));
         if (reconstructedReset) {
           _crnApplyPointsToPath(p, reconstructedReset.pts, reconstructedReset.closed);
+          _crnClearMeta(p);
           restored++;
         } else {
           // Fallback: remove handles on all points to sharpen curves
@@ -818,6 +1060,7 @@ function Artis_Corners_reset() {
             pp.rightDirection = pp.anchor;
             pp.pointType = PointType.CORNER;
           }
+          _crnClearMeta(p);
           flattened++;
         }
       }

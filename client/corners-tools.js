@@ -42,14 +42,14 @@
   var elMaxAngle = document.getElementById("crn-max-angle");
 
   var currentStyle = "round";
-  var currentScale = "fixed"; // "fixed" | "percent" | "smart"
+  var currentScale = "concentric_in"; // "concentric_in" | "concentric_out" | "fixed" | "percent"
   var currentUnit = "mm";
   var isLinked = true;
   var STYLE_KEY = "artis_crn_style";
   var SCALE_KEY = "artis_crn_scale";
   var LINK_KEY = "artis_crn_linked";
   var VALID_STYLES = { round: 1, squircle: 1, inverted: 1, chamfer: 1, notch: 1 };
-  var VALID_SCALES = { fixed: 1, percent: 1, smart: 1 };
+  var VALID_SCALES = { concentric_in: 1, concentric_out: 1, fixed: 1, percent: 1 };
   var RADIUS_INPUTS = [elRadius, elTL, elTR, elBR, elBL];
 
   function toPt(val, unit) {
@@ -88,8 +88,13 @@
     if (elSmoothWrap) elSmoothWrap.hidden = (style !== "squircle");
   }
 
+  function normalizeScaleMode(m) {
+    if (m === "smart") return "concentric_in";
+    return VALID_SCALES[m] ? m : "concentric_in";
+  }
+
   function setScaleMode(scaleMode, skipValueAdjust) {
-    if (!VALID_SCALES[scaleMode]) scaleMode = "fixed";
+    scaleMode = normalizeScaleMode(scaleMode);
     var prev = currentScale;
     currentScale = scaleMode;
     try { localStorage.setItem(SCALE_KEY, scaleMode); } catch (e) {}
@@ -99,7 +104,9 @@
     var isPct = (scaleMode === "percent");
     if (elUnitWrap) elUnitWrap.hidden = isPct;
     if (elRadiusLbl) {
-      elRadiusLbl.textContent = isPct ? "Ratio %" : (scaleMode === "smart" ? "Base R" : "Radius");
+      elRadiusLbl.textContent = isPct
+        ? "Ratio %"
+        : (scaleMode === "concentric_in" ? "Inner R" : (scaleMode === "concentric_out" ? "Outer R" : "Radius"));
     }
     if (!skipValueAdjust && prev !== scaleMode) {
       if (isPct) {
@@ -230,7 +237,7 @@
       var savedStyle = localStorage.getItem(STYLE_KEY);
       if (savedStyle && VALID_STYLES[savedStyle]) currentStyle = savedStyle;
       var savedScale = localStorage.getItem(SCALE_KEY);
-      if (savedScale && VALID_SCALES[savedScale]) currentScale = savedScale;
+      if (savedScale) currentScale = normalizeScaleMode(savedScale);
       if (localStorage.getItem(LINK_KEY) === "false") isLinked = false;
     } catch (e) {}
 

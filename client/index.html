@@ -132,10 +132,11 @@
           <label class="num-field-inline" data-tip="Corner radius amount (Enter to apply)">
             <input class="input input-num-xs" id="quick-crn-radius" type="number" value="5" min="0" step="any" aria-label="Quick corner radius" data-tip="Corner radius (Enter to apply)" />
           </label>
-          <select class="select" id="quick-crn-mode" aria-label="Corner scaling mode" data-tip="Fixed = doc unit | % Ratio = proportional to shape | Smart √ = optical multi-size scale">
-            <option value="fixed" selected>mm</option>
+          <select class="select" id="quick-crn-mode" aria-label="Corner scaling mode" data-tip="Auto + = Concentric Inner→Outer (+gap) | Auto − = Concentric Outer→Inner (−gap) | Fixed = exact unit | % Ratio = proportional">
+            <option value="concentric_in" selected>Auto +</option>
+            <option value="concentric_out">Auto −</option>
+            <option value="fixed">mm</option>
             <option value="percent">% Ratio</option>
-            <option value="smart">Smart √</option>
           </select>
           <button type="button" class="btn btn-icon-only btn-accent" id="btn-quick-crn-apply" aria-label="Apply rounded corners" data-tip="Apply rounded corners to selection (Enter)">
             <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>

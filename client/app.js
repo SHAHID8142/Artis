@@ -25,7 +25,7 @@
 
   var POPUP_META = {
     tabs:          { title: "Artis — Tab Stops",     w: 560, h: 210 },
-    corners:       { title: "Artis — Corners",       w: 540, h: 195 },
+    corners:       { title: "Artis — Corners",       w: 568, h: 195 },
     prep:          { title: "Artis — Prep & Layers", w: 465, h: 105 },
     print:         { title: "Artis — Print",         w: 645, h: 255 },
     registrations: { title: "Artis — Registrations", w: 695, h: 615 },
@@ -909,9 +909,13 @@
   function syncQuickCornerUnitLabels(unit) {
     if (!unit) return;
     qCrnDocUnit = unit;
-    if (qCrnMode && qCrnMode.options && qCrnMode.options.length >= 3) {
-      qCrnMode.options[0].textContent = unit;
-      qCrnMode.options[2].textContent = "Smart (" + unit + ")";
+    if (qCrnMode && qCrnMode.options) {
+      for (var oi = 0; oi < qCrnMode.options.length; oi++) {
+        var opt = qCrnMode.options[oi];
+        if (opt.value === "fixed") opt.textContent = "Fixed (" + unit + ")";
+        else if (opt.value === "concentric_in") opt.textContent = "Auto + (" + unit + ")";
+        else if (opt.value === "concentric_out") opt.textContent = "Auto \u2212 (" + unit + ")";
+      }
       if (qCrnMode._syncCustomTrigger) qCrnMode._syncCustomTrigger();
     }
     if (qCrnRadius && !qCrnUserEdited && (!qCrnMode || qCrnMode.value !== "percent")) {
@@ -926,11 +930,13 @@
       showToast("Enter a positive corner radius (> 0).", "error");
       return;
     }
-    var mode = qCrnMode ? qCrnMode.value : "fixed";
+    var mode = qCrnMode ? qCrnMode.value : "concentric_in";
+    var isPct = (mode === "percent");
     var payload = {
       style: "round",
       scaleMode: mode,
-      unit: (mode === "percent") ? "%" : qCrnDocUnit,
+      unit: isPct ? "%" : qCrnDocUnit,
+      useDocUnit: !isPct,
       method: "absolute",
       linked: true,
       radius: val,
@@ -941,7 +947,11 @@
       minAngle: 1,
       maxAngle: 178
     };
-    evalHost("Artis_Corners_apply", [payload], qCrnApply);
+    evalHost("Artis_Corners_apply", [payload], qCrnApply, function (res) {
+      if (res && res.data && res.data.unit && res.data.unit !== "%") {
+        syncQuickCornerUnitLabels(res.data.unit);
+      }
+    });
   }
 
   if (qCrnRadius) {
@@ -1555,12 +1565,23 @@
     keyInterestInputMode = true; // force initial sync to []
     setWinKeyInterest(false);
   }
+  try {
+    if (localStorage.getItem("artis_crn_mode_v2") !== "1") {
+      localStorage.setItem("artis_crn_mode_v2", "1");
+      localStorage.setItem("artis_ctrl_quick-crn-mode", "concentric_in");
+      localStorage.setItem("artis_crn_scale", "concentric_in");
+    }
+  } catch (eMig) {}
   initPersistedControls([
     "export-format", "export-prefix", "export-scale", "export-active-only",
     "quick-crn-mode",
     "ch-c", "ch-m", "ch-y", "ch-k", "cmyk-mode", "cmyk-mix", "cmyk-scope",
     "cmyk-tgt-vectors", "cmyk-tgt-text", "cmyk-tgt-gradients", "cmyk-tgt-linked", "cmyk-tgt-embedded"
   ]);
+  if (qCrnMode && !qCrnMode.value) {
+    qCrnMode.value = "concentric_in";
+    if (qCrnMode._syncCustomTrigger) qCrnMode._syncCustomTrigger();
+  }
   syncCmykMixState();
   if (cs.isInCEP()) {
     cs.addEventListener(CSInterface.THEME_COLOR_CHANGED_EVENT, function () {
@@ -1601,6 +1622,11 @@
         syncLauncherHighlight(data.open ? data.tool : null);
       });
       window.addEventListener("focus", function () { refreshDocumentUnits(false); });
+      var quickPanelEl = document.getElementById("panel-quick");
+      if (quickPanelEl) {
+        quickPanelEl.addEventListener("mouseenter", function () { refreshDocumentUnits(false); });
+      }
+      cs.addEventListener("com.adobe.csxs.events.documentAfterActivate", function () { refreshDocumentUnits(true); });
       refreshDocumentUnits(true);
     }
   } else {
