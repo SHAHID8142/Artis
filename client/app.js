@@ -10,6 +10,7 @@
     registrationsTab: true,
     formaImposition: true,
     cornersTab: true,
+    marginsStudio: true,
     cmykAssets: true,
     collectLinks: true
   };
@@ -21,11 +22,13 @@
   var EVT_OPEN_TOOL = "com.shahid.artis.openTool";
   var EVT_CLOSE_POPUP = "com.shahid.artis.closePopup";
   var EVT_POPUP_STATE = "com.shahid.artis.popupState";
+  var EVT_POPUP_READY = "com.shahid.artis.popupReady";
   var EVT_THEME_SYNC = "com.shahid.artis.themeChanged";
 
   var POPUP_META = {
     tabs:          { title: "Artis — Tab Stops",     w: 560, h: 210 },
     corners:       { title: "Artis — Corners",       w: 568, h: 195 },
+    margins:       { title: "Artis — Margins",       w: 630, h: 355 },
     prep:          { title: "Artis — Prep & Layers", w: 465, h: 105 },
     print:         { title: "Artis — Print",         w: 645, h: 255 },
     registrations: { title: "Artis — Registrations", w: 695, h: 615 },
@@ -226,6 +229,9 @@
     if (cs.isInCEP()) {
       dispatchCepEvent(EVT_OPEN_TOOL, { tool: key });
       cs.requestOpenExtension(POPUP_EXT_ID, "");
+      setTimeout(function () {
+        if (activePopupTool === key) dispatchCepEvent(EVT_OPEN_TOOL, { tool: key });
+      }, 220);
     } else {
       var meta = POPUP_META[key];
       var feats = "width=" + meta.w + ",height=" + meta.h + ",resizable=yes,scrollbars=yes";
@@ -600,6 +606,8 @@
     if (tab.id === "tab-color") scanColors();
     if (tab.id === "tab-tabs" && typeof window.ArtisTabsRefresh === "function") {
       window.ArtisTabsRefresh();
+    } else if (tab.id === "tab-margins" && typeof window.ArtisMarginsRefresh === "function") {
+      window.ArtisMarginsRefresh();
     } else if (isPopupWindow) {
       refreshDocumentUnits(false);
     }
@@ -1621,6 +1629,11 @@
         }
         syncLauncherHighlight(data.open ? data.tool : null);
       });
+      cs.addEventListener(EVT_POPUP_READY, function () {
+        if (activePopupTool) {
+          dispatchCepEvent(EVT_OPEN_TOOL, { tool: activePopupTool });
+        }
+      });
       window.addEventListener("focus", function () { refreshDocumentUnits(false); });
       var quickPanelEl = document.getElementById("panel-quick");
       if (quickPanelEl) {
@@ -1658,6 +1671,7 @@
         }
       } catch (eInit) {}
       switchPopupTool(initialTool);
+      dispatchCepEvent(EVT_POPUP_READY, { ready: true });
     }, 0);
   }
 })();

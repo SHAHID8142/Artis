@@ -1431,6 +1431,136 @@ textarea {
   box-shadow: inset 0 -2px 0 var(--accent);
 }
 
+/* Margins & Facing-Pages Studio */
+.mrg-top-row {
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.mrg-range-wrap,
+.mrg-facing-opts {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.mrg-range-input {
+  width: 78px;
+}
+.mrg-doc-info {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+.mrg-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 198px;
+  gap: 8px;
+  align-items: stretch;
+  width: 100%;
+}
+.mrg-controls-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.mrg-unit-row {
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.mrg-presets {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.mrg-quad-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+}
+.mrg-quad-grid .num-field-inline {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 6px;
+}
+.mrg-quad-grid .num-field-inline .num-stepper {
+  flex: 1 1 auto;
+  min-width: 68px;
+}
+.mrg-quad-grid .num-field-inline-label {
+  min-width: 38px;
+}
+.mrg-adv-row {
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.mrg-adv-row .num-field-inline .num-stepper {
+  width: 62px;
+}
+.mrg-custom-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mrg-custom-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.mrg-quad-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.mrg-quad-row .num-field-inline {
+  width: 100%;
+  gap: 2px;
+}
+.mrg-quad-row .num-field-inline .num-stepper {
+  flex: 1 1 auto;
+  min-width: 48px;
+}
+.mrg-preview-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  background: var(--surface-panel);
+  padding: 2px;
+  min-height: 122px;
+}
+.mrg-preview-svg {
+  width: 196px;
+  height: 124px;
+  display: block;
+}
+.mrg-adv-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 8px 8px;
+}
+.mrg-footer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 2px;
+}
+.mrg-footer-left,
+.mrg-footer-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
