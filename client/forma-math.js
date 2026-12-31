@@ -3,10 +3,12 @@
  * Zero DOM / Illustrator dependencies. Works in Browser (CEP) and Node.js.
  * ========================================================================== */
 (function (root, factory) {
+  var api = factory();
   if (typeof module === "object" && module.exports) {
-    module.exports = factory();
-  } else {
-    root.ArtisFormaMath = factory();
+    module.exports = api;
+  }
+  if (root) {
+    root.ArtisFormaMath = api;
   }
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";

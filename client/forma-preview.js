@@ -4,10 +4,12 @@
  * and generates lightweight A4/Letter wireframe Folding Dummy PDFs in pure JS.
  * ========================================================================== */
 (function (root, factory) {
+  var api = factory();
   if (typeof module === "object" && module.exports) {
-    module.exports = factory();
-  } else {
-    root.ArtisFormaPreview = factory();
+    module.exports = api;
+  }
+  if (root) {
+    root.ArtisFormaPreview = api;
   }
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";

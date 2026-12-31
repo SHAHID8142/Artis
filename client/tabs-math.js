@@ -3,10 +3,12 @@
  * Shared by client/tabs-tools.js and Node.js unit tests (tests/tabs-math.test.js)
  * ========================================================================== */
 (function (root, factory) {
+  var api = factory();
   if (typeof module === "object" && module.exports) {
-    module.exports = factory();
-  } else {
-    root.ArtisTabsMath = factory();
+    module.exports = api;
+  }
+  if (root) {
+    root.ArtisTabsMath = api;
   }
 })(typeof self !== "undefined" ? self : this, function () {
   var VALID_UNITS = { mm: 1, in: 1, cm: 1, pt: 1, px: 1 };

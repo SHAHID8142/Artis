@@ -20,12 +20,17 @@ const htmlFiles = fs.readdirSync(path.join(root, "client")).filter(f => f.endsWi
 const htmlByFile = new Map(htmlFiles.map(f => [f, fs.readFileSync(path.join(root, "client", f), "utf8")]));
 const htmlAll = Array.from(htmlByFile.values()).join("\n");
 
-// 1. Node syntax check for all client JS & host JSX
+// 1. Node syntax check for all client JS & host JSX (plus CEP mixed-context UMD check)
 for (const f of jsFiles) {
+  const fullPath = path.join(root, "client", f);
   try {
-    execFileSync(process.execPath, ["--check", path.join(root, "client", f)], { stdio: "pipe" });
+    execFileSync(process.execPath, ["--check", fullPath], { stdio: "pipe" });
   } catch (e) {
     errors.push(`Syntax error in client/${f}: ${e.stderr ? e.stderr.toString() : e.message}`);
+  }
+  const src = fs.readFileSync(fullPath, "utf8");
+  if (/module\.exports\s*=[\s\S]{0,80}\}\s*else\s*\{/.test(src)) {
+    errors.push(`CEP mixed-context UMD bug in client/${f}: never use 'else' after module.exports; always also attach to root/window.`);
   }
 }
 for (const f of jsxFiles) {
