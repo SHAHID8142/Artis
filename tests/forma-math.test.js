@@ -283,14 +283,75 @@ test("Custom Rows x Cols, explicit margins, Fit-to-Slot, and manual slot overrid
   assert.strictEqual(fm.backSlots[1].rotation, 270);
 });
 
-/* 9. Test Presets JSON & Zero-Dependency Folding Dummy PDF */
-test("forma-presets.json & Zero-Dependency Folding Dummy PDF", function () {
+/* 9. Test Auto-Fit Sheet (5.65x8.65 in Magazine), Spine vs Pair Cut Gap, & Middle Marks */
+test("Auto-Fit Sheet (5.65x8.65 in 64p magazine), Spine/Cut/Row gaps & middle marks", function () {
+  var plan = MathEngine.computeImpositionPlan({
+    totalSourcePages: 64,
+    formaSize: 16,
+    binding: "perfect",
+    pressMode: "sheetwise",
+    sheetMode: "auto",
+    trimWMm: 5.65 * 25.4,
+    trimHMm: 8.65 * 25.4,
+    spineGutterMm: 0,
+    cutGapMm: 6,
+    rowGapMm: 6,
+    outerMarginMm: 12.7, // 0.5 in
+    gripperMm: 15.24     // 0.6 in
+  });
+  assert.strictEqual(plan.totalFormas, 4);
+  assert.strictEqual(plan.plateSets, 8);
+  var fm = plan.formas[0];
+  assert.strictEqual(fm.fits, true);
+  assert.strictEqual(fm.sheetMode, "auto");
+  // Expected width: 4 * 5.65*72 + 1 * (6mm) + 2 * (12.7mm)
+  var expFootW = 4 * 5.65 * 72 + MathEngine.mmToPt(6);
+  var expSheetW = expFootW + MathEngine.mmToPt(12.7) * 2;
+  var expFootH = 2 * 8.65 * 72 + MathEngine.mmToPt(6);
+  var expSheetH = expFootH + MathEngine.mmToPt(15.24) + MathEngine.mmToPt(12.7);
+  assert(Math.abs(fm.footprintWPt - expFootW) < 0.2, "Footprint W mismatch");
+  assert(Math.abs(fm.sheetWPt - expSheetW) < 0.2, "Auto Sheet W mismatch");
+  assert(Math.abs(fm.sheetHPt - expSheetH) < 0.2, "Auto Sheet H mismatch");
+  assert.strictEqual(fm.midXMarks.length, 3, "16p (4 cols) must produce 3 column middle marks (spine, cut, spine)");
+  assert.strictEqual(fm.midXMarks[0].kind, "spine");
+  assert.strictEqual(fm.midXMarks[1].kind, "cut");
+  assert.strictEqual(fm.midXMarks[2].kind, "spine");
+  assert.strictEqual(fm.midYMarks.length, 1, "16p (2 rows) must produce 1 row middle mark");
+  assert(fm.blockBoundsPt.left > 30 && fm.blockBoundsPt.bottom > 40, "Outer margin & gripper applied");
+});
+
+/* 10. Test Presets JSON, Folding Dummy PDF & Streaming PDF/EPS File Inspector */
+test("forma-presets.json, Folding Dummy PDF & Streaming PDF/EPS Inspector", function () {
   var presets = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "client", "forma-presets.json"), "utf8"));
   assert(presets.sheets.length >= 12);
   var plan = MathEngine.computeImpositionPlan({ totalSourcePages: 16, formaSize: 16 });
   var pdf = Preview.generateFoldingDummyPdf(plan, { paper: "a4", formaIndex: 1 });
   assert(pdf.indexOf("%PDF-1.4") === 0, "Must start with %PDF-1.4");
   assert(pdf.indexOf("%%EOF") !== -1, "Must end with %%EOF");
+
+  var os = require("os");
+  var zlib = require("zlib");
+  var FileInsp = require("../client/forma-file-inspector.js");
+  var tmpPdf = path.join(os.tmpdir(), "artis_test_dummy.pdf");
+  var tmpEps = path.join(os.tmpdir(), "artis_test_dummy.eps");
+  try {
+    fs.writeFileSync(tmpPdf, pdf, "latin1");
+    var pInfo = FileInsp.inspectExternalFile(fs, zlib, tmpPdf);
+    assert.strictEqual(pInfo.format, "pdf");
+    assert.strictEqual(pInfo.pageCount, 2);
+    assert(Math.abs(pInfo.trimWPt - 841.89) < 1, "PDF width mismatch");
+
+    var epsMock = "%!PS-Adobe-3.0 EPSF-3.0\n%%HiResBoundingBox: 0 0 406.8 622.8\n%%Pages: 1\n%%DocumentProcessColors: Cyan Magenta Yellow Black\n%%EOF\n";
+    fs.writeFileSync(tmpEps, epsMock, "latin1");
+    var eInfo = FileInsp.inspectExternalFile(fs, zlib, tmpEps);
+    assert.strictEqual(eInfo.format, "eps");
+    assert.strictEqual(eInfo.pageCount, 1);
+    assert(Math.abs(eInfo.trimWPt - 406.8) < 0.2, "EPS width mismatch");
+    assert.strictEqual(eInfo.detectedPlates.k, true);
+  } finally {
+    try { fs.unlinkSync(tmpPdf); } catch (e1) {}
+    try { fs.unlinkSync(tmpEps); } catch (e2) {}
+  }
 });
 
 console.log("\nALL " + passed + " FORMA MATH TESTS PASSED.");

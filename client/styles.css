@@ -1601,6 +1601,141 @@ textarea {
   gap: 4px;
 }
 
+/* Redesigned 3-Step Forma Studio with Persistent Preview */
+.forma-studio-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 295px;
+  gap: 8px;
+  align-items: stretch;
+  width: 100%;
+}
+.forma-left-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.forma-right-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.forma-step-bar {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.forma-step-btn {
+  width: 100%;
+  justify-content: center;
+}
+.forma-step-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.forma-src-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.forma-range-input {
+  width: 112px;
+}
+.forma-custom-rc {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.forma-fixed-sheet-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--border-subtle);
+}
+.forma-space-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 8px;
+  width: 100%;
+}
+.forma-space-grid .num-field-inline {
+  width: 100%;
+  gap: 4px;
+}
+.forma-space-grid .num-field-inline .num-stepper {
+  flex: 1 1 auto;
+  min-width: 62px;
+}
+.forma-space-grid .num-field-inline-label {
+  min-width: 34px;
+}
+.forma-quad-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.forma-color-note {
+  font-size: 10px;
+  line-height: 1.3;
+}
+.forma-color-note[data-mode="k1"] {
+  color: var(--success);
+  font-weight: 600;
+}
+.forma-notes-wrap {
+  width: 100%;
+  flex: 1 1 auto;
+}
+.forma-notes-input {
+  width: 100%;
+  flex: 1 1 auto;
+}
+.forma-preview-card {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.forma-preview-toolbar {
+  justify-content: space-between;
+  gap: 4px;
+}
+.forma-preview-tall {
+  flex: 1 1 210px;
+  min-height: 210px;
+  max-height: 260px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.forma-preview-tall .forma-preview-svg {
+  width: 100%;
+  height: 100%;
+  max-height: 250px;
+}
+.forma-footer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+  width: 100%;
+}
+.forma-footer-info,
+.forma-footer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

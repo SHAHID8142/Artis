@@ -32,7 +32,7 @@
     prep:          { title: "Artis — Prep & Layers", w: 465, h: 105 },
     print:         { title: "Artis — Print",         w: 645, h: 255 },
     registrations: { title: "Artis — Registrations", w: 695, h: 615 },
-    forma:         { title: "Artis — Forma Setting", w: 745, h: 560 },
+    forma:         { title: "Artis — Forma Setting", w: 760, h: 430 },
     color:         { title: "Artis — Color & CMYK",  w: 660, h: 300 }
   };
 
@@ -633,6 +633,8 @@
       window.ArtisTabsRefresh();
     } else if (tab.id === "tab-margins" && typeof window.ArtisMarginsRefresh === "function") {
       window.ArtisMarginsRefresh();
+    } else if (tab.id === "tab-forma" && typeof window.ArtisFormaRefresh === "function") {
+      window.ArtisFormaRefresh();
     } else if (isPopupWindow) {
       refreshDocumentUnits(false);
     }

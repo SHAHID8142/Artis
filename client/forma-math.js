@@ -422,21 +422,29 @@
 
     var trimWPt = mmToPt(cfg.trimWMm || 140);
     var trimHPt = mmToPt(cfg.trimHMm || 216);
+    var sheetMode = (cfg.sheetMode === "auto") ? "auto" : "fixed";
     var sheetWPt = mmToPt(cfg.sheetWMm || (23 * 25.4));
     var sheetHPt = mmToPt(cfg.sheetHMm || (36 * 25.4));
-    var autoCenter = (cfg.autoCenter !== false);
-    var gripperBotPt = autoCenter ? mmToPt(cfg.gripperMm != null ? cfg.gripperMm : 12) : mmToPt(cfg.marginBottomMm != null ? cfg.marginBottomMm : 12);
-    var gripperTopPt = !autoCenter ? mmToPt(cfg.marginTopMm != null ? cfg.marginTopMm : 6) : ((pressMode === "worktumble") ? gripperBotPt : 0);
-    var marginLeftPt = autoCenter ? 0 : mmToPt(cfg.marginLeftMm || 0);
-    var marginRightPt = autoCenter ? 0 : mmToPt(cfg.marginRightMm || 0);
+    var autoCenter = (sheetMode === "auto") ? true : (cfg.autoCenter !== false);
+    var outerMarginPt = mmToPt(cfg.outerMarginMm != null ? cfg.outerMarginMm : 12);
+    var gripperBotPt = (sheetMode === "auto")
+      ? mmToPt(cfg.gripperMm != null ? cfg.gripperMm : 14)
+      : (autoCenter ? mmToPt(cfg.gripperMm != null ? cfg.gripperMm : 12) : mmToPt(cfg.marginBottomMm != null ? cfg.marginBottomMm : 12));
+    var gripperTopPt = (sheetMode === "auto")
+      ? ((pressMode === "worktumble") ? gripperBotPt : outerMarginPt)
+      : (!autoCenter ? mmToPt(cfg.marginTopMm != null ? cfg.marginTopMm : 6) : ((pressMode === "worktumble") ? gripperBotPt : 0));
+    var marginLeftPt = (sheetMode === "auto") ? outerMarginPt : (autoCenter ? 0 : mmToPt(cfg.marginLeftMm || 0));
+    var marginRightPt = (sheetMode === "auto") ? outerMarginPt : (autoCenter ? 0 : mmToPt(cfg.marginRightMm || 0));
 
     var bleedPt = mmToPt(cfg.bleedMm != null ? cfg.bleedMm : 3);
     var spineGutterPt = mmToPt(cfg.spineGutterMm || 0);
     var grindPt = (binding === "perfect") ? mmToPt(cfg.grindMm || 0) : 0;
     var effectiveSpinePt = spineGutterPt + grindPt;
     var hasCustomColGap = (cfg.colGapMm !== undefined && cfg.colGapMm !== null && cfg.colGapMm !== "");
+    var hasCustomCutGap = (cfg.cutGapMm !== undefined && cfg.cutGapMm !== null && cfg.cutGapMm !== "");
     var hasCustomRowGap = (cfg.rowGapMm !== undefined && cfg.rowGapMm !== null && cfg.rowGapMm !== "");
     var colGapPt = hasCustomColGap ? mmToPt(cfg.colGapMm) : null;
+    var cutGapPt = hasCustomCutGap ? mmToPt(cfg.cutGapMm) : null;
     var rowGapPt = hasCustomRowGap ? mmToPt(cfg.rowGapMm) : null;
     var headTrimPt = mmToPt(cfg.headTrimMm != null ? cfg.headTrimMm : 6);
     var footTrimPt = mmToPt(cfg.footTrimMm != null ? cfg.footTrimMm : 6);
@@ -510,6 +518,8 @@
       for (var c = 0; c < C - 1; c++) {
         if (colGapPt !== null) {
           colGaps.push((c % 2 === 0 && effectiveSpinePt > 0) ? Math.max(colGapPt, effectiveSpinePt) : colGapPt);
+        } else if (cutGapPt !== null) {
+          colGaps.push((c % 2 === 0) ? effectiveSpinePt : cutGapPt);
         } else {
           colGaps.push((c % 2 === 0) ? effectiveSpinePt : (outerTrimPt * 2));
         }
@@ -525,19 +535,35 @@
 
       var isWT = (sPress === "workturn");
       var isWTumble = (sPress === "worktumble");
-      var centerCutGapPt = isWT ? ((colGapPt !== null) ? colGapPt : (outerTrimPt * 2)) : 0;
-      var usableW = Math.max(10, sheetWPt - marginLeftPt - marginRightPt);
-      var usableH = Math.max(10, sheetHPt - gripperBotPt - gripperTopPt);
+      var centerCutGapPt = isWT ? ((colGapPt !== null) ? colGapPt : ((cutGapPt !== null) ? cutGapPt : (outerTrimPt * 2))) : 0;
+      var tumbleGapPt = (rowGapPt !== null) ? rowGapPt : (headTrimPt * 2);
 
       var slotWPt = trimWPt;
       var slotHPt = trimHPt;
-      if (pageScaleMode === "fit") {
+      var formaSheetWPt = sheetWPt;
+      var formaSheetHPt = sheetHPt;
+
+      if (sheetMode === "auto") {
+        var autoSideW = C * slotWPt;
+        for (var acg = 0; acg < colGaps.length; acg++) autoSideW += colGaps[acg];
+        var autoSideH = R * slotHPt;
+        for (var arg = 0; arg < rowGaps.length; arg++) autoSideH += rowGaps[arg];
+        var autoFootW = isWT ? (autoSideW * 2 + centerCutGapPt) : autoSideW;
+        var autoFootH = isWTumble ? (autoSideH * 2 + tumbleGapPt) : autoSideH;
+        formaSheetWPt = round2(autoFootW + marginLeftPt + marginRightPt);
+        formaSheetHPt = round2(autoFootH + gripperBotPt + gripperTopPt);
+      }
+
+      var usableW = Math.max(10, formaSheetWPt - marginLeftPt - marginRightPt);
+      var usableH = Math.max(10, formaSheetHPt - gripperBotPt - gripperTopPt);
+
+      if (sheetMode !== "auto" && pageScaleMode === "fit") {
         var totalColGaps = 0;
         for (var cg0 = 0; cg0 < colGaps.length; cg0++) totalColGaps += colGaps[cg0];
         var totalRowGaps = 0;
         for (var rg0 = 0; rg0 < rowGaps.length; rg0++) totalRowGaps += rowGaps[rg0];
         var maxSideW = isWT ? ((usableW - centerCutGapPt) / 2) : usableW;
-        var maxSideH = isWTumble ? ((usableH - ((rowGapPt !== null) ? rowGapPt : (headTrimPt * 2))) / 2) : usableH;
+        var maxSideH = isWTumble ? ((usableH - tumbleGapPt) / 2) : usableH;
         var fitScale = Math.min(
           Math.max(0.05, (maxSideW - totalColGaps) / (C * trimWPt)),
           Math.max(0.05, (maxSideH - totalRowGaps) / (R * trimHPt))
@@ -552,12 +578,12 @@
       for (var rg = 0; rg < rowGaps.length; rg++) sideH += rowGaps[rg];
 
       var totalFootprintW = isWT ? (sideW * 2 + centerCutGapPt) : sideW;
-      var totalFootprintH = isWTumble ? (sideH * 2 + ((rowGapPt !== null) ? rowGapPt : (headTrimPt * 2))) : sideH;
+      var totalFootprintH = isWTumble ? (sideH * 2 + tumbleGapPt) : sideH;
 
-      var fits = (totalFootprintW <= usableW + 0.1) && (totalFootprintH <= usableH + 0.1);
+      var fits = (sheetMode === "auto") ? true : ((totalFootprintW <= usableW + 0.1) && (totalFootprintH <= usableH + 0.1));
 
       var originX = autoCenter
-        ? ((sheetWPt - totalFootprintW) / 2)
+        ? ((formaSheetWPt - totalFootprintW) / 2)
         : marginLeftPt;
       var originY = autoCenter
         ? (gripperBotPt + Math.max(0, (usableH - totalFootprintH) / 2))
@@ -649,8 +675,42 @@
 
       var frontSlots = buildSlotsForSide(mat.front, originX, originY, "front");
       var backBaseX = isWT ? (originX + sideW + centerCutGapPt) : originX;
-      var backBaseY = isWTumble ? (originY + sideH + ((rowGapPt !== null) ? rowGapPt : (headTrimPt * 2))) : originY;
+      var backBaseY = isWTumble ? (originY + sideH + tumbleGapPt) : originY;
       var backSlots = buildSlotsForSide(mat.back, backBaseX, backBaseY, "back");
+
+      // Compute exact middle-mark coordinates (column gap midpoints, row gap midpoints, and block bounds)
+      var midXMarks = [];
+      var curX = originX;
+      for (var mx = 0; mx < C - 1; mx++) {
+        curX += slotWPt;
+        midXMarks.push({ xPt: round2(curX + colGaps[mx] / 2), kind: (mx % 2 === 0 && !isCustomGrid) ? "spine" : "cut", gapPt: round2(colGaps[mx]) });
+        curX += colGaps[mx];
+      }
+      if (isWT) {
+        midXMarks.push({ xPt: round2(originX + sideW + centerCutGapPt / 2), kind: "centerCut", gapPt: round2(centerCutGapPt) });
+        var curX2 = backBaseX;
+        for (var mx2 = 0; mx2 < C - 1; mx2++) {
+          curX2 += slotWPt;
+          midXMarks.push({ xPt: round2(curX2 + colGaps[mx2] / 2), kind: (mx2 % 2 === 0 && !isCustomGrid) ? "spine" : "cut", gapPt: round2(colGaps[mx2]) });
+          curX2 += colGaps[mx2];
+        }
+      }
+      var midYMarks = [];
+      var curY = originY;
+      for (var my = R - 2; my >= 0; my--) {
+        curY += slotHPt;
+        midYMarks.push({ yPt: round2(curY + rowGaps[my] / 2), kind: "rowCut", gapPt: round2(rowGaps[my]) });
+        curY += rowGaps[my];
+      }
+      if (isWTumble) {
+        midYMarks.push({ yPt: round2(originY + sideH + tumbleGapPt / 2), kind: "centerCut", gapPt: round2(tumbleGapPt) });
+        var curY2 = backBaseY;
+        for (var my2 = R - 2; my2 >= 0; my2--) {
+          curY2 += slotHPt;
+          midYMarks.push({ yPt: round2(curY2 + rowGaps[my2] / 2), kind: "rowCut", gapPt: round2(rowGaps[my2]) });
+          curY2 += rowGaps[my2];
+        }
+      }
 
       var collation = computeSpineCollation(frontSlots, 1, sSize, fi, totalFormas);
 
@@ -658,15 +718,24 @@
         formaNumber: fi + 1,
         signatureSize: sSize,
         pressMode: sPress,
+        sheetMode: sheetMode,
         rows: R,
         cols: C,
         fits: fits,
-        sheetWPt: round2(sheetWPt),
-        sheetHPt: round2(sheetHPt),
+        sheetWPt: round2(formaSheetWPt),
+        sheetHPt: round2(formaSheetHPt),
         gripperBotPt: round2(gripperBotPt),
         gripperTopPt: round2(gripperTopPt),
         footprintWPt: round2(totalFootprintW),
         footprintHPt: round2(totalFootprintH),
+        blockBoundsPt: {
+          left: round2(originX),
+          bottom: round2(originY),
+          right: round2(originX + totalFootprintW),
+          top: round2(originY + totalFootprintH)
+        },
+        midXMarks: midXMarks,
+        midYMarks: midYMarks,
         usableWPt: round2(usableW),
         usableHPt: round2(usableH),
         centerCutXPt: isWT ? round2(originX + sideW + centerCutGapPt / 2) : null,
@@ -678,8 +747,12 @@
 
     // 2D Artboard Grid Planner (stays inside 16,383 x 16,383 pt Illustrator canvas)
     var artboards = [];
+    var maxSheetWPt = 0;
+    var maxSheetHPt = 0;
     for (var f = 0; f < formas.length; f++) {
       var fm = formas[f];
+      if (fm.sheetWPt > maxSheetWPt) maxSheetWPt = fm.sheetWPt;
+      if (fm.sheetHPt > maxSheetHPt) maxSheetHPt = fm.sheetHPt;
       if (fm.pressMode === "workturn" || fm.pressMode === "worktumble") {
         artboards.push({ formaNumber: fm.formaNumber, side: "combined", wPt: fm.sheetWPt, hPt: fm.sheetHPt });
       } else {
@@ -689,8 +762,10 @@
     }
 
     var abGap = 72;
-    var colsCount = Math.max(1, Math.floor((MAX_AI_CANVAS_PT + abGap) / (sheetWPt + abGap)));
-    var rowsPerBatch = Math.max(1, Math.floor((MAX_AI_CANVAS_PT + abGap) / (sheetHPt + abGap)));
+    var gridRefW = Math.max(10, maxSheetWPt || sheetWPt);
+    var gridRefH = Math.max(10, maxSheetHPt || sheetHPt);
+    var colsCount = Math.max(1, Math.floor((MAX_AI_CANVAS_PT + abGap) / (gridRefW + abGap)));
+    var rowsPerBatch = Math.max(1, Math.floor((MAX_AI_CANVAS_PT + abGap) / (gridRefH + abGap)));
     var perBatch = colsCount * rowsPerBatch;
     var batches = [];
     for (var bIdx = 0; bIdx < artboards.length; bIdx++) {

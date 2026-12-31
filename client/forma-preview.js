@@ -179,7 +179,187 @@
     }
 
     // Dynamic Spine Collation Mark
-    if (forma.collationMark && viewMode !== "back") {
+    var mOpts = o.marks || {};
+    var cOpts = o.colorOpts || { mode: "auto" };
+    var bb = forma.blockBoundsPt || { left: 18, bottom: forma.gripperBotPt || 18, right: W - 18, top: H - 18 };
+    var sw = Math.max(1.2, W * 0.0018);
+
+    function addLine(x1, y1, x2, y2, stroke, width, dash) {
+      var l = document.createElementNS(ns, "line");
+      l.setAttribute("x1", String(x1));
+      l.setAttribute("y1", String(y1));
+      l.setAttribute("x2", String(x2));
+      l.setAttribute("y2", String(y2));
+      l.setAttribute("stroke", stroke || "#111");
+      l.setAttribute("stroke-width", String(width || sw));
+      if (dash) l.setAttribute("stroke-dasharray", dash);
+      svg.appendChild(l);
+    }
+
+    // Outer L-Bracket / Trim Marks preview
+    if (mOpts.cropMarks !== false) {
+      var tk = Math.max(14, W * 0.024);
+      var off = Math.max(6, W * 0.01);
+      var bTop = toSvgY(bb.top, 0);
+      var bBot = toSvgY(bb.bottom, 0);
+      var bL = bb.left, bR = bb.right;
+      // Top-left, Top-right, Bottom-left, Bottom-right brackets
+      addLine(bL - off - tk, bTop - off, bL - off, bTop - off, "#111", sw);
+      addLine(bL - off, bTop - off - tk, bL - off, bTop - off, "#111", sw);
+      addLine(bR + off, bTop - off, bR + off + tk, bTop - off, "#111", sw);
+      addLine(bR + off, bTop - off - tk, bR + off, bTop - off, "#111", sw);
+      addLine(bL - off - tk, bBot + off, bL - off, bBot + off, "#111", sw);
+      addLine(bL - off, bBot + off, bL - off, bBot + off + tk, "#111", sw);
+      addLine(bR + off, bBot + off, bR + off + tk, bBot + off, "#111", sw);
+      addLine(bR + off, bBot + off, bR + off, bBot + off + tk, "#111", sw);
+    }
+
+    // Middle Marks preview (outer gap ticks + inner + intersections)
+    if (mOpts.middleMarks !== false) {
+      var mxs = forma.midXMarks || [];
+      var mys = forma.midYMarks || [];
+      var mtk = Math.max(12, W * 0.02);
+      var moff = Math.max(5, W * 0.008);
+      var mbTop = toSvgY(bb.top, 0);
+      var mbBot = toSvgY(bb.bottom, 0);
+      for (var mxi = 0; mxi < mxs.length; mxi++) {
+        var mxp = mxs[mxi].xPt;
+        var col = (mxs[mxi].kind === "spine") ? "#27ae60" : "#111";
+        var dsh = (mxs[mxi].kind === "spine") ? "4,3" : null;
+        addLine(mxp, mbTop - moff - mtk, mxp, mbTop - moff, col, sw, dsh);
+        addLine(mxp, mbBot + moff, mxp, mbBot + moff + mtk, col, sw, dsh);
+      }
+      for (var myi = 0; myi < mys.length; myi++) {
+        var myp = toSvgY(mys[myi].yPt, 0);
+        addLine(bb.left - moff - mtk, myp, bb.left - moff, myp, "#111", sw);
+        addLine(bb.right + moff, myp, bb.right + moff + mtk, myp, "#111", sw);
+        for (var mxi2 = 0; mxi2 < mxs.length; mxi2++) {
+          var ixp = mxs[mxi2].xPt;
+          var crs = Math.max(6, W * 0.01);
+          addLine(ixp - crs, myp, ixp + crs, myp, "#e67e22", sw);
+          addLine(ixp, myp - crs, ixp, myp + crs, "#e67e22", sw);
+        }
+      }
+    }
+
+    // Center Crosshair (+) preview
+    if (mOpts.centerCross) {
+      var ccx = (bb.left + bb.right) / 2;
+      var ccy = toSvgY((bb.bottom + bb.top) / 2, 0);
+      var cr = Math.max(10, W * 0.016);
+      var circ = document.createElementNS(ns, "circle");
+      circ.setAttribute("cx", String(ccx));
+      circ.setAttribute("cy", String(ccy));
+      circ.setAttribute("r", String(cr * 0.65));
+      circ.setAttribute("fill", "none");
+      circ.setAttribute("stroke", "#d35400");
+      circ.setAttribute("stroke-width", String(sw * 1.1));
+      svg.appendChild(circ);
+      addLine(ccx - cr, ccy, ccx + cr, ccy, "#d35400", sw * 1.1);
+      addLine(ccx, ccy - cr, ccx, ccy + cr, "#d35400", sw * 1.1);
+    }
+
+    // G▼P Gripper mark preview
+    if (mOpts.gripperMark !== false) {
+      var gCx = (bb.left + bb.right) / 2;
+      var isTopGp = (mOpts.gripperEdge === "top");
+      var gpFontSz = Math.max(12, H * 0.022);
+      var gY = isTopGp
+        ? Math.max(gpFontSz + 4, toSvgY(bb.top, 0) - Math.max(8, H * 0.012))
+        : Math.min(H - gpFontSz - 4, toSvgY(bb.bottom, 0) + Math.max(8, H * 0.012));
+      var gHalf = Math.max(36, (bb.right - bb.left) * 0.14);
+      addLine(gCx - gHalf, gY, gCx + gHalf, gY, "#d35400", sw * 1.3);
+      var gpLbl = document.createElementNS(ns, "text");
+      gpLbl.setAttribute("x", String(gCx));
+      gpLbl.setAttribute("y", String(isTopGp ? gY - 3 : gY + gpFontSz));
+      gpLbl.setAttribute("text-anchor", "middle");
+      gpLbl.setAttribute("font-family", "sans-serif");
+      gpLbl.setAttribute("font-weight", "700");
+      gpLbl.setAttribute("font-size", String(gpFontSz));
+      gpLbl.setAttribute("fill", "#d35400");
+      gpLbl.textContent = isTopGp ? "G \u25B2 P" : "G \u25BC P";
+      svg.appendChild(gpLbl);
+    }
+
+    // Color Badges / Tail Bar preview (reflects Auto / 4C / 2C / 1C K / Custom!)
+    if (mOpts.colorBadges !== false) {
+      var activeCols = [];
+      var cmode = cOpts.mode || "auto";
+      var ch = cOpts.channels || { c: true, m: true, y: true, k: true };
+      var det = o.detectedPlates || null;
+      if (cmode === "k1") {
+        activeCols = ["#111111"];
+      } else if (cmode === "cmyk") {
+        activeCols = ["#00aeef", "#ec008c", "#fff200", "#111111"];
+      } else if (cmode === "custom" || cmode === "2color") {
+        if (ch.c) activeCols.push("#00aeef");
+        if (ch.m) activeCols.push("#ec008c");
+        if (ch.y) activeCols.push("#fff200");
+        if (ch.k) activeCols.push("#111111");
+        if (!activeCols.length) activeCols = ["#111111"];
+      } else if (det && (det.c || det.m || det.y || det.k || (det.spots && det.spots.length))) {
+        if (det.c) activeCols.push("#00aeef");
+        if (det.m) activeCols.push("#ec008c");
+        if (det.y) activeCols.push("#fff200");
+        if (det.k) activeCols.push("#111111");
+        if (det.spots) {
+          for (var spi = 0; spi < det.spots.length; spi++) activeCols.push("#8e44ad");
+        }
+      } else {
+        activeCols = ["#00aeef", "#ec008c", "#fff200", "#111111"];
+      }
+
+      var cPos = mOpts.colorMarkPos || "4corners";
+      var bSz = Math.max(10, Math.min(18, W * 0.017));
+      var bGap = bSz * 0.2;
+      var drawStack = function (cx, yTopSvg) {
+        for (var ci = 0; ci < activeCols.length; ci++) {
+          var br = document.createElementNS(ns, "rect");
+          br.setAttribute("x", String(cx - bSz / 2));
+          br.setAttribute("y", String(yTopSvg + ci * (bSz + bGap)));
+          br.setAttribute("width", String(bSz));
+          br.setAttribute("height", String(bSz));
+          br.setAttribute("rx", String(bSz * 0.2));
+          br.setAttribute("fill", activeCols[ci]);
+          br.setAttribute("stroke", "#111");
+          br.setAttribute("stroke-width", String(sw * 0.7));
+          svg.appendChild(br);
+        }
+      };
+      var stackH = activeCols.length * bSz + Math.max(0, activeCols.length - 1) * bGap;
+      var lxB = Math.max(bSz * 0.7, bb.left - bSz * 1.1);
+      var rxB = Math.min(W - bSz * 0.7, bb.right + bSz * 1.1);
+      var topSvgY = toSvgY(bb.top, 0);
+      var botSvgY = toSvgY(bb.bottom, 0);
+
+      if (cPos === "4corners" || cPos === "top") {
+        drawStack(lxB, topSvgY);
+        drawStack(rxB, topSvgY);
+      }
+      if (cPos === "4corners" || cPos === "bottom") {
+        drawStack(lxB, botSvgY - stackH);
+        drawStack(rxB, botSvgY - stackH);
+      }
+      if (cPos === "sides") {
+        var midY = (topSvgY + botSvgY) / 2 - stackH / 2;
+        drawStack(lxB, midY);
+        drawStack(rxB, midY);
+      }
+      if (cPos === "tailbar") {
+        var patches = Math.min(20, Math.max(4, Math.floor((bb.right - bb.left) / (bSz * 1.2))));
+        for (var pi = 0; pi < patches; pi++) {
+          var pr = document.createElementNS(ns, "rect");
+          pr.setAttribute("x", String(bb.left + 8 + pi * bSz));
+          pr.setAttribute("y", String(Math.max(2, topSvgY - bSz - 4)));
+          pr.setAttribute("width", String(bSz));
+          pr.setAttribute("height", String(bSz * 0.8));
+          pr.setAttribute("fill", activeCols[pi % activeCols.length]);
+          svg.appendChild(pr);
+        }
+      }
+    }
+
+    if (mOpts.collation !== false && forma.collationMark && viewMode !== "back") {
       var cm = forma.collationMark;
       var cmTick = document.createElementNS(ns, "rect");
       var tickW = Math.max(4, W * 0.006);
