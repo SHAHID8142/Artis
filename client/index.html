@@ -145,8 +145,8 @@
         </div>
 
         <div class="tool-group" data-group-label="Grid">
-          <label class="num-field">
-            <span class="num-field-label">Gap</span>
+          <label class="num-field-inline" data-tip="Gap">
+            <span class="num-field-inline-label">Gap</span>
             <input class="input input-num-xs" id="spacing-gap" type="number" value="16" min="0" step="any" aria-label="Gap" data-tip="Gap (pt)" />
           </label>
           <button class="btn btn-icon-only" data-action="distributeHorizontal" data-arg-from="#spacing-gap" data-label="Distribute horizontal gap" aria-label="Distribute horizontal gap">
@@ -158,12 +158,12 @@
           <button class="btn btn-icon-only" data-action="swapPositions" data-label="Swap positions" aria-label="Swap positions">
             <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.972a4 4 0 0 1 3.6 2.2"/><path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45"/></svg>
           </button>
-          <label class="num-field">
-            <span class="num-field-label">Rows</span>
+          <label class="num-field-inline" data-tip="Grid rows">
+            <span class="num-field-inline-label">R</span>
             <input class="input input-num-xs" id="grid-rows" type="number" value="2" min="1" max="50" aria-label="Grid rows" data-tip="Grid rows" />
           </label>
-          <label class="num-field">
-            <span class="num-field-label">Cols</span>
+          <label class="num-field-inline" data-tip="Grid columns">
+            <span class="num-field-inline-label">C</span>
             <input class="input input-num-xs" id="grid-cols" type="number" value="2" min="1" max="50" aria-label="Grid columns" data-tip="Grid columns" />
           </label>
           <button class="btn btn-icon-only" data-action="gridDuplicate" data-args="#grid-rows,#grid-cols,#spacing-gap" data-label="Grid duplicate (Rows × Cols)" aria-label="Grid duplicate">

@@ -47,12 +47,12 @@
         <!-- Simple Primary Bar: Count + Distance + Unit + Align + Apply -->
         <div class="tool-group forma-sec-grid" data-group-label="Quick Tabs">
           <div class="forma-row tabs-quick-row">
-            <label class="num-field">
-              <span class="num-field-label">Tabs</span>
+            <label class="num-field-inline" data-tip="Number of tab stops">
+              <span class="num-field-inline-label">Tabs</span>
               <input class="input input-num-xs" id="tabs-count" type="number" value="3" min="1" max="50" step="1" aria-label="Number of tabs" data-tip="How many tab stops (Enter to apply)" />
             </label>
-            <label class="num-field is-wide">
-              <span class="num-field-label">Distance</span>
+            <label class="num-field-inline is-wide" data-tip="Distance between each tab stop">
+              <span class="num-field-inline-label">Dist</span>
               <input class="input input-num-xs" id="tabs-step" type="number" value="20" min="0.5" step="any" aria-label="Distance between tabs" data-tip="Spacing between each tab stop (Enter to apply)" />
             </label>
             <select class="select" id="tabs-unit" aria-label="Tab measurement unit" data-tip="Measurement unit (auto-converts values)">
@@ -193,15 +193,14 @@
           <button type="button" class="btn btn-icon-only btn-toggle" data-crn-style="notch" aria-pressed="false" aria-label="Notch corner" data-tip="Notch (Inward Step)">
             <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20v-8h8V4h8"/></svg>
           </button>
-          <label class="num-field" id="crn-smooth-wrap" hidden>
-            <span class="num-field-label">Sm%</span>
+          <label class="num-field-inline" id="crn-smooth-wrap" hidden>
+            <span class="num-field-inline-label">Sm%</span>
             <input class="input input-num-xs" id="crn-smooth" type="number" value="60" min="0" max="100" step="5" aria-label="Squircle smoothness %" data-tip="Squircle smoothing %" />
           </label>
         </div>
 
         <div class="tool-group" data-group-label="Radius">
-          <label class="num-field">
-            <span class="num-field-label">R</span>
+          <label class="num-field-inline">
             <input class="input input-num-xs" id="crn-radius" type="number" value="5" min="0" step="any" aria-label="Corner radius" data-tip="Radius (Enter to apply)" />
           </label>
           <select class="select" id="crn-unit" aria-label="Corner radius unit" data-tip="Unit (auto-converts)">
@@ -380,8 +379,8 @@
         </div>
 
         <div class="tool-group" data-feature="prepressPreflight" data-group-label="Preflight">
-          <label class="num-field">
-            <span class="num-field-label">Hairline pt</span>
+          <label class="num-field-inline">
+            <span class="num-field-inline-label">Line</span>
             <input class="input input-num-xs" id="preflight-hairline" type="number" value="0.25" min="0.05" max="5" step="0.05" aria-label="Hairline threshold (pt)" data-tip="Hairline threshold (pt)" />
           </label>
           <button type="button" class="btn btn-outline" id="btn-preflight-scan" data-tip="Scan document for prepress issues">Scan</button>
@@ -878,8 +877,8 @@
         </div>
 
         <div class="tool-group" data-group-label="Color Limiter">
-          <label class="num-field">
-            <span class="num-field-label">Colors</span>
+          <label class="num-field-inline">
+            <span class="num-field-inline-label">Max</span>
             <input class="input input-num-xs" id="color-limit-count" type="number" value="3" min="1" max="32" aria-label="Target color count" data-tip="Target colors (1, 2, 3, 4...)" />
           </label>
           <button type="button" class="btn btn-outline" id="btn-autopick-colors" data-tip="Auto-select top N colors">Top N</button>

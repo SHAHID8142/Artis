@@ -238,14 +238,14 @@ body {
 
 .tool-group[data-group-label] {
   position: relative;
-  padding-top: 16px;
+  padding: 16px 6px 5px 6px;
 }
 
 .tool-group[data-group-label]::before {
   content: attr(data-group-label);
   position: absolute;
   top: 4px;
-  left: 6px;
+  left: 7px;
   font-size: 8.5px;
   font-weight: 600;
   line-height: 1;
@@ -442,6 +442,32 @@ textarea {
   padding: 2px 5px;
 }
 
+/* Single-Row Inline Numeric Field (no double-stacked labels under group header) */
+.num-field-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  min-height: 26px;
+}
+.num-field-inline-label {
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  user-select: none;
+  padding-left: 2px;
+}
+.num-field-inline .num-stepper-wrap {
+  width: 62px;
+  min-width: 56px;
+}
+.num-field-inline.is-wide .num-stepper-wrap {
+  width: 74px;
+  min-width: 66px;
+}
+
 /* Custom Up/Down Numeric Stepper */
 .num-stepper-wrap {
   display: flex;
@@ -514,7 +540,8 @@ textarea {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  align-self: stretch;
+  align-self: flex-end;
+  height: 26px;
   padding: 0 2px;
   color: var(--text-muted);
   font-size: 10px;
