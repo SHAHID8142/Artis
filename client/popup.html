@@ -842,294 +842,170 @@
         </div>
       </section>
 
-      <!-- 5. FORMA SETTING (CLEAN 3-STEP SIGNATURE IMPOSITION STUDIO) -->
+      <!-- 5. FORMA SETTING (BOOK CTP MAKER — CLEAN 2-STEP WORKFLOW) -->
       <section class="tab-panel" id="panel-forma" role="tabpanel" aria-labelledby="tab-forma" data-feature="formaImposition" hidden>
-        <div class="forma-studio-grid">
-          <!-- LEFT COLUMN: Clean 3-Step Controls -->
+        <div class="forma-ctp-grid">
+          <!-- LEFT COLUMN: Clean Setup & Marks Controls -->
           <div class="forma-left-col">
-            <div class="tabs-align-seg forma-step-bar" role="tablist" aria-label="Forma setup steps">
-              <button type="button" class="btn tabs-align-btn crn-scale-btn forma-step-btn" data-forma-step="pages" aria-pressed="true">1. Pages &amp; Size</button>
-              <button type="button" class="btn tabs-align-btn crn-scale-btn forma-step-btn" data-forma-step="spacing" aria-pressed="false">2. Spacing &amp; Sheet</button>
-              <button type="button" class="btn tabs-align-btn crn-scale-btn forma-step-btn" data-forma-step="marks" aria-pressed="false">3. Marks &amp; Color</button>
-            </div>
-
-            <!-- STEP 1: PAGES & SIZE -->
-            <div class="forma-step-pane" id="forma-step-pages">
-              <div class="tool-group forma-sec-grid" data-group-label="Source Document">
-                <div class="forma-row">
-                  <div class="tabs-align-seg" role="group" aria-label="Source type">
-                    <button type="button" class="btn tabs-align-btn crn-scale-btn" data-forma-src="ai" aria-pressed="true">Active .ai</button>
-                    <button type="button" class="btn tabs-align-btn crn-scale-btn" data-forma-src="pdf" aria-pressed="false">PDF / EPS</button>
-                  </div>
-                  <input type="file" id="forma-pdf-file" accept=".pdf,.eps" hidden />
-                  <button type="button" class="btn btn-outline" id="btn-forma-inspect" data-tip="Adopt page size, page count &amp; colors from document, PDF, or EPS">Read Doc</button>
-                  <label class="checkbox-inline" id="forma-embed-wrap" hidden data-tip="Embed PDF (Link is safer for Bangla/Arabic fonts)">
-                    <input type="checkbox" id="forma-embed-pdf" />
-                    <span>Embed</span>
-                  </label>
+            <div class="tool-group forma-sec-grid" data-group-label="Layout &amp; Source">
+              <div class="forma-row">
+                <div class="tabs-align-seg" role="group" aria-label="Forma layout">
+                  <button type="button" class="btn tabs-align-btn crn-scale-btn" data-ctp-layout="2x2" aria-pressed="false" data-tip="8 Pages / Forma (2×2 Landscape, -90° / +90°)">2×2 (8p)</button>
+                  <button type="button" class="btn tabs-align-btn crn-scale-btn" data-ctp-layout="2x4" aria-pressed="true" data-tip="16 Pages / Forma (2×4 Portrait, 180° / 0°)">2×4 (16p)</button>
+                  <button type="button" class="btn tabs-align-btn crn-scale-btn" data-ctp-layout="1x2" aria-pressed="false" data-tip="4 Pages / Forma (1×2 Portrait)">1×2 (4p)</button>
                 </div>
-                <div class="forma-row">
-                  <span class="swatch-tag forma-src-badge" id="forma-src-badge">Click Read Doc to adopt pages &amp; size</span>
+                <div class="tabs-align-seg" role="group" aria-label="Reading direction">
+                  <button type="button" class="btn tabs-align-btn crn-scale-btn" data-ctp-dir="ltr" aria-pressed="true" data-tip="Left-to-Right (Bangla / English)">LTR</button>
+                  <button type="button" class="btn tabs-align-btn crn-scale-btn" data-ctp-dir="rtl" aria-pressed="false" data-tip="Right-to-Left (Arabic / Urdu)">RTL</button>
                 </div>
               </div>
-
-              <div class="tool-group forma-sec-grid" data-group-label="Page Size &amp; Count">
-                <div class="forma-row">
-                  <label class="num-field-inline is-wide">
-                    <span class="num-field-inline-label">W</span>
-                    <input class="input input-num-xs" id="forma-trim-w" type="number" value="5.65" min="0.5" step="any" aria-label="Page Width" data-tip="Single page trim width" />
-                  </label>
-                  <label class="num-field-inline is-wide">
-                    <span class="num-field-inline-label">H</span>
-                    <input class="input input-num-xs" id="forma-trim-h" type="number" value="8.65" min="0.5" step="any" aria-label="Page Height" data-tip="Single page trim height" />
-                  </label>
-                  <select class="select" id="forma-unit" aria-label="Unit" data-tip="Measurement unit (auto-adopts document ruler)">
-                    <option value="in">in</option>
-                    <option value="mm" selected>mm</option>
-                  </select>
+              <div class="forma-row">
+                <div class="tabs-align-seg" role="group" aria-label="Source type">
+                  <button type="button" class="btn tabs-align-btn crn-scale-btn" data-ctp-src="pdf" aria-pressed="true">PDF File</button>
+                  <button type="button" class="btn tabs-align-btn crn-scale-btn" data-ctp-src="ai" aria-pressed="false">Active .ai</button>
                 </div>
-                <div class="forma-row">
-                  <label class="num-field-inline">
-                    <span class="num-field-inline-label">Pages</span>
-                    <input class="input input-num-xs" id="forma-page-count" type="number" value="16" min="1" step="1" aria-label="Total Pages" data-tip="Total pages (auto-adopted from doc or PDF)" />
-                  </label>
-                  <label class="num-field-inline is-wide">
-                    <span class="num-field-inline-label">Range</span>
-                    <input class="input input-xs forma-range-input" id="forma-page-range" type="text" placeholder="All (e.g. 3-64)" aria-label="Page range" data-tip="Optional page range or skip covers" />
-                  </label>
-                </div>
-              </div>
-
-              <div class="tool-group forma-sec-grid" data-group-label="Forma &amp; Binding">
-                <div class="forma-row">
-                  <div class="tabs-align-seg" role="group" aria-label="Forma pages per signature">
-                    <button type="button" class="btn tabs-align-btn crn-scale-btn" data-forma-size="4" aria-pressed="false">4p</button>
-                    <button type="button" class="btn tabs-align-btn crn-scale-btn" data-forma-size="8" aria-pressed="false">8p</button>
-                    <button type="button" class="btn tabs-align-btn crn-scale-btn" data-forma-size="16" aria-pressed="true">16p</button>
-                    <button type="button" class="btn tabs-align-btn crn-scale-btn" data-forma-size="32" aria-pressed="false">32p</button>
-                    <button type="button" class="btn tabs-align-btn crn-scale-btn" data-forma-size="custom" aria-pressed="false">Custom</button>
-                  </div>
-                  <span class="forma-custom-rc" id="forma-custom-rc-wrap" hidden>
-                    <label class="num-field-inline"><span class="num-field-inline-label">R</span><input class="input input-num-xs" id="forma-custom-rows" type="number" value="2" min="1" max="12" /></label>
-                    <label class="num-field-inline"><span class="num-field-inline-label">C</span><input class="input input-num-xs" id="forma-custom-cols" type="number" value="2" min="1" max="12" /></label>
-                  </span>
-                </div>
-                <div class="forma-row">
-                  <select class="select" id="forma-binding" aria-label="Binding" data-tip="Binding method">
-                    <option value="perfect">Perfect Bound</option>
-                    <option value="saddle">Saddle Stitch</option>
-                    <option value="cutstack">Cut &amp; Stack</option>
-                  </select>
-                  <select class="select" id="forma-press-mode" aria-label="Press mode" data-tip="Press / Plate mode">
-                    <option value="sheetwise">Sheetwise</option>
-                    <option value="workturn">Work &amp; Turn</option>
-                    <option value="worktumble">Work &amp; Tumble</option>
-                  </select>
-                  <div class="tabs-align-seg" role="group" aria-label="Reading direction">
-                    <button type="button" class="btn tabs-align-btn crn-scale-btn" data-forma-dir="ltr" aria-pressed="true" data-tip="LTR (English / Bangla)">LTR</button>
-                    <button type="button" class="btn tabs-align-btn crn-scale-btn" data-forma-dir="rtl" aria-pressed="false" data-tip="RTL (Arabic / Urdu)">RTL</button>
-                  </div>
-                </div>
+                <input type="file" id="forma-pdf-file" accept=".pdf,.eps" hidden />
+                <button type="button" class="btn btn-outline" id="btn-forma-inspect" data-tip="Pick PDF or read page size &amp; count from active document">Pick PDF</button>
+                <span class="swatch-tag forma-src-badge" id="forma-src-badge">Pick PDF or read active .ai</span>
               </div>
             </div>
 
-            <!-- STEP 2: SPACING & SHEET -->
-            <div class="forma-step-pane" id="forma-step-spacing" hidden>
-              <div class="tool-group forma-sec-grid" data-group-label="Press Sheet">
-                <div class="forma-row">
-                  <div class="tabs-align-seg" role="group" aria-label="Sheet sizing mode">
-                    <button type="button" class="btn tabs-align-btn crn-scale-btn" data-forma-sheetmode="auto" aria-pressed="true" data-tip="Automatically size press sheet from Pages + Spacing + Margins">Auto-Fit Sheet</button>
-                    <button type="button" class="btn tabs-align-btn crn-scale-btn" data-forma-sheetmode="fixed" aria-pressed="false" data-tip="Use a fixed press paper sheet (Double Demy, Double Crown, Custom)">Fixed Sheet</button>
-                  </div>
-                  <span class="swatch-tag" id="forma-autosheet-readout"></span>
-                </div>
-
-                <div class="forma-fixed-sheet-box" id="forma-fixed-sheet-box" hidden>
-                  <div class="forma-row">
-                    <select class="select" id="forma-sheet-preset" aria-label="Press sheet preset" data-tip="Press sheet preset"></select>
-                    <select class="select" id="forma-page-scale" aria-label="Page Scale Mode" data-tip="Page Scale Mode">
-                      <option value="actual">100% Actual</option>
-                      <option value="fit">Fit to Slot</option>
-                    </select>
-                  </div>
-                  <div class="forma-row">
-                    <label class="num-field-inline is-wide"><span class="num-field-inline-label">Sh W</span><input class="input input-num-xs" id="forma-sheet-w" type="number" value="914.4" step="any" aria-label="Sheet width" /></label>
-                    <label class="num-field-inline is-wide"><span class="num-field-inline-label">Sh H</span><input class="input input-num-xs" id="forma-sheet-h" type="number" value="584.2" step="any" aria-label="Sheet height" /></label>
-                    <button type="button" class="btn btn-icon-only btn-outline" id="btn-forma-swap-wh" data-tip="Swap Sheet W / H" aria-label="Swap Sheet W and H">⇄</button>
-                    <label class="checkbox-inline" data-tip="Auto-center imposed block on sheet"><input type="checkbox" id="forma-autocenter" checked /><span>Center</span></label>
-                  </div>
-                  <div class="forma-quad-grid" id="forma-manual-margins" hidden>
-                    <label class="num-field-inline"><span class="num-field-inline-label">L</span><input class="input input-num-xs" id="forma-margin-l" type="number" value="10" step="any" /></label>
-                    <label class="num-field-inline"><span class="num-field-inline-label">T</span><input class="input input-num-xs" id="forma-margin-t" type="number" value="10" step="any" /></label>
-                    <label class="num-field-inline"><span class="num-field-inline-label">R</span><input class="input input-num-xs" id="forma-margin-r" type="number" value="10" step="any" /></label>
-                    <label class="num-field-inline"><span class="num-field-inline-label">B</span><input class="input input-num-xs" id="forma-margin-b" type="number" value="12" step="any" /></label>
-                  </div>
-                </div>
+            <div class="tool-group forma-sec-grid" data-group-label="Page Size &amp; Range">
+              <div class="forma-row">
+                <label class="num-field-inline is-wide" data-tip="Single page width (auto-adopted from PDF/.ai)">
+                  <span class="num-field-inline-label">W</span>
+                  <input class="input input-num-xs" id="forma-trim-w" type="number" value="5.5" min="0.5" step="any" aria-label="Page Width" />
+                </label>
+                <label class="num-field-inline is-wide" data-tip="Single page height (auto-adopted from PDF/.ai)">
+                  <span class="num-field-inline-label">H</span>
+                  <input class="input input-num-xs" id="forma-trim-h" type="number" value="8.5" min="0.5" step="any" aria-label="Page Height" />
+                </label>
+                <select class="select" id="forma-unit" aria-label="Unit" data-tip="Measurement unit">
+                  <option value="in" selected>in</option>
+                  <option value="mm">mm</option>
+                </select>
+                <label class="num-field-inline" data-tip="Total pages (auto-adopted from PDF/.ai)">
+                  <span class="num-field-inline-label">Pgs</span>
+                  <input class="input input-num-xs" id="forma-page-count" type="number" value="16" min="1" step="1" aria-label="Total Pages" />
+                </label>
               </div>
-
-              <div class="tool-group forma-sec-grid" data-group-label="Spacing &amp; Margins">
-                <div class="forma-space-grid">
-                  <label class="num-field-inline" data-tip="Page bleed (auto-clipped to 0 at spine fold)">
-                    <span class="num-field-inline-label">Bleed</span>
-                    <input class="input input-num-xs" id="forma-bleed" type="number" value="3" min="0" step="any" aria-label="Bleed" />
-                  </label>
-                  <label class="num-field-inline" data-tip="Spine / Fold gutter between facing pages">
-                    <span class="num-field-inline-label">Spine</span>
-                    <input class="input input-num-xs" id="forma-spine-gutter" type="number" value="0" min="0" step="any" aria-label="Spine Gutter" />
-                  </label>
-                  <label class="num-field-inline" data-tip="Horizontal cut space between column pairs (middle cut gap)">
-                    <span class="num-field-inline-label">Cut H</span>
-                    <input class="input input-num-xs" id="forma-cut-gap" type="number" value="6" min="0" step="any" aria-label="Horizontal Cut Gap" />
-                  </label>
-                  <label class="num-field-inline" data-tip="Vertical gap between top &amp; bottom rows">
-                    <span class="num-field-inline-label">Row V</span>
-                    <input class="input input-num-xs" id="forma-row-gap" type="number" value="6" min="0" step="any" aria-label="Vertical Row Gap" />
-                  </label>
-                  <label class="num-field-inline" data-tip="Outer sheet margin (Left / Right / Top) for marks &amp; badges">
-                    <span class="num-field-inline-label">Outer</span>
-                    <input class="input input-num-xs" id="forma-outer-margin" type="number" value="14" min="0" step="any" aria-label="Outer Margin" />
-                  </label>
-                  <label class="num-field-inline" data-tip="Bottom Gripper margin (G▼P press clamp edge)">
-                    <span class="num-field-inline-label">Grip</span>
-                    <input class="input input-num-xs" id="forma-gripper" type="number" value="15" min="0" step="any" aria-label="Gripper" />
-                  </label>
-                </div>
+              <div class="forma-row">
+                <label class="num-field-inline" data-tip="Start page to place (default 1)">
+                  <span class="num-field-inline-label">From</span>
+                  <input class="input input-num-xs" id="forma-start-page" type="number" value="1" min="1" step="1" aria-label="Start Page" />
+                </label>
+                <label class="num-field-inline" data-tip="End page to place (default last page)">
+                  <span class="num-field-inline-label">To</span>
+                  <input class="input input-num-xs" id="forma-end-page" type="number" value="16" min="1" step="1" aria-label="End Page" />
+                </label>
+                <label class="num-field-inline forma-job-wrap" data-tip="Output filename prefix (e.g. Inner -> Inner_Forma_1_2x4.ai)">
+                  <span class="num-field-inline-label">Job</span>
+                  <input class="input input-xs forma-job-input" id="forma-job-name" type="text" placeholder="Forma" aria-label="Job name prefix" />
+                </label>
               </div>
-
-              <details class="forma-advanced" id="forma-adv-drawer">
-                <summary>Bindery &amp; Saved Presets (Fold, Creep, Remainders, 2-Up)</summary>
-                <div class="forma-advanced-body">
-                  <select class="select" id="forma-team-profile" aria-label="Team presets"></select>
-                  <button type="button" class="btn btn-outline" id="btn-forma-save-profile">Save</button>
-                  <button type="button" class="btn btn-outline" id="btn-forma-del-profile">Del</button>
-                  <button type="button" class="btn btn-outline" id="btn-forma-export-presets" data-tip="Export custom presets to Desktop JSON">Exp</button>
-                  <button type="button" class="btn btn-outline" id="btn-forma-import-presets" data-tip="Import custom presets JSON">Imp</button>
-                  <input type="file" id="forma-import-presets-file" accept=".json" hidden />
-                  <select class="select" id="forma-fold-variant" aria-label="Fold variant">
-                    <option value="head_to_head">Head-to-Head</option>
-                    <option value="foot_to_foot">Foot-to-Foot</option>
-                    <option value="high_folio_gripper">High-to-Gripper</option>
-                  </select>
-                  <select class="select" id="forma-remainder" aria-label="Remainder mode">
-                    <option value="pad">Pad Blanks</option>
-                    <option value="mixed">Smart Mixed</option>
-                  </select>
-                  <label class="checkbox-inline"><input type="checkbox" id="forma-split-spreads" /><span>Split 2-Up</span></label>
-                  <label class="num-field-inline"><span class="num-field-inline-label">Grind</span><input class="input input-num-xs" id="forma-grind" type="number" value="0" min="0" step="any" /></label>
-                  <label class="num-field-inline"><span class="num-field-inline-label">GSM</span><input class="input input-num-xs" id="forma-gsm" type="number" value="80" step="10" /></label>
-                  <label class="num-field-inline"><span class="num-field-inline-label">Btl°</span><input class="input input-num-xs" id="forma-bottling" type="number" value="0" min="0" max="0.5" step="0.1" /></label>
-                </div>
-              </details>
             </div>
 
-            <!-- STEP 3: MARKS & COLOR -->
-            <div class="forma-step-pane" id="forma-step-marks" hidden>
-              <div class="tool-group forma-sec-grid" data-group-label="Color Plates &amp; Auto-Grayscale">
-                <div class="forma-row">
-                  <div class="tabs-align-seg" role="group" aria-label="Color plate mode">
-                    <button type="button" class="btn tabs-align-btn crn-scale-btn" data-forma-color="auto" aria-pressed="true" data-tip="Automatically detect active CMYK &amp; Spot plates from pages">Auto</button>
-                    <button type="button" class="btn tabs-align-btn crn-scale-btn" data-forma-color="cmyk" aria-pressed="false" data-tip="Full 4-Color CMYK plates">4-Color</button>
-                    <button type="button" class="btn tabs-align-btn crn-scale-btn" data-forma-color="2color" aria-pressed="false" data-tip="2-Color press job (pick any 2 inks below)">2-Color</button>
-                    <button type="button" class="btn tabs-align-btn crn-scale-btn" data-forma-color="k1" aria-pressed="false" data-tip="1-Color Black: converts all colors, text &amp; images on imposed copy to K-only Grayscale">1-Color (Gray)</button>
-                    <button type="button" class="btn tabs-align-btn crn-scale-btn" data-forma-color="custom" aria-pressed="false" data-tip="Choose custom C/M/Y/K plates">Custom</button>
-                  </div>
-                </div>
-                <div class="forma-row" id="forma-custom-inks" hidden>
-                  <label class="cmyk-pill"><input type="checkbox" id="forma-ink-c" checked /><span class="cmyk-dot cmyk-c"></span><span>C</span></label>
-                  <label class="cmyk-pill"><input type="checkbox" id="forma-ink-m" /><span class="cmyk-dot cmyk-m"></span><span>M</span></label>
-                  <label class="cmyk-pill"><input type="checkbox" id="forma-ink-y" /><span class="cmyk-dot cmyk-y"></span><span>Y</span></label>
-                  <label class="cmyk-pill"><input type="checkbox" id="forma-ink-k" checked /><span class="cmyk-dot cmyk-k"></span><span>K</span></label>
-                </div>
-                <div class="forma-row">
-                  <span class="swatch-tag forma-color-note" id="forma-color-note">Auto-detects used CMYK &amp; Spot plates per forma</span>
+            <div class="tool-group forma-sec-grid" data-group-label="Spacing (0 = Flush Artboards)">
+              <div class="forma-space-4">
+                <label class="num-field-inline" data-tip="Gap between facing spine artboards">
+                  <span class="num-field-inline-label">Spine</span>
+                  <input class="input input-num-xs" id="forma-gap-spine" type="number" value="0" min="0" step="any" aria-label="Spine Gap" />
+                </label>
+                <label class="num-field-inline" data-tip="Horizontal middle cut gap between halves">
+                  <span class="num-field-inline-label">Mid</span>
+                  <input class="input input-num-xs" id="forma-gap-mid" type="number" value="0" min="0" step="any" aria-label="Middle Cut Gap" />
+                </label>
+                <label class="num-field-inline" data-tip="Vertical gap between top &amp; bottom rows">
+                  <span class="num-field-inline-label">Row</span>
+                  <input class="input input-num-xs" id="forma-gap-row" type="number" value="0" min="0" step="any" aria-label="Row Gap" />
+                </label>
+                <label class="num-field-inline" data-tip="Gap between Forma A &amp; Forma B sheets (default 1.32 in / 95 pt)">
+                  <span class="num-field-inline-label">A↔B</span>
+                  <input class="input input-num-xs" id="forma-gap-sheet" type="number" value="1.32" min="0.2" step="any" aria-label="Sheet A-B Gap" />
+                </label>
+              </div>
+            </div>
+
+            <div class="tool-group forma-sec-grid" data-group-label="Marks &amp; Color Plates">
+              <div class="forma-row">
+                <div class="tabs-align-seg" role="group" aria-label="Color plates">
+                  <button type="button" class="btn tabs-align-btn crn-scale-btn" data-ctp-color="auto" aria-pressed="false" data-tip="Auto-adopt active CMYK plates per Forma">Auto</button>
+                  <button type="button" class="btn tabs-align-btn crn-scale-btn" data-ctp-color="cmyk" aria-pressed="true" data-tip="Full 4-Color C M Y K boxes">4-Color</button>
+                  <button type="button" class="btn tabs-align-btn crn-scale-btn" data-ctp-color="k1" aria-pressed="false" data-tip="1-Color K: auto-converts placed artwork &amp; images to Grayscale (source untouched)">1C Gray</button>
+                  <button type="button" class="btn tabs-align-btn crn-scale-btn" data-ctp-color="custom" aria-pressed="false" data-tip="Pick specific C/M/Y/K plates">Custom</button>
                 </div>
               </div>
-
-              <div class="tool-group forma-sec-grid" data-group-label="Press Marks &amp; Placement">
-                <div class="forma-row">
-                  <label class="checkbox-inline"><input type="checkbox" id="forma-mk-crop" checked /><span>Outer Trim</span></label>
-                  <select class="select" id="forma-mk-crop-style" aria-label="Trim mark style">
-                    <option value="bracket" selected>L-Bracket</option>
-                    <option value="split">Split Crop</option>
-                  </select>
-                  <label class="checkbox-inline" data-tip="Column &amp; row gap cut/fold ticks + inner crosses"><input type="checkbox" id="forma-mk-middle" checked /><span>Middle Marks</span></label>
-                  <label class="checkbox-inline" data-tip="Sheet center registration crosshair"><input type="checkbox" id="forma-mk-center" checked /><span>Center +</span></label>
-                </div>
-                <div class="forma-row">
-                  <label class="checkbox-inline" data-tip="G▼P Gripper arrow mark"><input type="checkbox" id="forma-mk-gripper" checked /><span>G▼P Gripper</span></label>
-                  <select class="select" id="forma-mk-gripper-edge" aria-label="Gripper edge">
-                    <option value="bottom" selected>Bottom</option>
-                    <option value="top">Top</option>
-                  </select>
-                  <label class="checkbox-inline" data-tip="Dashed spine fold lines"><input type="checkbox" id="forma-mk-fold" checked /><span>Fold</span></label>
-                  <label class="checkbox-inline" data-tip="Stepped spine collation back-step mark"><input type="checkbox" id="forma-mk-collation" checked /><span>Collate</span></label>
-                  <label class="checkbox-inline" data-tip="4-side bullseye registration targets"><input type="checkbox" id="forma-mk-reg" /><span>Bullseye</span></label>
-                </div>
-                <div class="forma-row">
-                  <label class="checkbox-inline" data-tip="Color plate badges / bar"><input type="checkbox" id="forma-mk-color" checked /><span>Color Marks</span></label>
-                  <select class="select" id="forma-mk-color-pos" aria-label="Color marks placement">
-                    <option value="4corners" selected>4 Corners</option>
-                    <option value="top">Top Corners</option>
-                    <option value="bottom">Bottom Corners</option>
-                    <option value="sides">Left &amp; Right</option>
-                    <option value="tailbar">Tail Color Bar</option>
-                  </select>
-                  <select class="select" id="forma-marks-ink" aria-label="Marks registration ink" data-tip="Ink used for crop, middle, gripper &amp; registration marks">
-                    <option value="auto" selected>Marks: Auto [Reg]</option>
-                    <option value="registration">Always [Registration]</option>
-                    <option value="k100">Marks: K100 Only</option>
-                  </select>
-                  <label class="checkbox-inline" data-tip="Plate info slug, forma folios &amp; Spot CMYK values"><input type="checkbox" id="forma-mk-slug" checked /><span>Slug</span></label>
-                </div>
-                <div class="forma-row">
-                  <label class="num-field-inline forma-notes-wrap" data-tip="Written on every plate slug for the press operator (paper, GSM, quantity, ink notes)">
-                    <span class="num-field-inline-label">Notes</span>
-                    <input class="input input-xs forma-notes-input" id="forma-press-notes" type="text" placeholder="Press instructions (e.g. 80gsm Offset · Back-to-Back · 5000 pcs)" aria-label="Press instructions" />
-                  </label>
-                </div>
+              <div class="forma-row" id="forma-custom-inks" hidden>
+                <label class="cmyk-pill"><input type="checkbox" id="forma-ink-c" checked /><span class="cmyk-dot cmyk-c"></span><span>C</span></label>
+                <label class="cmyk-pill"><input type="checkbox" id="forma-ink-m" /><span class="cmyk-dot cmyk-m"></span><span>M</span></label>
+                <label class="cmyk-pill"><input type="checkbox" id="forma-ink-y" /><span class="cmyk-dot cmyk-y"></span><span>Y</span></label>
+                <label class="cmyk-pill"><input type="checkbox" id="forma-ink-k" checked /><span class="cmyk-dot cmyk-k"></span><span>K</span></label>
+              </div>
+              <div class="forma-row">
+                <select class="select" id="forma-color-pos" aria-label="Color boxes position" data-tip="Color boxes placement">
+                  <option value="bottom_left" selected>Box: Bot-Left</option>
+                  <option value="4corners">Box: 4 Corners</option>
+                  <option value="top_left">Box: Top-Left</option>
+                  <option value="bottom_right">Box: Bot-Right</option>
+                </select>
+                <select class="select" id="forma-marks-ink" aria-label="Marks registration ink" data-tip="Ink used for registration marks &amp; labels">
+                  <option value="auto" selected>Ink: Auto [Reg]</option>
+                  <option value="registration">Always [Reg]</option>
+                  <option value="k100">K100 Only</option>
+                </select>
+              </div>
+              <div class="forma-marks-grid">
+                <label class="checkbox-inline" data-tip="Center (+) junction mark"><input type="checkbox" id="forma-mk-center" checked /><span>Center +</span></label>
+                <label class="checkbox-inline" data-tip="Bottom-middle cut line + (+) mark"><input type="checkbox" id="forma-mk-botmid" checked /><span>Bot-Mid +</span></label>
+                <label class="checkbox-inline" data-tip="Forma X-A / Forma X-B horizontal labels"><input type="checkbox" id="forma-mk-label" checked /><span>Forma A/B</span></label>
+                <label class="checkbox-inline" data-tip="Vertical CMYK color boxes"><input type="checkbox" id="forma-mk-color" checked /><span>Color Box</span></label>
+                <label class="checkbox-inline" data-tip="Extra Top &amp; Left/Right middle ticks"><input type="checkbox" id="forma-mk-topside" /><span>Top/Side</span></label>
+                <label class="checkbox-inline" data-tip="Outer L-Bracket corner cut marks"><input type="checkbox" id="forma-mk-outer" /><span>Outer Cut</span></label>
+              </div>
+              <div class="forma-row">
+                <label class="num-field-inline forma-notes-wrap" data-tip="Press info printed below Forma X-A / Forma X-B">
+                  <span class="num-field-inline-label">Info</span>
+                  <input class="input input-xs forma-notes-input" id="forma-press-notes" type="text" placeholder="Press info / notes (e.g. 80gsm Offset · 5000 pcs)" aria-label="Press instructions" />
+                </label>
               </div>
             </div>
           </div>
 
-          <!-- RIGHT COLUMN: Persistent Live Interactive Sheet Preview -->
+          <!-- RIGHT COLUMN: Live Forma A | B Preview + Output + 2-Step / All-in-One Actions -->
           <div class="forma-right-col">
-            <div class="tool-group forma-sec-grid forma-preview-card" data-group-label="Live Sheet Preview">
+            <div class="tool-group forma-sec-grid forma-preview-card" data-group-label="Live Forma A | B Preview">
               <div class="forma-row forma-preview-toolbar">
                 <select class="select" id="forma-preview-index" aria-label="Preview Forma"></select>
-                <div class="tabs-align-seg" role="group" aria-label="Preview side">
-                  <button type="button" class="btn tabs-align-btn crn-scale-btn" data-forma-view="front" aria-pressed="true">Front</button>
-                  <button type="button" class="btn tabs-align-btn crn-scale-btn" data-forma-view="back" aria-pressed="false">Back</button>
-                  <button type="button" class="btn tabs-align-btn crn-scale-btn" data-forma-view="xray" aria-pressed="false">X-Ray</button>
-                </div>
+                <span class="swatch-tag" id="forma-summary">1 Forma · 16p</span>
               </div>
-              <div class="forma-preview-box forma-preview-tall" id="forma-preview-box"></div>
-              <div class="forma-slot-editor" id="forma-slot-editor" hidden>
-                <span class="swatch-tag" id="forma-slot-label">Slot</span>
-                <label class="num-field-inline"><span class="num-field-inline-label">Pg</span><input class="input input-num-xs" id="forma-slot-page" type="number" min="0" placeholder="Blk" /></label>
-                <select class="select" id="forma-slot-rot" aria-label="Slot rotation">
-                  <option value="0">0°</option>
-                  <option value="90">90°</option>
-                  <option value="180">180°</option>
-                  <option value="270">270°</option>
-                </select>
-                <button type="button" class="btn btn-outline btn-tabs-mini" id="btn-forma-slot-apply">Set</button>
-                <button type="button" class="btn btn-outline btn-tabs-mini" id="btn-forma-slot-reset">Reset</button>
-              </div>
+              <div class="forma-preview-box forma-preview-ctp" id="forma-preview-box"></div>
             </div>
-          </div>
-        </div>
 
-        <!-- PINNED FOOTER: Fit Readout + Actions -->
-        <div class="forma-row forma-footer-bar">
-          <div class="forma-footer-info">
-            <span class="forma-fit-badge" id="forma-fit-badge" data-fit="ok">FITS</span>
-            <span class="swatch-tag" id="forma-summary"></span>
-            <span class="swatch-tag" id="forma-progress"></span>
-          </div>
-          <div class="forma-footer-actions">
-            <button type="button" class="btn btn-outline" id="btn-forma-dummy" data-tip="Export A4 wireframe Folding Dummy PDF">Dummy PDF</button>
-            <button type="button" class="btn btn-outline" id="btn-forma-cancel" data-allow-busy="true" disabled>Cancel</button>
-            <button type="button" class="btn btn-outline btn-accent" id="btn-forma-generate" data-tip="Generate imposed CMYK press sheets in Illustrator">Impose</button>
+            <div class="tool-group forma-sec-grid" data-group-label="Save &amp; Run">
+              <div class="forma-row forma-folder-row">
+                <input class="input input-xs forma-folder-input" id="forma-save-folder" type="text" placeholder="Save folder (auto-asks if empty)" aria-label="Output folder" />
+                <button type="button" class="btn btn-outline" id="btn-forma-browse" data-tip="Choose folder to save Forma files">Browse</button>
+              </div>
+              <div class="forma-row">
+                <select class="select" id="forma-save-format" aria-label="Output format" data-tip="How to save each Forma">
+                  <option value="ai" selected>Save .ai Files</option>
+                  <option value="pdf">Save .pdf Files</option>
+                  <option value="both">Save .ai + .pdf</option>
+                  <option value="open">Keep Open (Preview)</option>
+                </select>
+                <label class="checkbox-inline" data-tip="Embed placed PDF pages (required for 1C Grayscale)"><input type="checkbox" id="forma-embed-pdf" checked /><span>Embed</span></label>
+                <label class="checkbox-inline" data-tip="Remove cyan Page Numbers layer when placing"><input type="checkbox" id="forma-remove-guides" checked /><span>Del #s</span></label>
+              </div>
+              <div class="forma-ctp-actions">
+                <button type="button" class="btn btn-outline" id="btn-forma-step1" data-tip="Step 1: Create individual page artboards + cyan Page Numbers + Marks">1. Setup Artboards</button>
+                <button type="button" class="btn btn-outline" id="btn-forma-step2" data-tip="Step 2: Place PDF/.ai onto the open Forma Setup document &amp; save all Formas">2. Place &amp; Save</button>
+              </div>
+              <div class="forma-row forma-run-row">
+                <button type="button" class="btn btn-outline btn-accent forma-btn-all" id="btn-forma-all" data-tip="Run Step 1 (Setup) + Step 2 (Place &amp; Save all Formas) in one click">All-in-One (Setup + Save)</button>
+                <button type="button" class="btn btn-outline" id="btn-forma-cancel" data-allow-busy="true" disabled>Cancel</button>
+              </div>
+              <span class="swatch-tag forma-progress-line" id="forma-progress"></span>
+            </div>
           </div>
         </div>
       </section>

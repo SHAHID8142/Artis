@@ -354,4 +354,43 @@ test("forma-presets.json, Folding Dummy PDF & Streaming PDF/EPS Inspector", func
   }
 });
 
+/* 11. Test Book CTP Maker 2x2 (8p -90/+90), 2x4 (16p 180/0), 1x2 (4p) LTR & RTL + Spacing */
+test("Book CTP Maker layouts (2x2 8p, 2x4 16p, 1x2 4p) LTR/RTL backup pairs & spacing", function () {
+  // 2x4 (16p) LTR exact Book_CTP_MAKER.jsx matrix + 52p magazine
+  var p16 = MathEngine.buildBookCtpPlan({
+    layout: "2x4", direction: "ltr",
+    trimWMm: 5.65 * 25.4, trimHMm: 8.65 * 25.4,
+    totalSourcePages: 52,
+    spineGapMm: 0, midGapHMm: 6, rowGapVMm: 4
+  });
+  assert.strictEqual(p16.pagesPerForma, 16);
+  assert.strictEqual(p16.totalFormas, 4);
+  assert.strictEqual(p16.blanksOnLastForma, 12);
+  assert.strictEqual(p16.orderedSlots.length, 16);
+  // Check exact Sheet A bottom row [4, 13, 16, 1] & top row [5, 12, 9, 8]
+  assert.deepStrictEqual(p16.sheetA.slots.map(function (s) { return s.slotPage; }), [5, 12, 9, 8, 4, 13, 16, 1]);
+  assert.deepStrictEqual(p16.sheetB.slots.map(function (s) { return s.slotPage; }), [7, 10, 11, 6, 2, 15, 14, 3]);
+  // Verify exact physical Front<->Back backup pairs on 2x4 and 2x2 (both LTR & RTL)
+  ["1x2", "2x2", "2x4"].forEach(function (lay) {
+    ["ltr", "rtl"].forEach(function (dir) {
+      var g = MathEngine.getBookCtpGrids(lay, dir);
+      for (var r = 0; r < g.rows; r++) {
+        for (var c = 0; c < g.cols; c++) {
+          var a = g.sheetA[r][c].p;
+          var b = g.sheetB[r][g.cols - 1 - c].p;
+          var pairA = Math.ceil(a / 2);
+          var pairB = Math.ceil(b / 2);
+          assert.strictEqual(pairA, pairB, lay + " " + dir + " backup mismatch: " + a + " vs " + b);
+          assert.notStrictEqual(a, b);
+        }
+      }
+    });
+  });
+  // Verify 2x2 landscape artboard dimensions (abW = origH, abH = origW)
+  var p8 = MathEngine.buildBookCtpPlan({ layout: "2x2", trimWMm: 5.5 * 25.4, trimHMm: 8.5 * 25.4, totalSourcePages: 32 });
+  assert.strictEqual(p8.landscapeSlots, true);
+  assert(Math.abs(p8.abW - 8.5 * 72) < 0.2 && Math.abs(p8.abH - 5.5 * 72) < 0.2, "2x2 artboards must be landscape");
+  assert.strictEqual(p8.totalFormas, 4);
+});
+
 console.log("\nALL " + passed + " FORMA MATH TESTS PASSED.");

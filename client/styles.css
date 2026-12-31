@@ -1601,38 +1601,20 @@ textarea {
   gap: 4px;
 }
 
-/* Redesigned 3-Step Forma Studio with Persistent Preview */
-.forma-studio-grid {
+/* Book CTP Maker Forma Studio (Clean Single-Screen 2-Column Layout) */
+.forma-ctp-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 295px;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   gap: 8px;
   align-items: stretch;
   width: 100%;
 }
-.forma-left-col {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
+.forma-left-col,
 .forma-right-col {
   display: flex;
   flex-direction: column;
-  min-width: 0;
-}
-.forma-step-bar {
-  width: 100%;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.forma-step-btn {
-  width: 100%;
-  justify-content: center;
-}
-.forma-step-pane {
-  display: flex;
-  flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 .forma-src-badge {
   font-family: var(--font-mono);
@@ -1640,52 +1622,30 @@ textarea {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 100%;
+  flex: 1 1 120px;
+  min-width: 0;
 }
-.forma-range-input {
-  width: 112px;
+.forma-job-wrap {
+  flex: 1 1 100px;
+  min-width: 0;
 }
-.forma-custom-rc {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.forma-fixed-sheet-box {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding-top: 4px;
-  border-top: 1px dashed var(--border-subtle);
-}
-.forma-space-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px 8px;
+.forma-job-input {
   width: 100%;
-}
-.forma-space-grid .num-field-inline {
-  width: 100%;
-  gap: 4px;
-}
-.forma-space-grid .num-field-inline .num-stepper {
   flex: 1 1 auto;
-  min-width: 62px;
 }
-.forma-space-grid .num-field-inline-label {
-  min-width: 34px;
-}
-.forma-quad-grid {
+.forma-space-4 {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
+  gap: 5px;
+  width: 100%;
 }
-.forma-color-note {
-  font-size: 10px;
-  line-height: 1.3;
+.forma-space-4 .num-field-inline {
+  width: 100%;
+  gap: 3px;
 }
-.forma-color-note[data-mode="k1"] {
-  color: var(--success);
-  font-weight: 600;
+.forma-space-4 .num-field-inline .num-stepper {
+  flex: 1 1 auto;
+  min-width: 52px;
 }
 .forma-notes-wrap {
   width: 100%;
@@ -1694,46 +1654,69 @@ textarea {
 .forma-notes-input {
   width: 100%;
   flex: 1 1 auto;
+  min-width: 0;
+}
+.forma-marks-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px 8px;
+  width: 100%;
+}
+.forma-folder-row {
+  flex-wrap: nowrap;
+  width: 100%;
+}
+.forma-folder-input {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
 }
 .forma-preview-card {
-  height: 100%;
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 .forma-preview-toolbar {
   justify-content: space-between;
   gap: 4px;
 }
-.forma-preview-tall {
-  flex: 1 1 210px;
-  min-height: 210px;
-  max-height: 260px;
+.forma-preview-ctp {
+  flex: 1 1 205px;
+  min-height: 195px;
+  max-height: 235px;
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
 }
-.forma-preview-tall .forma-preview-svg {
+.forma-preview-ctp .forma-preview-svg {
   width: 100%;
   height: 100%;
-  max-height: 250px;
+  max-height: 230px;
 }
-.forma-footer-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-top: 6px;
-  border-top: 1px solid var(--border-subtle);
+.forma-ctp-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
   width: 100%;
 }
-.forma-footer-info,
-.forma-footer-actions {
-  display: inline-flex;
-  align-items: center;
+.forma-ctp-actions .btn {
+  width: 100%;
+  justify-content: center;
+}
+.forma-run-row {
+  width: 100%;
   gap: 5px;
-  min-width: 0;
+}
+.forma-btn-all {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+.forma-progress-line {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  min-height: 13px;
 }
 
 @media (prefers-reduced-motion: reduce) {

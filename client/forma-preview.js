@@ -492,8 +492,260 @@
     return pdf;
   }
 
+  /* --------------------------------------------------------------------------
+   * 3. BOOK CTP MAKER LIVE PREVIEW (Side-by-Side Forma X-A | Forma X-B)
+   *    Matches exact Illustrator Book_CTP_MAKER layout & marks
+   * ------------------------------------------------------------------------ */
+  function renderBookCtpSvg(container, plan, opts) {
+    if (!container || !plan || !plan.sheetA || !plan.sheetB) return;
+    var o = opts || {};
+    var formaNum = Math.max(1, parseInt(o.formaNum, 10) || 1);
+    var marks = o.marks || {};
+    var colorOpts = o.colorOpts || { mode: "cmyk", channels: { c: true, m: true, y: true, k: true } };
+    var ns = "http://www.w3.org/2000/svg";
+
+    var padL = 48, padR = 48, padT = 40, padB = 115;
+    var minX = plan.sheetA.x - padL;
+    var maxX = plan.sheetB.x + plan.sheetB.w + padR;
+    var maxY = plan.sheetA.y + padT;
+    var minY = plan.sheetA.y - plan.sheetA.h - padB;
+    var vbW = maxX - minX;
+    var vbH = maxY - minY;
+
+    function sx(x) { return x - minX; }
+    function sy(y) { return maxY - y; }
+
+    var svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 " + vbW.toFixed(1) + " " + vbH.toFixed(1));
+    svg.setAttribute("class", "forma-preview-svg");
+    svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+
+    var swBase = Math.max(1.2, vbW * 0.0014);
+    var regStroke = (colorOpts.mode === "k1" || marks.marksInk === "k100") ? "#222" : "#111";
+
+    function addLine(x1, y1, x2, y2, stroke, width, dash) {
+      var l = document.createElementNS(ns, "line");
+      l.setAttribute("x1", x1.toFixed(1));
+      l.setAttribute("y1", y1.toFixed(1));
+      l.setAttribute("x2", x2.toFixed(1));
+      l.setAttribute("y2", y2.toFixed(1));
+      l.setAttribute("stroke", stroke || regStroke);
+      l.setAttribute("stroke-width", String(width || swBase));
+      if (dash) l.setAttribute("stroke-dasharray", dash);
+      svg.appendChild(l);
+    }
+
+    function addPlus(cx, cy, arm, stroke, width) {
+      addLine(cx - arm, cy, cx + arm, cy, stroke, width);
+      addLine(cx, cy - arm, cx, cy + arm, stroke, width);
+    }
+
+    // Active color boxes
+    var colorItems = [];
+    if (colorOpts.mode === "k1") {
+      colorItems = [{ l: "K", fill: "#111111" }];
+    } else if (colorOpts.mode === "custom" && colorOpts.channels) {
+      if (colorOpts.channels.c) colorItems.push({ l: "C", fill: "#00aeef" });
+      if (colorOpts.channels.m) colorItems.push({ l: "M", fill: "#ec008c" });
+      if (colorOpts.channels.y) colorItems.push({ l: "Y", fill: "#f5df00" });
+      if (colorOpts.channels.k) colorItems.push({ l: "K", fill: "#111111" });
+      if (!colorItems.length) colorItems = [{ l: "K", fill: "#111111" }];
+    } else if (colorOpts.mode === "auto" && o.detectedPlates) {
+      var dp = o.detectedPlates;
+      if (dp.c) colorItems.push({ l: "C", fill: "#00aeef" });
+      if (dp.m) colorItems.push({ l: "M", fill: "#ec008c" });
+      if (dp.y) colorItems.push({ l: "Y", fill: "#f5df00" });
+      if (dp.k) colorItems.push({ l: "K", fill: "#111111" });
+      if (!colorItems.length) {
+        colorItems = [
+          { l: "C", fill: "#00aeef" },
+          { l: "M", fill: "#ec008c" },
+          { l: "Y", fill: "#f5df00" },
+          { l: "K", fill: "#111111" }
+        ];
+      }
+    } else {
+      colorItems = [
+        { l: "C", fill: "#00aeef" },
+        { l: "M", fill: "#ec008c" },
+        { l: "Y", fill: "#f5df00" },
+        { l: "K", fill: "#111111" }
+      ];
+    }
+
+    var basePage = (plan.startPage - 1) + (formaNum - 1) * plan.pagesPerForma;
+
+    function drawSheet(sheet, labelText) {
+      // Subtle sheet backdrop
+      var sLeft = sx(sheet.x);
+      var sTop = sy(sheet.y);
+      var sRight = sLeft + sheet.w;
+      var sBot = sTop + sheet.h;
+      var midX = sLeft + sheet.w * 0.5;
+      var midY = sTop + sheet.h * 0.5;
+
+      var bg = document.createElementNS(ns, "rect");
+      bg.setAttribute("x", (sLeft - 3).toFixed(1));
+      bg.setAttribute("y", (sTop - 3).toFixed(1));
+      bg.setAttribute("width", (sheet.w + 6).toFixed(1));
+      bg.setAttribute("height", (sheet.h + 6).toFixed(1));
+      bg.setAttribute("fill", "rgba(128,128,128,0.06)");
+      bg.setAttribute("stroke", "none");
+      svg.appendChild(bg);
+
+      // Draw individual artboard slots
+      for (var i = 0; i < sheet.slots.length; i++) {
+        var sl = sheet.slots[i];
+        var rx = sx(sl.x);
+        var ry = sy(sl.y);
+        var actualPg = basePage + sl.slotPage;
+        var isBlank = (actualPg > plan.endPage);
+
+        var rect = document.createElementNS(ns, "rect");
+        rect.setAttribute("x", rx.toFixed(1));
+        rect.setAttribute("y", ry.toFixed(1));
+        rect.setAttribute("width", sl.w.toFixed(1));
+        rect.setAttribute("height", sl.h.toFixed(1));
+        rect.setAttribute("fill", isBlank ? "#ececeb" : "#ffffff");
+        rect.setAttribute("stroke", "#2a2a2a");
+        rect.setAttribute("stroke-width", String(swBase * 0.95));
+        svg.appendChild(rect);
+
+        // Page number + head indicator rotated to match Illustrator (SVG CW = -Illustrator CCW)
+        var cx = rx + sl.w * 0.5;
+        var cy = ry + sl.h * 0.5;
+        var gTxt = document.createElementNS(ns, "g");
+        if (sl.rot) {
+          gTxt.setAttribute("transform", "rotate(" + (-sl.rot) + " " + cx.toFixed(1) + " " + cy.toFixed(1) + ")");
+        }
+        var fSz = Math.max(24, Math.min(sl.w, sl.h) * 0.28);
+        var txt = document.createElementNS(ns, "text");
+        txt.setAttribute("x", cx.toFixed(1));
+        txt.setAttribute("y", cy.toFixed(1));
+        txt.setAttribute("text-anchor", "middle");
+        txt.setAttribute("dominant-baseline", "central");
+        txt.setAttribute("font-family", "sans-serif");
+        txt.setAttribute("font-weight", "700");
+        txt.setAttribute("font-size", fSz.toFixed(1));
+        txt.setAttribute("fill", isBlank ? "#999" : "#0088cc");
+        txt.textContent = isBlank ? "–" : String(actualPg);
+        gTxt.appendChild(txt);
+
+        // Tiny head-bar indicator at top of page (before rotation)
+        var headBar = document.createElementNS(ns, "line");
+        var hbW = Math.min(sl.w, sl.h) * 0.24;
+        var hbY = cy - Math.min(sl.w, sl.h) * 0.34;
+        headBar.setAttribute("x1", (cx - hbW).toFixed(1));
+        headBar.setAttribute("y1", hbY.toFixed(1));
+        headBar.setAttribute("x2", (cx + hbW).toFixed(1));
+        headBar.setAttribute("y2", hbY.toFixed(1));
+        headBar.setAttribute("stroke", isBlank ? "#bbb" : "#f26711");
+        headBar.setAttribute("stroke-width", String(Math.max(2.2, swBase * 2)));
+        headBar.setAttribute("stroke-linecap", "round");
+        gTxt.appendChild(headBar);
+        svg.appendChild(gTxt);
+      }
+
+      if (marks.enabled === false) return;
+
+      var arm = Math.max(12, vbW * 0.0085);
+      var mLen = Math.max(14, vbW * 0.011);
+      var mOff = Math.max(6, vbW * 0.004);
+
+      // Center (+)
+      if (marks.centerPlus !== false) {
+        addPlus(midX, midY, arm, "#d35400", swBase * 1.8);
+      }
+
+      // Bottom-Middle cut + (+)
+      var lblY = sBot + mOff + 42;
+      if (marks.bottomMid !== false) {
+        addLine(midX, sBot + mOff, midX, sBot + mOff + mLen, regStroke, swBase * 1.1);
+        var pY = sBot + mOff + mLen + arm * 1.1;
+        addPlus(midX, pY, arm * 0.9, "#d35400", swBase * 1.7);
+        lblY = pY + arm + 42;
+      }
+
+      // Optional Top/Side Mid
+      if (marks.topSideMid) {
+        addLine(midX, sTop - mOff, midX, sTop - mOff - mLen, regStroke, swBase * 1.1);
+        addPlus(midX, sTop - mOff - mLen - arm * 0.7, arm * 0.7, "#d35400", swBase * 1.4);
+        addLine(sLeft - mOff, midY, sLeft - mOff - mLen, midY, regStroke, swBase * 1.1);
+        addLine(sRight + mOff, midY, sRight + mOff + mLen, midY, regStroke, swBase * 1.1);
+      }
+
+      // Optional Outer L-Brackets
+      if (marks.outerCuts) {
+        var cg = mOff * 1.2, cl = mLen;
+        addLine(sLeft - cg - cl, sTop - cg, sLeft - cg, sTop - cg, regStroke, swBase);
+        addLine(sLeft - cg, sTop - cg - cl, sLeft - cg, sTop - cg, regStroke, swBase);
+        addLine(sRight + cg, sTop - cg, sRight + cg + cl, sTop - cg, regStroke, swBase);
+        addLine(sRight + cg, sTop - cg - cl, sRight + cg, sTop - cg, regStroke, swBase);
+        addLine(sLeft - cg - cl, sBot + cg, sLeft - cg, sBot + cg, regStroke, swBase);
+        addLine(sLeft - cg, sBot + cg, sLeft - cg, sBot + cg + cl, regStroke, swBase);
+        addLine(sRight + cg, sBot + cg, sRight + cg + cl, sBot + cg, regStroke, swBase);
+        addLine(sRight + cg, sBot + cg, sRight + cg, sBot + cg + cl, regStroke, swBase);
+      }
+
+      // Forma X-A / X-B label
+      if (marks.formaLabel !== false) {
+        var lbl = document.createElementNS(ns, "text");
+        var lSz = Math.max(26, vbW * 0.02);
+        lbl.setAttribute("x", midX.toFixed(1));
+        lbl.setAttribute("y", lblY.toFixed(1));
+        lbl.setAttribute("text-anchor", "middle");
+        lbl.setAttribute("font-family", "sans-serif");
+        lbl.setAttribute("font-weight", "700");
+        lbl.setAttribute("font-size", lSz.toFixed(1));
+        lbl.setAttribute("fill", regStroke);
+        lbl.textContent = labelText;
+        svg.appendChild(lbl);
+      }
+
+      // Vertical Color Boxes
+      if (marks.colorBoxes !== false && colorItems.length > 0) {
+        var bSz = Math.max(18, Math.min(28, vbW * 0.012));
+        var bGap = bSz * 0.16;
+        var pos = marks.colorPos || "bottom_left";
+        var stackH = colorItems.length * bSz + Math.max(0, colorItems.length - 1) * bGap;
+
+        var drawStack = function (bx, bBottomY) {
+          for (var ci = 0; ci < colorItems.length; ci++) {
+            var by = bBottomY - (ci + 1) * bSz - ci * bGap;
+            var br = document.createElementNS(ns, "rect");
+            br.setAttribute("x", bx.toFixed(1));
+            br.setAttribute("y", by.toFixed(1));
+            br.setAttribute("width", bSz.toFixed(1));
+            br.setAttribute("height", bSz.toFixed(1));
+            br.setAttribute("fill", colorItems[ci].fill);
+            br.setAttribute("stroke", regStroke);
+            br.setAttribute("stroke-width", String(swBase * 0.8));
+            svg.appendChild(br);
+          }
+        };
+
+        var lx = sLeft - bSz - 8;
+        var rx = sRight + 8;
+        if (pos === "bottom_left" || pos === "4corners") drawStack(lx, sBot - 8);
+        if (pos === "top_left" || pos === "4corners") drawStack(lx, sTop + stackH + 8);
+        if (pos === "4corners") {
+          drawStack(rx, sBot - 8);
+          drawStack(rx, sTop + stackH + 8);
+        }
+        if (pos === "bottom_right") drawStack(rx, sBot - 8);
+      }
+    }
+
+    drawSheet(plan.sheetA, "Forma " + formaNum + "-A");
+    drawSheet(plan.sheetB, "Forma " + formaNum + "-B");
+
+    container.innerHTML = "";
+    container.appendChild(svg);
+  }
+
   return {
     renderFormaSvg: renderFormaSvg,
+    renderBookCtpSvg: renderBookCtpSvg,
     generateFoldingDummyPdf: generateFoldingDummyPdf
   };
 });

@@ -803,6 +803,188 @@
     };
   }
 
+  /* --------------------------------------------------------------------------
+   * 5. BOOK CTP MAKER LAYOUT ENGINE (Matches Book_CTP_MAKER.jsx 2x2 / 2x4 / 1x2)
+   *    - Individual page artboards arranged as Sheet A (Forma X-A) & Sheet B (Forma X-B)
+   *    - 2x2 (8p):  Landscape artboards (abW=origH, abH=origW), left col -90°, right col +90°
+   *    - 2x4 (16p): Portrait artboards (abW=origW, abH=origH), top row 180°, bottom row 0°
+   *    - 1x2 (4p):  Portrait artboards (abW=origW, abH=origH), upright 0°
+   * ------------------------------------------------------------------------ */
+  function getBookCtpGrids(layoutKey, direction) {
+    var rtl = (direction === "rtl");
+    var rows, cols, pagesPerForma, landscapeSlots, sheetA, sheetB;
+
+    if (layoutKey === "2x2") {
+      rows = 2; cols = 2; pagesPerForma = 8; landscapeSlots = true;
+      sheetA = [
+        [ { p: 8, rot: -90 }, { p: 5, rot: 90 } ],
+        [ { p: 1, rot: -90 }, { p: 4, rot: 90 } ]
+      ];
+      sheetB = [
+        [ { p: 6, rot: -90 }, { p: 7, rot: 90 } ],
+        [ { p: 3, rot: -90 }, { p: 2, rot: 90 } ]
+      ];
+    } else if (layoutKey === "1x2") {
+      rows = 1; cols = 2; pagesPerForma = 4; landscapeSlots = false;
+      sheetA = [ [ { p: 4, rot: 0 }, { p: 1, rot: 0 } ] ];
+      sheetB = [ [ { p: 2, rot: 0 }, { p: 3, rot: 0 } ] ];
+    } else {
+      // Default 2x4 (16-Page)
+      rows = 2; cols = 4; pagesPerForma = 16; landscapeSlots = false;
+      sheetA = [
+        [ { p: 5, rot: 180 }, { p: 12, rot: 180 }, { p: 9,  rot: 180 }, { p: 8, rot: 180 } ],
+        [ { p: 4, rot: 0   }, { p: 13, rot: 0   }, { p: 16, rot: 0   }, { p: 1, rot: 0   } ]
+      ];
+      sheetB = [
+        [ { p: 7, rot: 180 }, { p: 10, rot: 180 }, { p: 11, rot: 180 }, { p: 6, rot: 180 } ],
+        [ { p: 2, rot: 0   }, { p: 15, rot: 0   }, { p: 14, rot: 0   }, { p: 3, rot: 0   } ]
+      ];
+    }
+
+    if (rtl) {
+      var flipGrid = function (g) {
+        var out = [];
+        for (var r = 0; r < g.length; r++) {
+          var nr = [];
+          for (var c = g[r].length - 1; c >= 0; c--) {
+            var cell = g[r][c];
+            var rot = cell.rot;
+            if (landscapeSlots && (rot === 90 || rot === -90)) rot = -rot;
+            nr.push({ p: cell.p, rot: rot });
+          }
+          out.push(nr);
+        }
+        return out;
+      };
+      sheetA = flipGrid(sheetA);
+      sheetB = flipGrid(sheetB);
+    }
+
+    return {
+      layoutKey: layoutKey === "2x2" ? "2x2" : (layoutKey === "1x2" ? "1x2" : "2x4"),
+      rows: rows,
+      cols: cols,
+      pagesPerForma: pagesPerForma,
+      landscapeSlots: landscapeSlots,
+      sheetA: sheetA,
+      sheetB: sheetB
+    };
+  }
+
+  function buildBookCtpPlan(cfg) {
+    var o = cfg || {};
+    var g = getBookCtpGrids(o.layout || "2x4", o.direction || "ltr");
+    var origWPt = Math.max(18, mmToPt(o.trimWMm || (5.5 * 25.4)));
+    var origHPt = Math.max(18, mmToPt(o.trimHMm || (8.5 * 25.4)));
+    var abW = g.landscapeSlots ? origHPt : origWPt;
+    var abH = g.landscapeSlots ? origWPt : origHPt;
+
+    var spineGapPt = Math.max(0, mmToPt(o.spineGapMm || 0));
+    var midGapHPt  = Math.max(0, mmToPt(o.midGapHMm || 0));
+    var rowGapVPt  = Math.max(0, mmToPt(o.rowGapVMm || 0));
+    var sheetGapPt = Math.max(12, mmToPt(o.sheetGapMm != null ? o.sheetGapMm : (95 * 25.4 / 72)));
+
+    // Column gaps inside one sheet (A or B)
+    var colGaps = [];
+    for (var c = 0; c < g.cols - 1; c++) {
+      if (g.cols === 4) {
+        // c=0 (col0|col1): spine, c=1 (col1|col2): middle cut, c=2 (col2|col3): spine
+        colGaps.push((c === 1) ? midGapHPt : spineGapPt);
+      } else {
+        // 2x2 or 1x2: single horizontal gap between col 0 & col 1
+        colGaps.push(g.landscapeSlots ? midGapHPt : spineGapPt);
+      }
+    }
+    var rowGaps = [];
+    for (var r = 0; r < g.rows - 1; r++) {
+      rowGaps.push(g.landscapeSlots ? Math.max(rowGapVPt, spineGapPt) : rowGapVPt);
+    }
+
+    var sheetW = g.cols * abW;
+    for (var cg = 0; cg < colGaps.length; cg++) sheetW += colGaps[cg];
+    var sheetH = g.rows * abH;
+    for (var rg = 0; rg < rowGaps.length; rg++) sheetH += rowGaps[rg];
+
+    var totalW = sheetW * 2 + sheetGapPt;
+    // Center horizontally & vertically around (0, 0) in Illustrator Y-up coordinates
+    var sheetAX = round2(-totalW * 0.5);
+    var sheetBX = round2(sheetAX + sheetW + sheetGapPt);
+    var topY = round2(sheetH * 0.5);
+
+    var slotsByPage = {};
+    function placeGrid(gridData, startX, sideName) {
+      var list = [];
+      for (var rr = 0; rr < g.rows; rr++) {
+        var yOff = 0;
+        for (var r0 = 0; r0 < rr; r0++) yOff += abH + rowGaps[r0];
+        var yTop = round2(topY - yOff);
+        for (var cc = 0; cc < g.cols; cc++) {
+          var xOff = 0;
+          for (var c0 = 0; c0 < cc; c0++) xOff += abW + colGaps[c0];
+          var xLeft = round2(startX + xOff);
+          var cell = gridData[rr][cc];
+          var item = {
+            slotPage: cell.p,
+            rot: cell.rot,
+            side: sideName,
+            row: rr,
+            col: cc,
+            x: xLeft,
+            y: yTop,
+            w: round2(abW),
+            h: round2(abH)
+          };
+          slotsByPage[cell.p] = item;
+          list.push(item);
+        }
+      }
+      return list;
+    }
+
+    var slotsA = placeGrid(g.sheetA, sheetAX, "A");
+    var slotsB = placeGrid(g.sheetB, sheetBX, "B");
+
+    var orderedSlots = [];
+    for (var p = 1; p <= g.pagesPerForma; p++) {
+      orderedSlots.push(slotsByPage[p]);
+    }
+
+    var totalSourcePages = Math.max(1, parseInt(o.totalSourcePages, 10) || g.pagesPerForma);
+    var startPage = Math.max(1, parseInt(o.startPage, 10) || 1);
+    var endPage = Math.min(totalSourcePages, parseInt(o.endPage, 10) || totalSourcePages);
+    if (endPage < startPage) endPage = startPage;
+    var activePageCount = endPage - startPage + 1;
+    var totalFormas = Math.ceil(activePageCount / g.pagesPerForma);
+
+    return {
+      layout: g.layoutKey,
+      direction: o.direction === "rtl" ? "rtl" : "ltr",
+      rows: g.rows,
+      cols: g.cols,
+      pagesPerForma: g.pagesPerForma,
+      landscapeSlots: g.landscapeSlots,
+      origWPt: round2(origWPt),
+      origHPt: round2(origHPt),
+      abW: round2(abW),
+      abH: round2(abH),
+      sheetW: round2(sheetW),
+      sheetH: round2(sheetH),
+      sheetGapPt: round2(sheetGapPt),
+      totalW: round2(totalW),
+      colGaps: colGaps,
+      rowGaps: rowGaps,
+      sheetA: { x: sheetAX, y: topY, w: round2(sheetW), h: round2(sheetH), slots: slotsA },
+      sheetB: { x: sheetBX, y: topY, w: round2(sheetW), h: round2(sheetH), slots: slotsB },
+      orderedSlots: orderedSlots,
+      totalSourcePages: totalSourcePages,
+      startPage: startPage,
+      endPage: endPage,
+      activePageCount: activePageCount,
+      totalFormas: totalFormas,
+      blanksOnLastForma: totalFormas * g.pagesPerForma - activePageCount
+    };
+  }
+
   return {
     PT_PER_INCH: PT_PER_INCH,
     PT_PER_MM: PT_PER_MM,
@@ -812,6 +994,8 @@
     ptToMm: ptToMm,
     ptToIn: ptToIn,
     unfoldSignature: unfoldSignature,
-    computeImpositionPlan: computeImpositionPlan
+    computeImpositionPlan: computeImpositionPlan,
+    getBookCtpGrids: getBookCtpGrids,
+    buildBookCtpPlan: buildBookCtpPlan
   };
 });

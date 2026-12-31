@@ -86,6 +86,7 @@
       }
 
       return {
+        ok: true,
         format: "eps",
         fileSizeMB: Math.round((st.size / 1048576) * 10) / 10,
         pageCount: pageCount,
@@ -470,6 +471,7 @@
       }
 
       return {
+        ok: true,
         format: "pdf",
         fileSizeMB: Math.round((fileSize / 1048576) * 10) / 10,
         pageCount: Math.max(1, pageCount || samplePageBoxes.length || 1),
