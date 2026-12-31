@@ -494,26 +494,51 @@
       toast.appendChild(actBtn);
     }
 
+    var closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "toast-close-btn";
+    closeBtn.tabIndex = -1;
+    closeBtn.setAttribute("aria-label", "Dismiss notification");
+    closeBtn.textContent = "×";
+    closeBtn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      dismissToastNow(toast);
+    });
+    toast.appendChild(closeBtn);
+
+    toast.addEventListener("click", function () {
+      dismissToastNow(toast);
+    });
     toast.addEventListener("mouseenter", function () {
       if (toast._timer) clearTimeout(toast._timer);
     });
     toast.addEventListener("mouseleave", function () {
-      scheduleToastDismiss(toast, message);
+      scheduleToastDismiss(toast, message, !!(actionLabel || (warnings && warnings.length)));
     });
 
     toastStack.appendChild(toast);
     scheduleToastDismiss(toast, message, !!(actionLabel || (warnings && warnings.length)));
   }
 
+  function dismissToastNow(toast) {
+    if (!toast || toast._leaving) return;
+    toast._leaving = true;
+    if (toast._timer) clearTimeout(toast._timer);
+    toast.classList.add("is-leaving");
+    setTimeout(function () {
+      if (toast.parentNode) toast.parentNode.removeChild(toast);
+    }, 160);
+  }
+
   function scheduleToastDismiss(toast, message, keepLonger) {
     var words = String(message).split(/\s+/).length;
-    var ms = (keepLonger ? 7000 : 4000) + Math.ceil(words / 10) * 1000;
+    var ms = (keepLonger ? 5500 : 2800) + Math.min(3000, Math.ceil(words / 10) * 600);
     toast._timer = setTimeout(function () {
       if (document.hidden) {
         scheduleToastDismiss(toast, message, keepLonger);
         return;
       }
-      if (toast.parentNode) toast.parentNode.removeChild(toast);
+      dismissToastNow(toast);
     }, ms);
   }
 

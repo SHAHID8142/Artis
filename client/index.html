@@ -17,21 +17,6 @@
 </head>
 <body data-window="main">
   <div class="native-shell">
-    <!-- Clean Minimal Header Strip (Brand + Live Toast + Theme) -->
-    <header class="native-tab-strip main-header-strip">
-      <span class="brand-mini" aria-label="Artis" data-tip="Artis v2.1.0">
-        <svg class="brand-mark-svg" viewBox="0 0 36 36" role="img" aria-label="Artis">
-          <path d="M2 34 L12.5 4.5 C13.3 2.3 15.1 1 17.2 1 C19.3 1 21.1 2.3 21.9 4.5 L32.5 34 L25.6 34 L17.2 9.5 L8.8 34 Z" fill="currentColor"/>
-          <path d="M1.5 34 C9.5 23.5 21 19 33.5 18.2 C23 21.5 14 27 8.5 34 Z" fill="#f26711"/>
-        </svg>
-        <span class="brand-word">Artis</span>
-      </span>
-
-      <div id="artis-toast-stack" class="toast-stack main-toast-stack" role="status" aria-live="polite"></div>
-
-      <button type="button" class="theme-btn" id="btn-theme-mode" title="Theme (Auto / Dark / Light)">Auto</button>
-    </header>
-
     <main class="strip-body">
       <!-- SINGLE CLEAN TOOLBAR (Daily Quick Tools + Floating Studio Launchers) -->
       <section class="tab-panel" id="panel-quick" role="region" aria-label="Artis Toolbar">
@@ -264,6 +249,7 @@
     </main>
   </div>
 
+  <div id="artis-toast-stack" class="toast-stack toast-floating" role="status" aria-live="polite"></div>
   <div id="artis-dropdown-layer" class="dropdown-layer"></div>
   <div id="artis-tooltip" class="artis-tooltip" role="tooltip" aria-hidden="true"></div>
   <script src="CSInterface.js"></script>
