@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<ExtensionManifest Version="6.0" ExtensionBundleId="com.shahid.artis" ExtensionBundleVersion="2.0.0" ExtensionBundleName="Artis" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<ExtensionManifest Version="6.0" ExtensionBundleId="com.shahid.artis" ExtensionBundleVersion="2.1.0" ExtensionBundleName="Artis" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <ExtensionList>
-    <Extension Id="com.shahid.artis.panel" Version="2.0.0" />
+    <Extension Id="com.shahid.artis.panel" Version="2.1.0" />
+    <Extension Id="com.shahid.artis.popup" Version="2.1.0" />
   </ExtensionList>
   <ExecutionEnvironment>
     <HostList>
@@ -34,16 +35,49 @@
           <Menu>Artis</Menu>
           <Geometry>
             <Size>
-              <Height>112</Height>
-              <Width>960</Width>
+              <Height>84</Height>
+              <Width>1040</Width>
             </Size>
             <MinSize>
-              <Height>64</Height>
+              <Height>58</Height>
               <Width>220</Width>
             </MinSize>
             <MaxSize>
               <Height>800</Height>
               <Width>2400</Width>
+            </MaxSize>
+          </Geometry>
+        </UI>
+      </DispatchInfo>
+    </Extension>
+
+    <Extension Id="com.shahid.artis.popup">
+      <DispatchInfo>
+        <Resources>
+          <MainPath>./client/popup.html</MainPath>
+          <ScriptPath>./host/index.jsx</ScriptPath>
+          <CEFCommandLine>
+            <Parameter>--enable-nodejs</Parameter>
+            <Parameter>--mixed-context</Parameter>
+          </CEFCommandLine>
+        </Resources>
+        <Lifecycle>
+          <AutoVisible>false</AutoVisible>
+        </Lifecycle>
+        <UI>
+          <Type>Modeless</Type>
+          <Geometry>
+            <Size>
+              <Height>420</Height>
+              <Width>600</Width>
+            </Size>
+            <MinSize>
+              <Height>180</Height>
+              <Width>340</Width>
+            </MinSize>
+            <MaxSize>
+              <Height>920</Height>
+              <Width>1280</Width>
             </MaxSize>
           </Geometry>
         </UI>

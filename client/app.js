@@ -1,6 +1,7 @@
 (function () {
   /* Feature Toggles: set any tool to false to disable & hide it cleanly */
   var ARTIS_FEATURES = {
+    tabsManager: true,
     printProfileSwitcher: true,
     clientProofGenerator: true,
     prepressPreflight: true,
@@ -12,6 +13,29 @@
     cmykAssets: true,
     collectLinks: true
   };
+
+  var windowRole = (document.body && document.body.getAttribute("data-window")) || "main";
+  var isPopupWindow = (windowRole === "popup");
+
+  var POPUP_EXT_ID = "com.shahid.artis.popup";
+  var EVT_OPEN_TOOL = "com.shahid.artis.openTool";
+  var EVT_CLOSE_POPUP = "com.shahid.artis.closePopup";
+  var EVT_POPUP_STATE = "com.shahid.artis.popupState";
+  var EVT_THEME_SYNC = "com.shahid.artis.themeChanged";
+
+  var POPUP_META = {
+    tabs:          { title: "Artis — Tab Stops",     w: 610, h: 495 },
+    corners:       { title: "Artis — Corners",       w: 500, h: 250 },
+    prep:          { title: "Artis — Prep & Layers", w: 470, h: 190 },
+    print:         { title: "Artis — Print",         w: 640, h: 380 },
+    registrations: { title: "Artis — Registrations", w: 690, h: 550 },
+    forma:         { title: "Artis — Forma Setting", w: 740, h: 575 },
+    color:         { title: "Artis — Color & CMYK",  w: 660, h: 390 }
+  };
+
+  var activePopupTool = null;
+  var previewPopupRef = null;
+  var toggleCloseFallbackTimer = null;
 
   var cs = new CSInterface();
   var isWindows = /win/i.test((cs.getOSInformation && cs.getOSInformation()) || navigator.platform || navigator.userAgent || "");
@@ -101,6 +125,108 @@
   var lockPropBtn = document.getElementById("btn-lock-proportions");
   var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
   var panels = Array.prototype.slice.call(document.querySelectorAll('[role="tabpanel"]'));
+  var launcherBtns = Array.prototype.slice.call(document.querySelectorAll("[data-open-popup]"));
+  var popupCloseBtn = document.getElementById("btn-popup-close");
+
+  function dispatchCepEvent(type, payloadObj) {
+    if (!cs.isInCEP() || typeof CSEvent === "undefined") return;
+    try {
+      var evt = new CSEvent(type, "APPLICATION");
+      evt.data = JSON.stringify(payloadObj || {});
+      cs.dispatchEvent(evt);
+    } catch (e) {}
+  }
+
+  function parseEventData(evt) {
+    if (!evt) return {};
+    if (typeof evt.data === "object" && evt.data !== null) return evt.data;
+    try { return JSON.parse(String(evt.data || "{}")); } catch (e) { return {}; }
+  }
+
+  function syncLauncherHighlight(toolKey) {
+    activePopupTool = toolKey || null;
+    launcherBtns.forEach(function (b) {
+      var k = b.getAttribute("data-open-popup");
+      var on = !!(activePopupTool && k === activePopupTool);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.classList.toggle("is-popup-open", on);
+    });
+  }
+
+  function openPopupTool(toolKey) {
+    var key = POPUP_META[toolKey] ? toolKey : "tabs";
+    if (toggleCloseFallbackTimer) {
+      clearTimeout(toggleCloseFallbackTimer);
+      toggleCloseFallbackTimer = null;
+    }
+
+    if (!isPopupWindow && activePopupTool === key) {
+      // Ask live popup to close; if it was already closed via OS X button, reopen after 90ms
+      if (cs.isInCEP()) {
+        dispatchCepEvent(EVT_CLOSE_POPUP, { tool: key });
+        toggleCloseFallbackTimer = setTimeout(function () {
+          toggleCloseFallbackTimer = null;
+          try { localStorage.setItem("artis_popup_tool", key); } catch (e) {}
+          syncLauncherHighlight(key);
+          dispatchCepEvent(EVT_OPEN_TOOL, { tool: key });
+          cs.requestOpenExtension(POPUP_EXT_ID, "");
+        }, 90);
+      } else if (previewPopupRef && !previewPopupRef.closed) {
+        syncLauncherHighlight(null);
+        previewPopupRef.close();
+      } else {
+        syncLauncherHighlight(null);
+        openPopupTool(key);
+      }
+      return;
+    }
+
+    try { localStorage.setItem("artis_popup_tool", key); } catch (e) {}
+    if (isPopupWindow) {
+      switchPopupTool(key);
+      return;
+    }
+
+    syncLauncherHighlight(key);
+    if (cs.isInCEP()) {
+      dispatchCepEvent(EVT_OPEN_TOOL, { tool: key });
+      cs.requestOpenExtension(POPUP_EXT_ID, "");
+    } else {
+      var meta = POPUP_META[key];
+      var feats = "width=" + meta.w + ",height=" + meta.h + ",resizable=yes,scrollbars=yes";
+      previewPopupRef = window.open("popup.html?tool=" + encodeURIComponent(key), "artis_studio_popup", feats);
+      if (previewPopupRef) {
+        try { previewPopupRef.focus(); } catch (ef) {}
+      }
+    }
+  }
+
+  function switchPopupTool(toolKey) {
+    if (!isPopupWindow) return;
+    var key = POPUP_META[toolKey] ? toolKey : "tabs";
+    var targetTab = document.getElementById("tab-" + key);
+    if (!targetTab || targetTab.hidden) {
+      targetTab = tabs.filter(function (t) { return !t.hidden; })[0] || null;
+      if (targetTab) key = targetTab.getAttribute("data-popup-key") || key;
+    }
+    if (targetTab) {
+      activateTab(targetTab, true);
+    }
+    var meta = POPUP_META[key] || { title: "Artis Studio", w: 600, h: 420 };
+    cs.setWindowTitle(meta.title);
+    if (cs.isInCEP()) {
+      cs.resizeContent(meta.w, meta.h);
+    }
+    try { localStorage.setItem("artis_popup_tool", key); } catch (e) {}
+    dispatchCepEvent(EVT_POPUP_STATE, { open: true, tool: key });
+  }
+
+  function closePopupWindow() {
+    if (!isPopupWindow) return;
+    dispatchCepEvent(EVT_POPUP_STATE, { open: false, tool: null });
+    scheduleReturnHostFocus(20);
+    cs.closeExtension();
+  }
 
   /* Color Limiter & CMYK Elements */
   var btnScanColors = document.getElementById("btn-scan-colors");
@@ -386,6 +512,7 @@
       var next = order[(order.indexOf(current) + 1) % order.length];
       try { localStorage.setItem("artis_theme_mode", next); } catch (e) {}
       applyTheme();
+      dispatchCepEvent(EVT_THEME_SYNC, { mode: next });
     });
   }
 
@@ -402,6 +529,18 @@
     }
     if (tab.id === "tab-quick") refreshDocumentUnits();
     if (tab.id === "tab-color") scanColors();
+    if (tab.id === "tab-tabs" && typeof window.ArtisTabsRefresh === "function") {
+      window.ArtisTabsRefresh();
+    }
+    if (isPopupWindow) {
+      var pKey = tab.getAttribute("data-popup-key");
+      if (pKey && POPUP_META[pKey]) {
+        cs.setWindowTitle(POPUP_META[pKey].title);
+        if (cs.isInCEP()) cs.resizeContent(POPUP_META[pKey].w, POPUP_META[pKey].h);
+        try { localStorage.setItem("artis_popup_tool", pKey); } catch (ep) {}
+        dispatchCepEvent(EVT_POPUP_STATE, { open: true, tool: pKey });
+      }
+    }
   }
 
   tabs.forEach(function (tab) {
@@ -409,6 +548,17 @@
       activateTab(tab);
     });
   });
+
+  launcherBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var toolKey = btn.getAttribute("data-open-popup");
+      if (toolKey) openPopupTool(toolKey);
+    });
+  });
+
+  if (popupCloseBtn) {
+    popupCloseBtn.addEventListener("click", closePopupWindow);
+  }
 
   function refreshDocumentUnits() {
     if (!cs.isInCEP() || !spacingGapInput) return;
@@ -449,6 +599,7 @@
    * 4. COLOR LIMITER & CMYK CHANNELS
    * ====================================================================== */
   function scanColors() {
+    if (!colorChipsList) return;
     if (!cs.isInCEP()) {
       if (colorScanScope) colorScanScope.textContent = "preview";
       return;
@@ -706,6 +857,10 @@
     if ((e.key === "Enter" || e.key === "Escape") && isTextEditable(document.activeElement)) {
       document.activeElement.blur();
       scheduleReturnHostFocus(20);
+      return;
+    }
+    if (e.key === "Escape" && isPopupWindow && !openDropdownState && !isTextEditable(document.activeElement)) {
+      closePopupWindow();
     }
   }, true);
 
@@ -1050,24 +1205,29 @@
   /* ========================================================================
    * 9. REUSABLE CLICK-AND-HOLD NUMERIC STEPPER (▲ / ▼)
    * ====================================================================== */
-  function initNumericSteppers() {
-    var activeDelayTimer = null;
-    var activeRepeatTimer = null;
-    var activeAccelTimer = null;
-    var activeBtn = null;
+  var stepperDelayTimer = null;
+  var stepperRepeatTimer = null;
+  var stepperAccelTimer = null;
+  var stepperActiveBtn = null;
+  var stepperGlobalsBound = false;
 
-    function stopHold() {
-      if (activeDelayTimer) { clearTimeout(activeDelayTimer); activeDelayTimer = null; }
-      if (activeRepeatTimer) { clearInterval(activeRepeatTimer); activeRepeatTimer = null; }
-      if (activeAccelTimer) { clearTimeout(activeAccelTimer); activeAccelTimer = null; }
-      if (activeBtn) { activeBtn.blur(); activeBtn = null; }
+  function stopStepperHold() {
+    if (stepperDelayTimer) { clearTimeout(stepperDelayTimer); stepperDelayTimer = null; }
+    if (stepperRepeatTimer) { clearInterval(stepperRepeatTimer); stepperRepeatTimer = null; }
+    if (stepperAccelTimer) { clearTimeout(stepperAccelTimer); stepperAccelTimer = null; }
+    if (stepperActiveBtn) { stepperActiveBtn.blur(); stepperActiveBtn = null; }
+  }
+
+  function enhanceNumericSteppers(rootEl) {
+    if (!stepperGlobalsBound) {
+      stepperGlobalsBound = true;
+      window.addEventListener("mouseup", stopStepperHold);
+      document.addEventListener("mouseup", stopStepperHold);
+      window.addEventListener("blur", stopStepperHold);
     }
 
-    window.addEventListener("mouseup", stopHold);
-    document.addEventListener("mouseup", stopHold);
-    window.addEventListener("blur", stopHold);
-
-    var numInputs = Array.prototype.slice.call(document.querySelectorAll('input[type="number"]'));
+    var scope = rootEl || document;
+    var numInputs = Array.prototype.slice.call(scope.querySelectorAll('input[type="number"]'));
     numInputs.forEach(function (inp) {
       if (inp.closest(".num-stepper-wrap")) return;
 
@@ -1134,19 +1294,19 @@
           if (e.button !== 0) return;
           e.preventDefault();
           e.stopPropagation();
-          stopHold();
-          activeBtn = btn;
+          stopStepperHold();
+          stepperActiveBtn = btn;
           var mult = e.shiftKey ? 10 : 1;
           stepValue(dir, mult);
 
-          activeDelayTimer = setTimeout(function () {
-            activeRepeatTimer = setInterval(function () {
+          stepperDelayTimer = setTimeout(function () {
+            stepperRepeatTimer = setInterval(function () {
               stepValue(dir, mult);
             }, 75);
-            activeAccelTimer = setTimeout(function () {
-              if (activeRepeatTimer) {
-                clearInterval(activeRepeatTimer);
-                activeRepeatTimer = setInterval(function () {
+            stepperAccelTimer = setTimeout(function () {
+              if (stepperRepeatTimer) {
+                clearInterval(stepperRepeatTimer);
+                stepperRepeatTimer = setInterval(function () {
                   stepValue(dir, mult * 2);
                 }, 40);
               }
@@ -1157,8 +1317,8 @@
           e.preventDefault();
           e.stopPropagation();
         });
-        btn.addEventListener("mouseup", stopHold);
-        btn.addEventListener("mouseleave", stopHold);
+        btn.addEventListener("mouseup", stopStepperHold);
+        btn.addEventListener("mouseleave", stopStepperHold);
       }
 
       inp.addEventListener("keydown", function (e) {
@@ -1185,11 +1345,15 @@
     features: ARTIS_FEATURES,
     evalHost: evalHost,
     showToast: showToast,
-    initPersistedControls: initPersistedControls
+    initPersistedControls: initPersistedControls,
+    enhanceNumericSteppers: enhanceNumericSteppers,
+    openPopupTool: openPopupTool,
+    isPopupWindow: isPopupWindow
   };
 
   /* Init */
   var resetQuickOrder = initPanelDragReorder("panel-quick", "artis_quick_group_order");
+  initPanelDragReorder("panel-tabs", "artis_tabs_group_order");
   initPanelDragReorder("panel-corners", "artis_corners_group_order");
   initPanelDragReorder("panel-prep", "artis_prep_group_order");
   initPanelDragReorder("panel-print", "artis_print_group_order");
@@ -1200,11 +1364,11 @@
   if (btnResetQuick && resetQuickOrder) {
     btnResetQuick.addEventListener("click", function () {
       resetQuickOrder();
-      showToast("Quick tab order reset", "idle");
+      showToast("Toolbar order reset", "idle");
     });
   }
   initCustomDropdowns();
-  initNumericSteppers();
+  enhanceNumericSteppers(document);
   disableNonTextTabStops();
   if (isWindows && cs.isInCEP()) {
     keyInterestInputMode = true; // force initial sync to []
@@ -1221,18 +1385,60 @@
       cs.hostEnvironment = null;
       applyTheme();
     });
-    refreshDocumentUnits();
-  } else {
-    showToast("Preview mode (install in Illustrator to run)", "idle");
-  }
-  applyTheme();
-  try {
-    var savedTabId = localStorage.getItem("artis_active_tab");
-    if (savedTabId) {
-      var savedTab = document.getElementById(savedTabId);
-      if (savedTab && !savedTab.hidden && savedTab.getAttribute("role") === "tab") {
-        activateTab(savedTab, true);
-      }
+    cs.addEventListener(EVT_THEME_SYNC, function () {
+      applyTheme();
+    });
+    if (isPopupWindow) {
+      cs.addEventListener(EVT_OPEN_TOOL, function (evt) {
+        var data = parseEventData(evt);
+        if (data.tool) switchPopupTool(data.tool);
+      });
+      cs.addEventListener(EVT_CLOSE_POPUP, function () {
+        closePopupWindow();
+      });
+      window.addEventListener("beforeunload", function () {
+        dispatchCepEvent(EVT_POPUP_STATE, { open: false, tool: null });
+      });
+      window.addEventListener("pagehide", function () {
+        dispatchCepEvent(EVT_POPUP_STATE, { open: false, tool: null });
+      });
+    } else {
+      cs.addEventListener(EVT_POPUP_STATE, function (evt) {
+        var data = parseEventData(evt);
+        if (toggleCloseFallbackTimer) {
+          clearTimeout(toggleCloseFallbackTimer);
+          toggleCloseFallbackTimer = null;
+        }
+        syncLauncherHighlight(data.open ? data.tool : null);
+      });
+      refreshDocumentUnits();
     }
-  } catch (eTab) {}
+  } else {
+    if (!isPopupWindow) showToast("Preview mode (install in Illustrator to run)", "idle");
+  }
+  window.addEventListener("storage", function (e) {
+    if (e.key === "artis_theme_mode" || e.key === "artis_theme_resolved") {
+      applyTheme();
+    }
+    if (isPopupWindow && e.key === "artis_popup_tool" && e.newValue) {
+      switchPopupTool(e.newValue);
+    }
+  });
+  applyTheme();
+
+  if (isPopupWindow) {
+    // Wait until deferred tool controllers (tabs-tools.js, etc.) have bound window hooks
+    setTimeout(function () {
+      var initialTool = "tabs";
+      try {
+        var m = String(window.location.search || "").match(/[?&]tool=([a-z0-9_-]+)/i);
+        if (m && POPUP_META[m[1]]) initialTool = m[1];
+        else {
+          var stored = localStorage.getItem("artis_popup_tool");
+          if (stored && POPUP_META[stored]) initialTool = stored;
+        }
+      } catch (eInit) {}
+      switchPopupTool(initialTool);
+    }, 0);
+  }
 })();

@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Artis Studio</title>
+  <script>
+    (function () {
+      try {
+        var mode = localStorage.getItem("artis_theme_mode") || "auto";
+        var resolved = mode === "auto" ? (localStorage.getItem("artis_theme_resolved") || "dark") : mode;
+        document.documentElement.setAttribute("data-theme", resolved);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body data-window="popup">
+  <div class="native-shell popup-shell">
+    <!-- Floating Popup Header with Quick Tool Switcher, Live Toast & Close -->
+    <header class="native-tab-strip popup-header-strip">
+      <span class="brand-mini" aria-label="Artis" data-tip="Artis Studio">
+        <svg class="brand-mark-svg" viewBox="0 0 36 36" role="img" aria-label="Artis">
+          <path d="M2 34 L12.5 4.5 C13.3 2.3 15.1 1 17.2 1 C19.3 1 21.1 2.3 21.9 4.5 L32.5 34 L25.6 34 L17.2 9.5 L8.8 34 Z" fill="currentColor"/>
+          <path d="M1.5 34 C9.5 23.5 21 19 33.5 18.2 C23 21.5 14 27 8.5 34 Z" fill="#f26711"/>
+        </svg>
+      </span>
+
+      <nav class="tab-bar popup-switcher" role="tablist" aria-label="Artis studio tools">
+        <button class="tab-btn" role="tab" id="tab-tabs" data-popup-key="tabs" aria-selected="true" aria-controls="panel-tabs" data-feature="tabsManager">Tabs</button>
+        <button class="tab-btn" role="tab" id="tab-corners" data-popup-key="corners" aria-selected="false" aria-controls="panel-corners" data-feature="cornersTab">Corners</button>
+        <button class="tab-btn" role="tab" id="tab-prep" data-popup-key="prep" aria-selected="false" aria-controls="panel-prep">Prep</button>
+        <button class="tab-btn" role="tab" id="tab-print" data-popup-key="print" aria-selected="false" aria-controls="panel-print">Print</button>
+        <button class="tab-btn" role="tab" id="tab-registrations" data-popup-key="registrations" aria-selected="false" aria-controls="panel-registrations" data-feature="registrationsTab">Marks</button>
+        <button class="tab-btn" role="tab" id="tab-forma" data-popup-key="forma" aria-selected="false" aria-controls="panel-forma" data-feature="formaImposition">Forma</button>
+        <button class="tab-btn" role="tab" id="tab-color" data-popup-key="color" aria-selected="false" aria-controls="panel-color">Color</button>
+      </nav>
+
+      <div id="artis-toast-stack" class="toast-stack" role="status" aria-live="polite"></div>
+
+      <button type="button" class="theme-btn popup-close-btn" id="btn-popup-close" aria-label="Close popup" data-tip="Close (Esc)">×</button>
+    </header>
+
+    <main class="strip-body popup-body">
+      <!-- 0. TAB STOPS MANAGER -->
+      <section class="tab-panel" id="panel-tabs" role="tabpanel" aria-labelledby="tab-tabs" data-feature="tabsManager">
+        <!-- Selection Bar & Presets -->
+        <div class="tool-group forma-sec-grid" data-group-label="Selection &amp; Presets">
+          <div class="forma-row tabs-top-row">
+            <button type="button" class="btn btn-outline" id="btn-tabs-read" data-tip="Read frame width, document unit &amp; existing tab stops from selection">Read Selection</button>
+            <button type="button" class="btn btn-outline btn-accent" id="btn-tabs-match-detected" hidden data-tip="Set tab count to match detected Tab characters in selected text">Match Tabs</button>
+            <span class="swatch-tag tabs-sel-info" id="tabs-sel-info">Select a text frame or paragraphs in Illustrator</span>
+          </div>
+          <div class="reg-preset-bar">
+            <span class="reg-card-title">Presets</span>
+            <button type="button" class="btn btn-outline reg-preset-pill" data-tabs-preset="price_list" data-tip="1 Right tab at right edge with dot leader (Item .... $10)">Price List</button>
+            <button type="button" class="btn btn-outline reg-preset-pill" data-tabs-preset="toc_dots" data-tip="Table of Contents: Right tab at edge with spaced dot leader">TOC Dots</button>
+            <button type="button" class="btn btn-outline reg-preset-pill" data-tabs-preset="table_3col" data-tip="3-Column Table: Center at 50% + Right at 100%">3-Col (C+R)</button>
+            <button type="button" class="btn btn-outline reg-preset-pill" data-tabs-preset="table_4col" data-tip="4 Equal Columns (3 evenly spaced Left stops)">4-Col Grid</button>
+            <button type="button" class="btn btn-outline reg-preset-pill" data-tabs-preset="invoice_4col" data-tip="Invoice / Bill: Desc | Qty (C) | Rate (R) | Total (R)">Invoice</button>
+            <button type="button" class="btn btn-outline reg-preset-pill" data-tabs-preset="bilingual_2col" data-tip="2-Column Split (52% Left)">2-Col Split</button>
+          </div>
+        </div>
+
+        <!-- Live Interactive Ruler Preview -->
+        <div class="tool-group forma-sec-grid" data-group-label="Ruler Preview">
+          <div class="tabs-ruler-box" id="tabs-ruler-box"></div>
+        </div>
+
+        <!-- Auto-Generator Controls -->
+        <div class="tool-group forma-sec-grid" data-group-label="Auto Generate">
+          <div class="forma-row">
+            <select class="select" id="tabs-unit" aria-label="Tab measurement unit" data-tip="Measurement unit (auto-converts all values)">
+              <option value="mm" selected>mm</option>
+              <option value="in">in</option>
+              <option value="cm">cm</option>
+              <option value="pt">pt</option>
+              <option value="px">px</option>
+            </select>
+            <label class="num-field is-wide">
+              <span class="num-field-label">Frame W</span>
+              <input class="input input-num-xs" id="tabs-width" type="number" value="100" min="1" step="any" aria-label="Text frame width" data-tip="Target text width (auto-read from selection)" />
+            </label>
+            <select class="select" id="tabs-mode" aria-label="Distribution mode" data-tip="How tab distances are calculated">
+              <option value="even_end" selected>Even to Right</option>
+              <option value="even_cols">Equal Columns</option>
+              <option value="fixed">Fixed Step</option>
+            </select>
+            <label class="num-field">
+              <span class="num-field-label">Count</span>
+              <input class="input input-num-xs" id="tabs-count" type="number" value="3" min="1" max="50" step="1" aria-label="Number of tabs" data-tip="How many tab stops to generate" />
+            </label>
+            <label class="num-field">
+              <span class="num-field-label">Start</span>
+              <input class="input input-num-xs" id="tabs-start" type="number" value="0" min="0" step="any" aria-label="Start offset" data-tip="Left start offset (0 = start from left edge)" />
+            </label>
+            <label class="num-field" id="tabs-end-wrap">
+              <span class="num-field-label">End Inset</span>
+              <input class="input input-num-xs" id="tabs-end" type="number" value="0" min="0" step="any" aria-label="Right edge inset" data-tip="Inset from right edge" />
+            </label>
+            <label class="num-field" id="tabs-step-wrap" hidden>
+              <span class="num-field-label">Step Dist</span>
+              <input class="input input-num-xs" id="tabs-step" type="number" value="20" min="0.5" step="any" aria-label="Fixed step distance" data-tip="Fixed spacing between tabs" />
+            </label>
+          </div>
+          <div class="forma-row">
+            <select class="select" id="tabs-align" aria-label="Default tab alignment" data-tip="Default tab type (Left / Center / Right / Decimal)">
+              <option value="left" selected>Left</option>
+              <option value="center">Center</option>
+              <option value="right">Right</option>
+              <option value="decimal">Decimal</option>
+            </select>
+            <select class="select" id="tabs-pattern" aria-label="Alignment pattern" data-tip="Per-stop alignment pattern">
+              <option value="uniform">All Same</option>
+              <option value="last_right" selected>Last → Right</option>
+              <option value="center_last_right">Mid C, Last R</option>
+              <option value="alternating_lr">Alt L / R</option>
+            </select>
+            <select class="select" id="tabs-leader-preset" aria-label="Tab leader character" data-tip="Fill leader between tab columns">
+              <option value="" selected>No Leader</option>
+              <option value=".">Dot (.)</option>
+              <option value=". ">Spaced Dot (. )</option>
+              <option value="-">Dash (-)</option>
+              <option value="_">Line (_)</option>
+              <option value="custom">Custom...</option>
+            </select>
+            <input class="input input-xs" id="tabs-leader-custom" type="text" maxlength="8" placeholder="Chars" aria-label="Custom leader" hidden />
+            <select class="select" id="tabs-leader-scope" aria-label="Leader scope" data-tip="Apply leader to all stops or last stop only">
+              <option value="last" selected>Last Stop</option>
+              <option value="all">All Stops</option>
+            </select>
+            <input class="input tabs-dec-input" id="tabs-decimal-char" type="text" maxlength="1" value="." aria-label="Decimal align character" data-tip="Decimal align character (. or ,)" />
+            <button type="button" class="btn btn-outline btn-accent" id="btn-tabs-generate" data-tip="Generate tab stops into the editable list below">Generate</button>
+          </div>
+        </div>
+
+        <!-- Editable Per-Tab Stop Table -->
+        <div class="tool-group forma-sec-grid" data-group-label="Tab Stops">
+          <div class="forma-row tabs-list-toolbar">
+            <span class="swatch-tag" id="tabs-stop-count">3 stops</span>
+            <button type="button" class="btn btn-outline" id="btn-tabs-add-stop" data-tip="Add one more tab stop">+ Add</button>
+            <label class="num-field tabs-shift-field">
+              <span class="num-field-label">Shift</span>
+              <input class="input input-num-xs" id="tabs-shift-amt" type="number" value="5" min="0.1" step="any" aria-label="Shift delta" data-tip="Nudge all tab stops by this distance" />
+            </label>
+            <button type="button" class="btn btn-outline" id="btn-tabs-shift-minus" data-tip="Shift all stops left">− Shift</button>
+            <button type="button" class="btn btn-outline" id="btn-tabs-shift-plus" data-tip="Shift all stops right">+ Shift</button>
+            <button type="button" class="btn btn-outline" id="btn-tabs-scale-fit" data-tip="Proportionally scale stops to fit Frame W">Fit W</button>
+            <button type="button" class="btn btn-outline" id="btn-tabs-sort" data-tip="Sort ascending &amp; merge duplicates">Sort</button>
+            <button type="button" class="btn btn-outline" id="btn-tabs-clear-list" data-tip="Clear stops in this editor list">Clear List</button>
+          </div>
+          <div class="tabs-stop-list" id="tabs-stop-list"></div>
+        </div>
+
+        <!-- Apply Bar -->
+        <div class="tool-group forma-sec-grid" data-group-label="Apply">
+          <div class="forma-row tabs-apply-bar">
+            <select class="select" id="tabs-apply-mode" aria-label="Apply mode" data-tip="Replace existing tab stops or merge with them">
+              <option value="replace" selected>Replace Tabs</option>
+              <option value="merge">Merge w/ Existing</option>
+            </select>
+            <select class="select" id="tabs-scope" aria-label="Target scope" data-tip="Apply to selected paragraphs or whole frame(s)">
+              <option value="auto" selected>Auto (Sel Para / Frames)</option>
+              <option value="all_paragraphs">All Paragraphs in Frame</option>
+            </select>
+            <button type="button" class="btn btn-outline" id="btn-tabs-clear-text" data-tip="Clear custom tab stops on selected text (keeps font &amp; style)">Clear on Text</button>
+            <button type="button" class="btn btn-outline btn-accent" id="btn-tabs-apply" data-tip="Apply tab stops to selected text in Illustrator">Apply Tabs</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 1. CORNERS (Minimal Icon-First Rounded Corners Control) -->
+      <section class="tab-panel" id="panel-corners" role="tabpanel" aria-labelledby="tab-corners" data-feature="cornersTab" hidden>
+        <div class="tool-group" data-group-label="Style">
+          <button type="button" class="btn btn-icon-only btn-toggle" data-crn-style="round" aria-pressed="true" aria-label="Round corner" data-tip="Round (Circular Arc)">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V12a8 8 0 0 1 8-8h8"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only btn-toggle" data-crn-style="squircle" aria-pressed="false" aria-label="Squircle corner" data-tip="Squircle (Continuous Smoothing)">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20C4 8.5 8.5 4 20 4"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only btn-toggle" data-crn-style="inverted" aria-pressed="false" aria-label="Inverted corner" data-tip="Inverted (Concave Scoop)">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20v-8a8 8 0 0 0 8-8h8"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only btn-toggle" data-crn-style="chamfer" aria-pressed="false" aria-label="Chamfer corner" data-tip="Chamfer (Bevel Cut)">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20v-8l8-8h8"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only btn-toggle" data-crn-style="notch" aria-pressed="false" aria-label="Notch corner" data-tip="Notch (Inward Step)">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20v-8h8V4h8"/></svg>
+          </button>
+          <label class="num-field" id="crn-smooth-wrap" hidden>
+            <span class="num-field-label">Sm%</span>
+            <input class="input input-num-xs" id="crn-smooth" type="number" value="60" min="0" max="100" step="5" aria-label="Squircle smoothness %" data-tip="Squircle smoothing %" />
+          </label>
+        </div>
+
+        <div class="tool-group" data-group-label="Radius">
+          <label class="num-field">
+            <span class="num-field-label">R</span>
+            <input class="input input-num-xs" id="crn-radius" type="number" value="5" min="0" step="any" aria-label="Corner radius" data-tip="Radius (Enter to apply)" />
+          </label>
+          <select class="select" id="crn-unit" aria-label="Corner radius unit" data-tip="Unit (auto-converts)">
+            <option value="mm" selected>mm</option>
+            <option value="pt">pt</option>
+            <option value="px">px</option>
+            <option value="in">in</option>
+            <option value="cm">cm</option>
+            <option value="%">%</option>
+          </select>
+          <button type="button" class="btn btn-icon-only btn-toggle" id="btn-crn-link" aria-pressed="true" aria-label="Link all corners" data-tip="Linked (click for individual TL/TR/BL/BR)">
+            <svg class="tool-svg icon-locked" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            <svg class="tool-svg icon-unlocked" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18.84 12.25 1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71"/><path d="m5.17 11.75-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71"/><line x1="8" y1="2" x2="8" y2="5"/><line x1="2" y1="8" x2="5" y2="8"/><line x1="16" y1="19" x2="16" y2="22"/><line x1="19" y1="16" x2="22" y2="16"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only" id="btn-crn-pill" aria-label="Full Pill (Max Radius)" data-tip="Pill / Max 100% (1-click apply)">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="5"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only btn-accent" id="btn-crn-apply" aria-label="Apply corners" data-tip="Apply &amp; unify corners on selection (Enter)">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only" id="btn-crn-reset" aria-label="Sharpen / Reset corners" data-tip="Sharpen / Reset corners to 0">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19V5h14"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only" id="btn-crn-sample" aria-label="Sample corners from selection" data-tip="Sample corner style from selected path">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only btn-toggle" id="btn-crn-opts" aria-pressed="false" aria-label="Corner filter and mode options" data-tip="Filter, Method &amp; Mode options">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="11" cy="18" r="2"/></svg>
+          </button>
+        </div>
+
+        <div class="tool-group" id="crn-indiv-group" data-group-label="Corners" hidden>
+          <label class="num-field">
+            <span class="num-field-label">↖</span>
+            <input class="input input-num-xs" id="crn-tl" type="number" value="5" min="0" step="any" aria-label="Top-Left radius" data-tip="Top-Left" />
+          </label>
+          <label class="num-field">
+            <span class="num-field-label">↗</span>
+            <input class="input input-num-xs" id="crn-tr" type="number" value="5" min="0" step="any" aria-label="Top-Right radius" data-tip="Top-Right" />
+          </label>
+          <label class="num-field">
+            <span class="num-field-label">↙</span>
+            <input class="input input-num-xs" id="crn-bl" type="number" value="5" min="0" step="any" aria-label="Bottom-Left radius" data-tip="Bottom-Left" />
+          </label>
+          <label class="num-field">
+            <span class="num-field-label">↘</span>
+            <input class="input input-num-xs" id="crn-br" type="number" value="5" min="0" step="any" aria-label="Bottom-Right radius" data-tip="Bottom-Right" />
+          </label>
+          <button type="button" class="btn btn-icon-only" data-crn-pattern="top" aria-label="Top corners" data-tip="Top corners only">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 19v-8a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v8H4Z"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only" data-crn-pattern="bottom" aria-label="Bottom corners" data-tip="Bottom corners only">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v8a7 7 0 0 1-7 7h-2a7 7 0 0 1-7-7V5Z"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only" data-crn-pattern="left" aria-label="Left corners" data-tip="Left corners only">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M19 4v16h-8a7 7 0 0 1-7-7v-2a7 7 0 0 1 7-7h8Z"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only" data-crn-pattern="right" aria-label="Right corners" data-tip="Right corners only">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 4h8a7 7 0 0 1 7 7v2a7 7 0 0 1-7 7H5V4Z"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only" data-crn-pattern="diag1" aria-label="Diagonal TL + BR" data-tip="Diagonal (TL + BR)">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M11 4h9v9a7 7 0 0 1-7 7H4v-9a7 7 0 0 1 7-7Z"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon-only" data-crn-pattern="diag2" aria-label="Diagonal TR + BL" data-tip="Diagonal (TR + BL)">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 4h9a7 7 0 0 1 7 7v9h-9a7 7 0 0 1-7-7V4Z"/></svg>
+          </button>
+        </div>
+
+        <div class="tool-group" id="crn-opts-group" data-group-label="Options" hidden>
+          <select class="select" id="crn-target" aria-label="Corner target filter" data-tip="Target corners">
+            <option value="all" selected>All</option>
+            <option value="selected">Anchors (A)</option>
+            <option value="convex">Outer</option>
+            <option value="concave">Inner</option>
+          </select>
+          <select class="select" id="crn-method" aria-label="Radius method" data-tip="Absolute = true radius; Relative = edge offset">
+            <option value="absolute" selected>Absolute</option>
+            <option value="relative">Relative</option>
+          </select>
+          <select class="select" id="crn-apply-mode" aria-label="Apply mode" data-tip="Apply mode">
+            <option value="edit" selected>Re-Edit</option>
+            <option value="live">Live FX</option>
+            <option value="duplicate">Copy</option>
+          </select>
+          <label class="num-field">
+            <span class="num-field-label">Min°</span>
+            <input class="input input-num-xs" id="crn-min-angle" type="number" value="1" min="0" max="179" step="1" aria-label="Minimum angle" data-tip="Min corner angle" />
+          </label>
+          <label class="num-field">
+            <span class="num-field-label">Max°</span>
+            <input class="input input-num-xs" id="crn-max-angle" type="number" value="178" min="1" max="180" step="1" aria-label="Maximum angle" data-tip="Max corner angle" />
+          </label>
+        </div>
+      </section>
+
+      <!-- 2. PREP & LAYERS -->
+      <section class="tab-panel" id="panel-prep" role="tabpanel" aria-labelledby="tab-prep" hidden>
+        <div class="tool-group" data-group-label="Cleanup">
+          <button class="btn btn-icon-only" data-action="outlineAllText" data-label="Outline all text" aria-label="Outline all text">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.707 21.293a1 1 0 0 1-1.414 0l-1.586-1.586a1 1 0 0 1 0-1.414l5.586-5.586a1 1 0 0 1 1.414 0l1.586 1.586a1 1 0 0 1 0 1.414z"/><path d="m18 13-1.375-6.874a1 1 0 0 0-.746-.776L3.235 2.028a1 1 0 0 0-1.207 1.207L5.35 15.879a1 1 0 0 0 .776.746L13 18"/><path d="m2.3 2.3 7.286 7.286"/><circle cx="11" cy="11" r="2"/></svg>
+          </button>
+          <button class="btn btn-icon-only" data-action="cleanMessyImports" data-label="Clean stray points &amp; empty groups" aria-label="Clean stray points and empty groups">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></svg>
+          </button>
+          <button class="btn btn-icon-only" data-action="preflightCheck" data-label="Pre-flight check" aria-label="Pre-flight check">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg>
+          </button>
+          <button class="btn btn-icon-only" data-action="toggleScaleStrokes" data-label="Toggle Scale Strokes &amp; Effects" aria-label="Toggle Scale Strokes and Effects">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></svg>
+          </button>
+        </div>
+
+        <div class="tool-group" data-group-label="Artboards &amp; Layers">
+          <button class="btn btn-icon-only" data-action="artboardFromSelection" data-label="Create artboard from selection" aria-label="Create artboard from selection">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 12h8"/><path d="M12 8v8"/></svg>
+          </button>
+          <input class="input input-xs" id="ab-prefix" type="text" value="Screen-" placeholder="Prefix" aria-label="Artboard prefix" data-tip="Artboard name prefix" />
+          <button class="btn btn-icon-only" data-action="renameArtboards" data-arg-from="#ab-prefix" data-label="Rename all artboards" aria-label="Rename all artboards">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 21h8"/><path d="m15 5 4 4"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>
+          </button>
+          <button class="btn btn-icon-only" data-action="deleteEmptyLayers" data-label="Delete empty layers" aria-label="Delete empty layers">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          </button>
+          <button class="btn btn-icon-only" data-action="sortLayersAZ" data-label="Sort layers A-Z" aria-label="Sort layers A-Z">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="M20 8h-5"/><path d="M15 10V6.5a2.5 2.5 0 0 1 5 0V10"/><path d="M15 14h5l-5 6h5"/></svg>
+          </button>
+          <button class="btn btn-icon-only" data-action="groupSelection" data-label="Group selection" aria-label="Group selection">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5c0-1.1.9-2 2-2h2"/><path d="M17 3h2c1.1 0 2 .9 2 2v2"/><path d="M21 17v2c0 1.1-.9 2-2 2h-2"/><path d="M7 21H5c-1.1 0-2-.9-2-2v-2"/><rect width="7" height="5" x="7" y="7" rx="1"/><rect width="7" height="5" x="10" y="12" rx="1"/></svg>
+          </button>
+        </div>
+      </section>
+
+      <!-- 3. PRINT & PREPRESS TOOLS (Modular) -->
+      <section class="tab-panel" id="panel-print" role="tabpanel" aria-labelledby="tab-print" hidden>
+        <div class="tool-group" data-feature="printProfileSwitcher" data-group-label="Profile">
+          <select class="select" id="print-profile" aria-label="Print Job Profile" data-tip="Print Job Profile preset">
+            <option value="offset">Offset / Digital Sheet</option>
+            <option value="stickers">Stickers &amp; Packaging</option>
+            <option value="largeformat">Large Format / Banner</option>
+            <option value="dtf">DTF / Sublimation</option>
+          </select>
+          <label class="num-field">
+            <span class="num-field-label">Bleed mm</span>
+            <input class="input input-num-xs" id="print-bleed" type="number" value="3" min="0" step="0.5" aria-label="Bleed (mm)" data-tip="Bleed (mm)" />
+          </label>
+          <label class="num-field">
+            <span class="num-field-label">Min PPI</span>
+            <input class="input input-num-xs" id="print-min-ppi" type="number" value="300" min="72" max="1200" step="10" aria-label="Min PPI" data-tip="Target Min PPI" />
+          </label>
+          <label class="num-field">
+            <span class="num-field-label">TAC %</span>
+            <input class="input input-num-xs" id="print-tac" type="number" value="300" min="100" max="400" step="10" aria-label="TAC Ink Limit %" data-tip="TAC Ink Limit (%)" />
+          </label>
+        </div>
+
+        <div class="tool-group" data-feature="clientProofGenerator" data-group-label="Client Proof">
+          <select class="select" id="proof-unit" aria-label="Proof dimension unit" data-tip="Dimension unit">
+            <option value="mm">mm</option>
+            <option value="cm">cm</option>
+            <option value="in">in</option>
+            <option value="ft">ft</option>
+          </select>
+          <select class="select" id="proof-format" aria-label="Proof export format" data-tip="Proof format">
+            <option value="JPG">JPG</option>
+            <option value="PNG">PNG</option>
+          </select>
+          <select class="select" id="proof-scope" aria-label="Proof dimension scope" data-tip="Dimension target">
+            <option value="artboard">Artboard</option>
+            <option value="selection">Selection</option>
+          </select>
+          <label class="checkbox-inline" data-tip="Auto-remove temporary ARTIS_PROOF layer after export">
+            <input type="checkbox" id="proof-autoclean" checked />
+            <span>Auto-clean</span>
+          </label>
+          <button type="button" class="btn btn-outline btn-accent" id="btn-generate-proof" data-tip="Generate dimensioned client proof in /Proofs">Proof</button>
+        </div>
+
+        <div class="tool-group" data-feature="prepressPreflight" data-group-label="Preflight">
+          <label class="num-field">
+            <span class="num-field-label">Hairline pt</span>
+            <input class="input input-num-xs" id="preflight-hairline" type="number" value="0.25" min="0.05" max="5" step="0.05" aria-label="Hairline threshold (pt)" data-tip="Hairline threshold (pt)" />
+          </label>
+          <button type="button" class="btn btn-outline" id="btn-preflight-scan" data-tip="Scan document for prepress issues">Scan</button>
+          <button type="button" class="btn btn-outline" id="btn-preflight-fix-all" data-tip="Auto-fix all safe issues (CMYK, Hairlines, Small Dark Text)">Fix All</button>
+          <div class="preflight-chips" id="preflight-issues-list">
+            <span class="swatch-tag">Click Scan</span>
+          </div>
+        </div>
+
+        <div class="tool-group" data-feature="safePrintCopyExport" data-group-label="Print Copy">
+          <select class="select" id="printcopy-format" aria-label="Print copy format" data-tip="Print-ready copy format">
+            <option value="PDFX4">PDF/X-4</option>
+            <option value="PDFX1A">PDF/X-1a</option>
+            <option value="AI">AI Copy</option>
+          </select>
+          <label class="checkbox-inline" data-tip="Outline all live fonts in print copy">
+            <input type="checkbox" id="printcopy-outline" checked />
+            <span>Outline</span>
+          </label>
+          <label class="checkbox-inline" data-tip="Expand appearances &amp; strokes in print copy">
+            <input type="checkbox" id="printcopy-expand" checked />
+            <span>Expand</span>
+          </label>
+          <label class="checkbox-inline" data-tip="Remove hidden &amp; empty layers in print copy">
+            <input type="checkbox" id="printcopy-clean" checked />
+            <span>Clean</span>
+          </label>
+          <label class="checkbox-inline" data-tip="Delete off-artboard stray items in print copy">
+            <input type="checkbox" id="printcopy-trim" checked />
+            <span>Trim</span>
+          </label>
+          <button type="button" class="btn btn-outline btn-accent" id="btn-export-printcopy" data-tip="Export safe _PRINT copy without modifying master">Print Copy</button>
+        </div>
+
+        <div class="tool-group" data-feature="tacInkAudit" data-group-label="Ink Audit">
+          <button type="button" class="btn btn-outline" id="btn-tac-audit" data-tip="Audit max TAC ink % and verify K=0%">TAC / K=0%</button>
+        </div>
+      </section>
+
+      <!-- 4. REGISTRATIONS (CUTTING, CREASING, REG & PRINT MARKS) -->
+      <section class="tab-panel" id="panel-registrations" role="tabpanel" aria-labelledby="tab-registrations" data-feature="registrationsTab" hidden>
+        <div class="tool-group forma-sec-grid">
+          <div class="reg-preset-bar">
+            <span class="reg-card-title">Presets</span>
+            <button type="button" class="btn btn-outline reg-preset-pill" data-reg-preset="press_standard" data-tip="Shop Press Standard (L-Brackets, 4-Corner CMYK Badges, G▼P Gripper, Center +)">Press Std</button>
+            <button type="button" class="btn btn-outline reg-preset-pill" data-reg-preset="gang_sheet" data-tip="5×2 Business Card / Gang Sheet">Gang 5×2</button>
+            <button type="button" class="btn btn-outline reg-preset-pill" data-reg-preset="bifold" data-tip="Bi-Fold Brochure (Center V Crease)">Bi-Fold</button>
+            <button type="button" class="btn btn-outline reg-preset-pill" data-reg-preset="trifold" data-tip="Tri-Fold Brochure (1/3 &amp; 2/3 Creases)">Tri-Fold</button>
+            <button type="button" class="btn btn-outline reg-preset-pill" data-reg-preset="packaging" data-tip="Packaging Box (Cross Crease + All 8 Reg)">Packaging</button>
+            <button type="button" class="btn btn-outline reg-preset-pill" data-reg-preset="sticker" data-tip="Each Selected Item (Cut + Bleed)">Stickers</button>
+          </div>
+          <div class="forma-row">
+            <select class="select" id="reg-scope" aria-label="Target scope" data-tip="Where to place marks (Artboard or Selection)">
+              <option value="auto">Auto (Selection / Artboard)</option>
+              <option value="active">Active Artboard</option>
+              <option value="all">All Artboards</option>
+              <option value="selection">Selection (Combined)</option>
+              <option value="each_selected">Each Selected Item</option>
+              <option value="both">Both (Selection + Artboard)</option>
+            </select>
+            <select class="select" id="reg-unit" aria-label="Measurement unit" data-tip="Change measurement unit (auto-converts values)">
+              <option value="mm">mm</option>
+              <option value="in">in</option>
+              <option value="pt">pt</option>
+              <option value="cm">cm</option>
+            </select>
+            <label class="num-field">
+              <span class="num-field-label">Wt pt</span>
+              <input class="input input-num-xs" id="reg-stroke-pt" type="number" value="0.25" min="0.1" max="5" step="0.05" aria-label="Stroke weight pt" />
+            </label>
+            <label class="checkbox-inline" data-tip="Lock ARTIS_MARKS layer after applying">
+              <input type="checkbox" id="reg-lock" checked />
+              <span>Lock Layer</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="tool-group forma-sec-grid reg-card" id="reg-card-cut">
+          <div class="reg-card-head">
+            <span class="reg-card-title">Cutting &amp; Bleed Marks</span>
+            <label class="checkbox-inline"><input type="checkbox" id="reg-cut-en" checked /><span>Cut</span></label>
+          </div>
+          <div class="reg-card-body">
+            <div class="forma-row">
+              <select class="select" id="reg-cut-style" aria-label="Cut mark style">
+                <option value="bracket" selected>L-Bracket (Press)</option>
+                <option value="corners">Split Corners</option>
+                <option value="corners_center">Corners + Center</option>
+                <option value="full_box">Full Cut Box</option>
+              </select>
+              <select class="select" id="reg-cut-color" aria-label="Cut mark color">
+                <option value="registration">[Registration]</option>
+                <option value="k100">K100 Only</option>
+              </select>
+              <label class="num-field">
+                <span class="num-field-label">Cut X</span>
+                <input class="input input-num-xs" id="reg-cut-x" type="number" value="1" min="1" max="50" step="1" aria-label="Cut columns X" data-tip="Columns along X (e.g. 5)" />
+              </label>
+              <label class="num-field">
+                <span class="num-field-label">Cut Y</span>
+                <input class="input input-num-xs" id="reg-cut-y" type="number" value="1" min="1" max="50" step="1" aria-label="Cut rows Y" data-tip="Rows along Y (e.g. 3)" />
+              </label>
+              <label class="num-field">
+                <span class="num-field-label">Cut Gap</span>
+                <input class="input input-num-xs" id="reg-cut-gap" type="number" value="0" min="0" step="any" aria-label="Cut gutter gap" data-tip="Gutter gap between X/Y cuts" />
+              </label>
+              <label class="num-field">
+                <span class="num-field-label">Len</span>
+                <input class="input input-num-xs" id="reg-cut-len" type="number" value="5" min="0.5" step="any" aria-label="Cut mark length" />
+              </label>
+              <label class="num-field">
+                <span class="num-field-label">Offset</span>
+                <input class="input input-num-xs" id="reg-cut-off" type="number" value="3" min="0" step="any" aria-label="Cut mark offset" />
+              </label>
+              <label class="checkbox-inline" data-tip="Add outer bleed marks">
+                <input type="checkbox" id="reg-bleed-en" checked />
+                <span>Bleed</span>
+              </label>
+              <label class="num-field">
+                <span class="num-field-label">Bleed</span>
+                <input class="input input-num-xs" id="reg-bleed-val" type="number" value="3" min="0" step="any" aria-label="Bleed size" />
+              </label>
+              <label class="checkbox-inline" data-tip="Add non-printing bleed guide box">
+                <input type="checkbox" id="reg-bleed-guide" checked />
+                <span>Guide</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="tool-group forma-sec-grid reg-card" id="reg-card-crease">
+          <div class="reg-card-head">
+            <span class="reg-card-title">Creasing / Folding Marks</span>
+            <label class="checkbox-inline"><input type="checkbox" id="reg-crease-en" checked /><span>Crease</span></label>
+          </div>
+          <div class="reg-card-body">
+            <div class="forma-row">
+              <select class="select" id="reg-crease-style" aria-label="Crease mark style">
+                <option value="ticks">Outer Ticks</option>
+                <option value="dashed">Full Line</option>
+                <option value="both">Ticks + Line</option>
+              </select>
+              <select class="select" id="reg-crease-dash" aria-label="Crease dash pattern">
+                <option value="dotted">Dotted</option>
+                <option value="dashed" selected>Dashed</option>
+                <option value="long">Long Dash</option>
+              </select>
+              <select class="select" id="reg-crease-color" aria-label="Crease mark color">
+                <option value="spot">ARTIS_CREASE (Magenta)</option>
+                <option value="registration">[Registration]</option>
+                <option value="cyan">100% Cyan</option>
+              </select>
+              <button type="button" class="btn btn-outline" id="btn-crease-center-v" data-tip="Set Center Vertical crease (50%)">1/2 V</button>
+              <button type="button" class="btn btn-outline" id="btn-crease-center-h" data-tip="Set Center Horizontal crease (50%)">1/2 H</button>
+              <button type="button" class="btn btn-outline" id="btn-crease-trifold" data-tip="Set Tri-Fold Vertical creases (1/3, 2/3)">Tri V</button>
+              <button type="button" class="btn btn-outline" id="btn-crease-from-sel" data-tip="Import crease positions from selected line(s) on artboard">From Sel</button>
+              <button type="button" class="btn btn-outline" id="btn-crease-clear" data-tip="Clear all creases">Clear</button>
+            </div>
+            <div class="forma-row">
+              <select class="select" id="reg-crease-axis" aria-label="New crease axis">
+                <option value="V">Vertical (X)</option>
+                <option value="H">Horizontal (Y)</option>
+              </select>
+              <select class="select" id="reg-crease-mode" aria-label="New crease position mode">
+                <option value="unit">Offset</option>
+                <option value="pct">%</option>
+              </select>
+              <label class="num-field">
+                <span class="num-field-label">Pos</span>
+                <input class="input input-num-xs" id="reg-crease-pos" type="number" value="50" min="0" step="any" aria-label="Crease position" />
+              </label>
+              <button type="button" class="btn btn-outline" id="btn-crease-add">+ Add</button>
+              <div class="preflight-chips" id="reg-crease-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tool-group forma-sec-grid">
+          <div class="reg-card-head">
+            <span class="reg-card-title">CMYK Badges, Gripper (G▼P), Reg &amp; Press Details</span>
+          </div>
+          <div class="forma-row">
+            <select class="select" id="reg-cmyk-badges" aria-label="4-corner CMYK badges" data-tip="Rounded [C][M][Y][K] corner badges">
+              <option value="4corners" selected>CMYK: 4 Corners</option>
+              <option value="top2">CMYK: Top 2</option>
+              <option value="bottom2">CMYK: Bottom 2</option>
+              <option value="off">CMYK: Off</option>
+            </select>
+            <label class="checkbox-inline" data-tip="Show only active CMYK plates &amp; detected Spot colors with CMYK values">
+              <input type="checkbox" id="reg-smart-plates" checked />
+              <span>Auto Plates</span>
+            </label>
+            <label class="checkbox-inline" data-tip="Gripper center mark (———— G ▼ P ————)">
+              <input type="checkbox" id="reg-gripper-en" checked />
+              <span>G▼P</span>
+            </label>
+            <select class="select" id="reg-gripper-edge" aria-label="Gripper edge">
+              <option value="bottom" selected>Bottom</option>
+              <option value="top">Top</option>
+            </select>
+            <label class="checkbox-inline" data-tip="Sheet center crosshair (+)">
+              <input type="checkbox" id="reg-center-cross" checked />
+              <span>Center +</span>
+            </label>
+            <label class="checkbox-inline"><input type="checkbox" id="reg-target-en" /><span>Bullseye</span></label>
+            <select class="select" id="reg-target-place" aria-label="Registration target placement">
+              <option value="4sides">4 Sides</option>
+              <option value="4corners">4 Corners</option>
+              <option value="all8">All 8</option>
+              <option value="lr">Left / Right</option>
+              <option value="tb">Top / Bottom</option>
+            </select>
+            <label class="num-field">
+              <span class="num-field-label">Reg Sz</span>
+              <input class="input input-num-xs" id="reg-target-size" type="number" value="3.5" min="1" step="any" aria-label="Reg target size" />
+            </label>
+          </div>
+          <div class="forma-row">
+            <label class="checkbox-inline"><input type="checkbox" id="reg-bar-en" /><span>Bar</span></label>
+            <select class="select" id="reg-bar-edge" aria-label="Color bar edge">
+              <option value="top">Top</option>
+              <option value="bottom">Bottom</option>
+              <option value="left">Left</option>
+              <option value="right">Right</option>
+            </select>
+            <select class="select" id="reg-bar-style" aria-label="Color bar style">
+              <option value="cmyk_tints">CMYK + Tints</option>
+              <option value="cmyk_solids">CMYK Solids</option>
+              <option value="cmyk_gray">CMYK + Gray</option>
+            </select>
+            <label class="checkbox-inline"><input type="checkbox" id="reg-slug-en" checked /><span>Details</span></label>
+            <select class="select" id="reg-slug-edge" aria-label="Slug edge">
+              <option value="bottom">Bottom</option>
+              <option value="top">Top</option>
+            </select>
+            <input class="input input-xs" id="reg-slug-note" type="text" value="Details/instructions for the press." placeholder="Press instructions" aria-label="Press details text" style="width:140px;" />
+            <label class="checkbox-inline" data-tip="Append filename, size, color mode &amp; date">
+              <input type="checkbox" id="reg-slug-meta" />
+              <span>+Info</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="tool-group reg-preview-wrap" data-group-label="Preview">
+          <div class="reg-preview-box" id="reg-preview-box"></div>
+          <div class="reg-action-col">
+            <span class="swatch-tag" id="reg-live-summary">Ready</span>
+            <div class="forma-row">
+              <button type="button" class="btn btn-outline btn-accent" id="btn-reg-apply">Apply Marks</button>
+              <button type="button" class="btn btn-outline" id="btn-reg-toggle">Show / Hide</button>
+              <button type="button" class="btn btn-outline" id="btn-reg-clear">Clear</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. FORMA SETTING (SIGNATURE IMPOSITION) -->
+      <section class="tab-panel" id="panel-forma" role="tabpanel" aria-labelledby="tab-forma" data-feature="formaImposition" hidden>
+        <div class="tool-group" data-group-label="Source">
+          <select class="select" id="forma-source-type" aria-label="Forma source" data-tip="Source type">
+            <option value="ai">Active .ai</option>
+            <option value="pdf">External PDF</option>
+          </select>
+          <input type="file" id="forma-pdf-file" accept=".pdf" hidden />
+          <button type="button" class="btn btn-outline" id="btn-forma-inspect" data-tip="Inspect source pages &amp; trim size">Inspect</button>
+          <label class="num-field">
+            <span class="num-field-label">Pages</span>
+            <input class="input input-num-xs" id="forma-page-count" type="number" value="16" min="1" aria-label="Pages" data-tip="Total pages" />
+          </label>
+          <label class="num-field is-wide">
+            <span class="num-field-label">Range</span>
+            <input class="input input-xs" id="forma-page-range" type="text" placeholder="All" aria-label="Page range" data-tip="Optional range (e.g. 1-32)" />
+          </label>
+          <label class="checkbox-inline" data-tip="Embed PDF (Link is safer for Bangla/Arabic fonts)">
+            <input type="checkbox" id="forma-embed-pdf" />
+            <span>Embed</span>
+          </label>
+        </div>
+
+        <div class="tool-group forma-sec-grid" data-group-label="Sheet &amp; Page">
+          <div class="forma-row">
+            <select class="select" id="forma-unit" aria-label="Unit" data-tip="Display unit (in / mm)">
+              <option value="mm">mm</option>
+              <option value="in">in</option>
+            </select>
+            <select class="select" id="forma-sheet-preset" aria-label="Press sheet preset" data-tip="Press sheet preset"></select>
+            <label class="num-field is-wide">
+              <span class="num-field-label">Sheet W</span>
+              <input class="input input-num-xs" id="forma-sheet-w" type="number" value="914.4" step="any" aria-label="Sheet width" data-tip="Sheet Width" />
+            </label>
+            <label class="num-field is-wide">
+              <span class="num-field-label">Sheet H</span>
+              <input class="input input-num-xs" id="forma-sheet-h" type="number" value="584.2" step="any" aria-label="Sheet height" data-tip="Sheet Height" />
+            </label>
+            <button type="button" class="btn btn-icon-only btn-outline" id="btn-forma-swap-wh" data-tip="Swap Sheet W / H" aria-label="Swap Sheet W and H">⇄</button>
+            <label class="num-field is-wide">
+              <span class="num-field-label">Page W</span>
+              <input class="input input-num-xs" id="forma-trim-w" type="number" value="140" step="any" aria-label="Page Width" data-tip="Page Width" />
+            </label>
+            <label class="num-field is-wide">
+              <span class="num-field-label">Page H</span>
+              <input class="input input-num-xs" id="forma-trim-h" type="number" value="216" step="any" aria-label="Page Height" data-tip="Page Height" />
+            </label>
+            <select class="select" id="forma-page-scale" aria-label="Page Scale Mode" data-tip="Page Scale Mode">
+              <option value="actual">100% Actual</option>
+              <option value="fit">Fit to Slot</option>
+            </select>
+          </div>
+          <div class="tool-group-grid">
+            <label class="num-field">
+              <span class="num-field-label">Bleed</span>
+              <input class="input input-num-xs" id="forma-bleed" type="number" value="3" step="any" aria-label="Bleed" data-tip="Bleed" />
+            </label>
+            <label class="num-field">
+              <span class="num-field-label">Col Gap (H)</span>
+              <input class="input input-num-xs" id="forma-col-gap" type="number" placeholder="Auto" step="any" aria-label="Column Gap" data-tip="Column Gap (H)" />
+            </label>
+            <label class="num-field">
+              <span class="num-field-label">Row Gap (V)</span>
+              <input class="input input-num-xs" id="forma-row-gap" type="number" placeholder="Auto" step="any" aria-label="Row Gap" data-tip="Row Gap (V)" />
+            </label>
+            <label class="num-field">
+              <span class="num-field-label">Spine</span>
+              <input class="input input-num-xs" id="forma-spine-gutter" type="number" value="0" step="any" aria-label="Spine Gutter" data-tip="Spine Gutter" />
+            </label>
+            <label class="num-field">
+              <span class="num-field-label">Gripper</span>
+              <input class="input input-num-xs" id="forma-gripper" type="number" value="12" step="any" aria-label="Gripper" data-tip="Gripper (Bottom)" />
+            </label>
+            <label class="checkbox-inline" data-tip="Auto-center imposed block on sheet">
+              <input type="checkbox" id="forma-autocenter" checked />
+              <span>Center</span>
+            </label>
+          </div>
+          <div class="tool-group-grid" id="forma-manual-margins" hidden>
+            <label class="num-field"><span class="num-field-label">Left</span><input class="input input-num-xs" id="forma-margin-l" type="number" value="10" step="any" /></label>
+            <label class="num-field"><span class="num-field-label">Top</span><input class="input input-num-xs" id="forma-margin-t" type="number" value="10" step="any" /></label>
+            <label class="num-field"><span class="num-field-label">Right</span><input class="input input-num-xs" id="forma-margin-r" type="number" value="10" step="any" /></label>
+            <label class="num-field"><span class="num-field-label">Bottom</span><input class="input input-num-xs" id="forma-margin-b" type="number" value="12" step="any" /></label>
+          </div>
+        </div>
+
+        <div class="tool-group forma-sec-grid" data-group-label="Layout &amp; Preview">
+          <div class="forma-row">
+            <select class="select" id="forma-size" aria-label="Forma type" data-tip="Signature size or Custom grid">
+              <option value="4">4p (2-up)</option>
+              <option value="8">8p (4-up)</option>
+              <option value="16" selected>16p (8-up)</option>
+              <option value="32">32p (16-up)</option>
+              <option value="custom">Custom R×C</option>
+            </select>
+            <label class="num-field" id="forma-custom-rows-wrap" hidden><span class="num-field-label">Rows</span><input class="input input-num-xs" id="forma-custom-rows" type="number" value="2" min="1" max="12" /></label>
+            <label class="num-field" id="forma-custom-cols-wrap" hidden><span class="num-field-label">Cols</span><input class="input input-num-xs" id="forma-custom-cols" type="number" value="2" min="1" max="12" /></label>
+            <select class="select" id="forma-binding" aria-label="Binding" data-tip="Binding method">
+              <option value="perfect">Perfect Bound</option>
+              <option value="saddle">Saddle Stitch</option>
+              <option value="cutstack">Cut &amp; Stack</option>
+            </select>
+            <select class="select" id="forma-press-mode" aria-label="Press mode" data-tip="Press / Plate mode">
+              <option value="sheetwise">Sheetwise</option>
+              <option value="workturn">Work &amp; Turn</option>
+              <option value="worktumble">Work &amp; Tumble</option>
+            </select>
+            <select class="select" id="forma-direction" aria-label="Direction" data-tip="Reading direction">
+              <option value="ltr">LTR</option>
+              <option value="rtl">RTL</option>
+            </select>
+          </div>
+          <div class="forma-row">
+            <select class="select" id="forma-preview-index" aria-label="Preview Forma"></select>
+            <button type="button" class="btn btn-outline btn-toggle" data-forma-view="front" aria-pressed="true">Front</button>
+            <button type="button" class="btn btn-outline btn-toggle" data-forma-view="back" aria-pressed="false">Back</button>
+            <button type="button" class="btn btn-outline btn-toggle" data-forma-view="xray" aria-pressed="false">X-Ray</button>
+            <div class="forma-preview-box" id="forma-preview-box"></div>
+            <div class="forma-slot-editor" id="forma-slot-editor" hidden>
+              <span class="swatch-tag" id="forma-slot-label">Slot</span>
+              <label class="num-field"><span class="num-field-label">Page #</span><input class="input input-num-xs" id="forma-slot-page" type="number" min="0" placeholder="Blank" /></label>
+              <select class="select" id="forma-slot-rot" aria-label="Slot rotation">
+                <option value="0">0°</option>
+                <option value="90">90°</option>
+                <option value="180">180°</option>
+                <option value="270">270°</option>
+              </select>
+              <button type="button" class="btn btn-outline" id="btn-forma-slot-apply">Set</button>
+              <button type="button" class="btn btn-outline" id="btn-forma-slot-reset">Reset</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="tool-group forma-sec-grid" data-group-label="Marks &amp; Output">
+          <div class="forma-row">
+            <label class="checkbox-inline"><input type="checkbox" id="forma-mk-crop" checked /><span>Crop</span></label>
+            <label class="checkbox-inline"><input type="checkbox" id="forma-mk-fold" checked /><span>Fold</span></label>
+            <label class="checkbox-inline"><input type="checkbox" id="forma-mk-reg" checked /><span>Reg</span></label>
+            <label class="checkbox-inline"><input type="checkbox" id="forma-mk-collation" checked /><span>Collate</span></label>
+            <label class="checkbox-inline"><input type="checkbox" id="forma-mk-bar" checked /><span>Bar</span></label>
+            <label class="checkbox-inline"><input type="checkbox" id="forma-mk-slug" checked /><span>Slug</span></label>
+          </div>
+          <div class="forma-row">
+            <span class="forma-fit-badge" id="forma-fit-badge" data-fit="ok">FITS</span>
+            <span class="swatch-tag" id="forma-summary"></span>
+            <button type="button" class="btn btn-outline" id="btn-forma-dummy" data-tip="Export A4 wireframe Folding Dummy PDF">Dummy PDF</button>
+            <button type="button" class="btn btn-outline btn-accent" id="btn-forma-generate" data-tip="Generate imposed CMYK press sheets in Illustrator">Impose</button>
+            <button type="button" class="btn btn-outline" id="btn-forma-cancel" data-allow-busy="true" disabled>Cancel</button>
+            <span class="swatch-tag" id="forma-progress"></span>
+          </div>
+        </div>
+
+        <details class="forma-advanced">
+          <summary>Advanced (Presets, CTP Plate, Fold, Creep, 2-Up)</summary>
+          <div class="forma-advanced-body">
+            <select class="select" id="forma-team-profile" aria-label="Team presets"></select>
+            <button type="button" class="btn btn-outline" id="btn-forma-save-profile">Save</button>
+            <button type="button" class="btn btn-outline" id="btn-forma-del-profile">Del</button>
+            <button type="button" class="btn btn-outline" id="btn-forma-export-presets" data-tip="Export custom presets to Desktop JSON">Exp</button>
+            <button type="button" class="btn btn-outline" id="btn-forma-import-presets" data-tip="Import custom presets JSON">Imp</button>
+            <input type="file" id="forma-import-presets-file" accept=".json" hidden />
+            <select class="select" id="forma-plate-preset" aria-label="CTP Plate preset"></select>
+            <select class="select" id="forma-fold-variant" aria-label="Fold variant">
+              <option value="head_to_head">Head-to-Head</option>
+              <option value="foot_to_foot">Foot-to-Foot</option>
+              <option value="high_folio_gripper">High-to-Gripper</option>
+            </select>
+            <select class="select" id="forma-remainder" aria-label="Remainder mode">
+              <option value="pad">Pad Blanks</option>
+              <option value="mixed">Smart Mixed</option>
+            </select>
+            <label class="checkbox-inline"><input type="checkbox" id="forma-split-spreads" /><span>Split 2-Up</span></label>
+            <label class="num-field"><span class="num-field-label">Grind</span><input class="input input-num-xs" id="forma-grind" type="number" value="0" step="any" /></label>
+            <label class="num-field"><span class="num-field-label">GSM</span><input class="input input-num-xs" id="forma-gsm" type="number" value="80" step="10" /></label>
+            <label class="num-field"><span class="num-field-label">Bottle °</span><input class="input input-num-xs" id="forma-bottling" type="number" value="0" min="0" max="0.5" step="0.1" /></label>
+          </div>
+        </details>
+      </section>
+
+      <!-- 6. COLOR LIMITER & CMYK CHANNELS -->
+      <section class="tab-panel" id="panel-color" role="tabpanel" aria-labelledby="tab-color" hidden>
+        <div class="tool-group" data-group-label="CMYK Channels">
+          <button type="button" class="btn btn-outline" id="btn-preset-cmy" data-tip="Preset: 3-Color CMY (keep C, M, Y and convert K to CMY)">3-Color CMY</button>
+          <label class="cmyk-pill" data-tip="Keep Cyan channel">
+            <input type="checkbox" id="ch-c" checked />
+            <span class="cmyk-dot cmyk-c"></span>
+            <span>C</span>
+          </label>
+          <label class="cmyk-pill" data-tip="Keep Magenta channel">
+            <input type="checkbox" id="ch-m" checked />
+            <span class="cmyk-dot cmyk-m"></span>
+            <span>M</span>
+          </label>
+          <label class="cmyk-pill" data-tip="Keep Yellow channel">
+            <input type="checkbox" id="ch-y" checked />
+            <span class="cmyk-dot cmyk-y"></span>
+            <span>Y</span>
+          </label>
+          <label class="cmyk-pill" data-tip="Keep Black (K) channel (uncheck to convert or strip K)">
+            <input type="checkbox" id="ch-k" checked />
+            <span class="cmyk-dot cmyk-k"></span>
+            <span>K</span>
+          </label>
+          <select class="select" id="cmyk-mode" aria-label="CMYK channel action mode" data-tip="How disabled channels are handled">
+            <option value="composite">K→CMY (Preserve Black)</option>
+            <option value="strip">Strip / Zero</option>
+          </select>
+          <label class="num-field">
+            <span class="num-field-label">Mix %</span>
+            <input class="input input-num-xs" id="cmyk-mix" type="number" value="100" min="0" max="100" step="5" aria-label="Composite CMY mix %" data-tip="Composite Black CMY mix (%)" />
+          </label>
+          <select class="select" id="cmyk-scope" aria-label="CMYK processing scope" data-tip="Target scope">
+            <option value="auto">Auto Scope</option>
+            <option value="selection">Selection</option>
+            <option value="document">Full Doc</option>
+          </select>
+          <label class="checkbox-inline" data-tip="Include vector paths &amp; shapes">
+            <input type="checkbox" id="cmyk-tgt-vectors" checked />
+            <span>Vec</span>
+          </label>
+          <label class="checkbox-inline" data-tip="Include text frames">
+            <input type="checkbox" id="cmyk-tgt-text" checked />
+            <span>Text</span>
+          </label>
+          <label class="checkbox-inline" data-tip="Include gradients">
+            <input type="checkbox" id="cmyk-tgt-gradients" checked />
+            <span>Grad</span>
+          </label>
+          <label class="checkbox-inline" data-tip="Include linked images (PlacedItem via Photoshop)">
+            <input type="checkbox" id="cmyk-tgt-linked" checked />
+            <span>Link</span>
+          </label>
+          <label class="checkbox-inline" data-tip="Include embedded images (RasterItem via Photoshop)">
+            <input type="checkbox" id="cmyk-tgt-embedded" checked />
+            <span>Emb</span>
+          </label>
+          <button type="button" class="btn btn-outline btn-accent" id="btn-apply-cmyk-channels" data-tip="Run CMYK conversion / channel removal across selected targets">Apply CMYK</button>
+        </div>
+
+        <div class="tool-group" data-group-label="Color Limiter">
+          <label class="num-field">
+            <span class="num-field-label">Colors</span>
+            <input class="input input-num-xs" id="color-limit-count" type="number" value="3" min="1" max="32" aria-label="Target color count" data-tip="Target colors (1, 2, 3, 4...)" />
+          </label>
+          <button type="button" class="btn btn-outline" id="btn-autopick-colors" data-tip="Auto-select top N colors">Top N</button>
+          <button type="button" class="btn btn-outline" id="btn-scan-colors" data-tip="Scan colors &amp; Pantone/Spot swatches">Scan</button>
+          <span id="color-scan-scope" class="swatch-tag"></span>
+        </div>
+
+        <div class="tool-group" data-group-label="Swatches">
+          <div class="swatch-chips" id="color-chips-list">
+            <span class="swatch-tag">Click Scan</span>
+          </div>
+        </div>
+
+        <div class="tool-group" data-group-label="Remap">
+          <label class="checkbox-inline" data-tip="Convert Black (K=100 / #000) to C:100 M:100 Y:100 K:0 when Black is not kept">
+            <input type="checkbox" id="opt-black-cmy100" checked />
+            <span>Black→CMY100</span>
+          </label>
+          <label class="checkbox-inline" data-tip="Expand live effects before remapping">
+            <input type="checkbox" id="opt-expand-effects" checked />
+            <span>Expand</span>
+          </label>
+          <label class="checkbox-inline" data-tip="Auto Image Trace raster images into N colors">
+            <input type="checkbox" id="opt-trace-images" />
+            <span id="label-trace-images">Trace</span>
+          </label>
+          <label class="checkbox-inline" data-tip="Use Diffusion Dither in Photoshop">
+            <input type="checkbox" id="opt-ps-dither" />
+            <span>Dither</span>
+          </label>
+          <button type="button" class="btn btn-outline btn-accent" id="btn-apply-color-limit" data-tip="Remap vector &amp; text colors to kept colors">Apply</button>
+          <button type="button" class="btn btn-outline" id="btn-ps-colors" data-tip="Convert raster/placed images using Photoshop">Images→PS</button>
+          <button type="button" class="btn btn-outline" id="btn-convert-spots" data-action="convertSpotsToProcess" data-label="Spot to Process">Spot→CMYK</button>
+        </div>
+
+        <div class="tool-group" data-group-label="Utilities">
+          <button class="btn btn-icon-only" data-action="convertSelectionToGrayscale" data-label="Convert to grayscale" aria-label="Convert to grayscale">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 18a6 6 0 0 0 0-12v12z"/></svg>
+          </button>
+          <button class="btn btn-icon-only" data-action="removeUnusedSwatches" data-label="Delete unused swatches" aria-label="Delete unused swatches">
+            <svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"/><path d="m5.082 11.09 8.828 8.828"/></svg>
+          </button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="artis-dropdown-layer" class="dropdown-layer"></div>
+  <div id="artis-tooltip" class="artis-tooltip" role="tooltip" aria-hidden="true"></div>
+  <script src="CSInterface.js"></script>
+  <script src="app.js"></script>
+  <script src="tabs-math.js"></script>
+  <script src="tabs-tools.js"></script>
+  <script src="corners-tools.js"></script>
+  <script src="print-tools.js"></script>
+  <script src="registrations-tools.js"></script>
+  <script src="forma-math.js"></script>
+  <script src="forma-preview.js"></script>
+  <script src="forma-tools.js"></script>
+</body>
+</html>

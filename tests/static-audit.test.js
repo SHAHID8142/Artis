@@ -16,7 +16,9 @@ const warnings = [];
 
 const jsxFiles = fs.readdirSync(path.join(root, "host")).filter(f => f.endsWith(".jsx")).sort();
 const jsFiles = fs.readdirSync(path.join(root, "client")).filter(f => f.endsWith(".js")).sort();
-const html = fs.readFileSync(path.join(root, "client/index.html"), "utf8");
+const htmlFiles = fs.readdirSync(path.join(root, "client")).filter(f => f.endsWith(".html")).sort();
+const htmlByFile = new Map(htmlFiles.map(f => [f, fs.readFileSync(path.join(root, "client", f), "utf8")]));
+const htmlAll = Array.from(htmlByFile.values()).join("\n");
 
 // 1. Node syntax check for all client JS & host JSX
 for (const f of jsFiles) {
@@ -101,10 +103,10 @@ for (const f of jsFiles) {
 }
 let dm;
 const actRe = /data-action="([^"]+)"/g;
-while ((dm = actRe.exec(html))) {
+while ((dm = actRe.exec(htmlAll))) {
   const fn = dm[1].startsWith("Artis_") ? dm[1] : ("WB_" + dm[1]);
   calledHost.add(fn);
-  if (!hostFuncs.has(fn)) errors.push(`Missing host function ${fn} in data-action of client/index.html`);
+  if (!hostFuncs.has(fn)) errors.push(`Missing host function ${fn} in data-action of client HTML`);
 }
 for (const [fn, loc] of hostFuncs) {
   if ((fn.startsWith("WB_") || fn.startsWith("Artis_")) && !calledHost.has(fn)) {
@@ -112,12 +114,16 @@ for (const [fn, loc] of hostFuncs) {
   }
 }
 
-// 4. DOM ID & Feature Toggle integrity
+// 4. DOM ID & Feature Toggle integrity (across all client/*.html windows)
 const htmlIds = new Set();
-const idRe = /\bid="([^"]+)"/g;
-while ((dm = idRe.exec(html))) {
-  if (htmlIds.has(dm[1])) errors.push(`Duplicate HTML id="#${dm[1]}" in client/index.html`);
-  htmlIds.add(dm[1]);
+for (const [hf, content] of htmlByFile) {
+  const perFileIds = new Set();
+  const idRe = /\bid="([^"]+)"/g;
+  while ((dm = idRe.exec(content))) {
+    if (perFileIds.has(dm[1])) errors.push(`Duplicate HTML id="#${dm[1]}" in client/${hf}`);
+    perFileIds.add(dm[1]);
+    htmlIds.add(dm[1]);
+  }
 }
 for (const f of jsFiles) {
   const src = fs.readFileSync(path.join(root, "client", f), "utf8");
@@ -137,8 +143,8 @@ if (featBlock) {
   while ((fm = fkRe.exec(featBlock[1]))) definedFeats.add(fm[1]);
 }
 const dfRe = /data-feature="([^"]+)"/g;
-while ((dm = dfRe.exec(html))) {
-  if (!definedFeats.has(dm[1])) errors.push(`Undeclared data-feature="${dm[1]}" in client/index.html`);
+while ((dm = dfRe.exec(htmlAll))) {
+  if (!definedFeats.has(dm[1])) errors.push(`Undeclared data-feature="${dm[1]}" in client HTML`);
 }
 
 // 5. Validate JSON & manifest
@@ -152,8 +158,8 @@ try {
 }
 
 const manifest = fs.readFileSync(path.join(root, "CSXS/manifest.xml"), "utf8");
-if (!manifest.includes("./client/index.html") || !manifest.includes("./host/index.jsx")) {
-  errors.push("CSXS/manifest.xml missing MainPath or ScriptPath");
+if (!manifest.includes("./client/index.html") || !manifest.includes("./client/popup.html") || !manifest.includes("./host/index.jsx")) {
+  errors.push("CSXS/manifest.xml missing MainPath (index.html / popup.html) or ScriptPath");
 }
 
 if (warnings.length) {
