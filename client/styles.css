@@ -1693,6 +1693,48 @@ body[data-theme="dark"] .forma-check-pill.is-warn {
   width: 100%;
   flex: 1 1 auto;
 }
+.forma-resize-row {
+  align-items: center;
+  gap: 6px;
+  padding-top: 2px;
+  border-top: 1px dashed var(--border-subtle);
+}
+.forma-lock-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 7px;
+  font-size: 10px;
+}
+.forma-lock-btn[aria-pressed="true"] {
+  background: var(--accent-tint);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+.forma-lock-btn.is-muted {
+  opacity: 0.6;
+}
+.forma-lock-svg {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+}
+.forma-resize-status {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+.forma-resize-status[data-state="ok"] {
+  color: var(--success);
+  font-weight: 600;
+}
+.forma-resize-status[data-state="warn"] {
+  color: #b86800;
+  font-weight: 600;
+}
+body[data-theme="dark"] .forma-resize-status[data-state="warn"] {
+  color: #f3b14b;
+}
 .forma-space-3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

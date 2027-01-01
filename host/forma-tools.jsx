@@ -1460,7 +1460,7 @@ function _formaCollectAiLayerRecursive(lyr, srcAb, outItems, restoreLocks) {
   }
 }
 
-function _formaCopyAiArtboardToSlot(srcDoc, pageNum, targetDoc, targetLayer, abRect, rotAngle) {
+function _formaCopyAiArtboardToSlot(srcDoc, pageNum, targetDoc, targetLayer, abRect, rotAngle, resizeCfg) {
   var srcIdx = pageNum - 1;
   if (srcIdx < 0 || srcIdx >= srcDoc.artboards.length) return false;
   var srcAb = srcDoc.artboards[srcIdx].artboardRect;
@@ -1505,17 +1505,33 @@ function _formaCopyAiArtboardToSlot(srcDoc, pageNum, targetDoc, targetLayer, abR
     }
 
     // Place trim clipping path at exact shifted srcAb coordinates so 0.00 pt offset ever occurs!
+    var srcW = srcAb[2] - srcAb[0];
+    var srcH = srcAb[1] - srcAb[3];
     var clipRect = grp.pathItems.rectangle(
       srcAb[1] + shiftY,
       srcAb[0] + shiftX,
-      srcAb[2] - srcAb[0],
-      srcAb[1] - srcAb[3]
+      srcW,
+      srcH
     );
     clipRect.filled = false;
     clipRect.stroked = false;
     clipRect.clipping = true;
     clipRect.move(grp, ElementPlacement.PLACEATBEGINNING);
     grp.clipped = true;
+
+    // Auto-Resize BEFORE rotation (in natural upright page coordinates) so 0/180/-90/+90 all scale cleanly!
+    if (resizeCfg && resizeCfg.enabled && resizeCfg.targetW > 1 && resizeCfg.targetH > 1 && srcW > 1 && srcH > 1) {
+      if (Math.abs(srcW - resizeCfg.targetW) > 0.5 || Math.abs(srcH - resizeCfg.targetH) > 0.5) {
+        if (resizeCfg.lockAspect) {
+          var uniPct = Math.min(resizeCfg.targetW / srcW, resizeCfg.targetH / srcH) * 100;
+          grp.resize(uniPct, uniPct, true, true, true, true, uniPct, Transformation.CENTER);
+        } else {
+          var sxPct = (resizeCfg.targetW / srcW) * 100;
+          var syPct = (resizeCfg.targetH / srcH) * 100;
+          grp.resize(sxPct, syPct, true, true, true, true, (sxPct + syPct) * 0.5, Transformation.CENTER);
+        }
+      }
+    }
 
     if (rotAngle !== 0) {
       grp.rotate(rotAngle, true, true, true, true, Transformation.CENTER);
@@ -1603,6 +1619,10 @@ function Artis_Forma_preparePlacement(opts) {
       unlinkAssets: (o.unlinkAssets !== false),
       outlineFonts: (o.outlineFonts !== false),
       expandAppearance: (o.expandAppearance !== false),
+      autoResize: !!o.autoResize,
+      lockAspect: (o.lockAspect !== false),
+      targetPageW: (o.plan && typeof o.plan.origWPt === "number") ? o.plan.origWPt : 0,
+      targetPageH: (o.plan && typeof o.plan.origHPt === "number") ? o.plan.origHPt : 0,
       rgbMode: o.rgbMode || "output_only",
       colorMode: (o.colorOpts && o.colorOpts.mode) ? o.colorOpts.mode : "cmyk",
       marksInk: (o.marks && o.marks.marksInk) ? o.marks.marksInk : "auto",
@@ -1668,11 +1688,22 @@ function Artis_Forma_runSingleForma(opts) {
         var targetPgAi = basePage + sAi;
         if (targetPgAi > endPage) continue;
         var abAi = doc.artboards[sAi - 1];
+        var abRectAi = abAi.artboardRect;
         var rotAi = 0;
         if (abAi.name.indexOf("[R-90]") !== -1) rotAi = -90;
         else if (abAi.name.indexOf("[R90]") !== -1) rotAi = 90;
         else if (abAi.name.indexOf("[R180]") !== -1) rotAi = 180;
-        if (_formaCopyAiArtboardToSlot(srcDoc, targetPgAi, doc, pdfLayer, abAi.artboardRect, rotAi)) {
+        var slotW0 = Math.abs(abRectAi[2] - abRectAi[0]);
+        var slotH0 = Math.abs(abRectAi[1] - abRectAi[3]);
+        var natW = (rotAi === 90 || rotAi === -90) ? slotH0 : slotW0;
+        var natH = (rotAi === 90 || rotAi === -90) ? slotW0 : slotH0;
+        var resizeCfgAi = {
+          enabled: ctx.autoResize,
+          lockAspect: ctx.lockAspect,
+          targetW: (ctx.targetPageW > 1) ? ctx.targetPageW : natW,
+          targetH: (ctx.targetPageH > 1) ? ctx.targetPageH : natH
+        };
+        if (_formaCopyAiArtboardToSlot(srcDoc, targetPgAi, doc, pdfLayer, abRectAi, rotAi, resizeCfgAi)) {
           placedThisForma++;
         }
       }
@@ -1708,12 +1739,31 @@ function Artis_Forma_runSingleForma(opts) {
         var placedItem = pdfLayer.placedItems.add();
         placedItem.file = pdfFile;
 
+        var abW = abRect[2] - abRect[0];
+        var abH = abRect[1] - abRect[3];
+
+        // Auto-Resize BEFORE rotation (in natural upright PDF coordinates) so 0/180/-90/+90 all scale cleanly!
+        if (ctx.autoResize) {
+          var tgtW = (ctx.targetPageW > 1) ? ctx.targetPageW : ((rotAngle === 90 || rotAngle === -90) ? abH : abW);
+          var tgtH = (ctx.targetPageH > 1) ? ctx.targetPageH : ((rotAngle === 90 || rotAngle === -90) ? abW : abH);
+          var pw = placedItem.width;
+          var ph = placedItem.height;
+          if (pw > 1 && ph > 1 && (Math.abs(pw - tgtW) > 0.5 || Math.abs(ph - tgtH) > 0.5)) {
+            if (ctx.lockAspect) {
+              var scaleUni = Math.min(tgtW / pw, tgtH / ph) * 100;
+              placedItem.resize(scaleUni, scaleUni, true, true, true, true, scaleUni, Transformation.CENTER);
+            } else {
+              var scaleX = (tgtW / pw) * 100;
+              var scaleY = (tgtH / ph) * 100;
+              placedItem.resize(scaleX, scaleY, true, true, true, true, (scaleX + scaleY) * 0.5, Transformation.CENTER);
+            }
+          }
+        }
+
         if (rotAngle !== 0) {
           placedItem.rotate(rotAngle, true, true, true, true, Transformation.CENTER);
         }
 
-        var abW = abRect[2] - abRect[0];
-        var abH = abRect[1] - abRect[3];
         placedItem.left = abRect[0] + (abW - placedItem.width) * 0.5;
         placedItem.top = abRect[1] - (abH - placedItem.height) * 0.5;
         placedThisForma++;

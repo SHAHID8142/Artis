@@ -46,9 +46,12 @@
     docFolder: "",
     pdfPath: "",
     pageCount: 16,
+    sourceTrimWMm: 0,
+    sourceTrimHMm: 0,
     detectedPlates: null,
     openDocs: []
   };
+  var aspectLocked = true;
 
   var layoutBtns = Array.prototype.slice.call(panel.querySelectorAll("[data-ctp-layout]"));
   var dirBtns = Array.prototype.slice.call(panel.querySelectorAll("[data-ctp-dir]"));
@@ -71,6 +74,12 @@
   var elStartPage = document.getElementById("forma-start-page");
   var elEndPage = document.getElementById("forma-end-page");
   var elJobName = document.getElementById("forma-job-name");
+  var elAutoResize = document.getElementById("forma-auto-resize");
+  var elBtnAspectLock = document.getElementById("btn-forma-aspect-lock");
+  var elLockIconClosed = document.getElementById("forma-lock-icon-closed");
+  var elLockIconOpen = document.getElementById("forma-lock-icon-open");
+  var elAspectLockLabel = document.getElementById("forma-aspect-lock-label");
+  var elResizeStatus = document.getElementById("forma-resize-status");
 
   var elGapSpine = document.getElementById("forma-gap-spine");
   var elGapMid = document.getElementById("forma-gap-mid");
@@ -330,6 +339,63 @@
     elRgbWarn.hidden = (elRgbMode.value !== "master_nobackup");
   }
 
+  function setAspectLock(locked) {
+    aspectLocked = !!locked;
+    if (elBtnAspectLock) elBtnAspectLock.setAttribute("aria-pressed", aspectLocked ? "true" : "false");
+    if (elLockIconClosed) elLockIconClosed.hidden = !aspectLocked;
+    if (elLockIconOpen) elLockIconOpen.hidden = aspectLocked;
+    if (elAspectLockLabel) elAspectLockLabel.textContent = aspectLocked ? "Lock Ratio" : "Free Stretch";
+    updateResizeStatus();
+  }
+
+  function updateResizeStatus() {
+    if (!elResizeStatus) return;
+    var enabled = !!(elAutoResize && elAutoResize.checked);
+    var tgtW = Math.max(1, toMm(elTrimW ? elTrimW.value : "5.5", currentUnit));
+    var tgtH = Math.max(1, toMm(elTrimH ? elTrimH.value : "8.5", currentUnit));
+    var srcW = sourceInfo.sourceTrimWMm || 0;
+    var srcH = sourceInfo.sourceTrimHMm || 0;
+    var hasSrc = (srcW > 1 && srcH > 1);
+    var differs = hasSrc && (Math.abs(srcW - tgtW) > 0.3 || Math.abs(srcH - tgtH) > 0.3);
+
+    if (elBtnAspectLock) {
+      elBtnAspectLock.classList.toggle("is-muted", !enabled);
+    }
+
+    if (!enabled) {
+      if (differs) {
+        var sw = fromMm(srcW, currentUnit);
+        var sh = fromMm(srcH, currentUnit);
+        elResizeStatus.textContent = "Source " + sw + "×" + sh + " — enable Resize";
+        elResizeStatus.setAttribute("data-state", "warn");
+      } else {
+        elResizeStatus.textContent = "100% Actual";
+        elResizeStatus.removeAttribute("data-state");
+      }
+      return;
+    }
+
+    if (!hasSrc || !differs) {
+      elResizeStatus.textContent = aspectLocked ? "Auto-Fit (Locked)" : "Auto-Stretch (Free)";
+      elResizeStatus.setAttribute("data-state", "ok");
+      return;
+    }
+
+    var rx = (tgtW / srcW) * 100;
+    var ry = (tgtH / srcH) * 100;
+    if (aspectLocked) {
+      var u = Math.round(Math.min(rx, ry));
+      elResizeStatus.textContent = "Fit " + u + "% (Locked)";
+      elResizeStatus.setAttribute("data-state", "ok");
+    } else {
+      var diffPct = Math.abs(rx - ry);
+      var rxR = Math.round(rx);
+      var ryR = Math.round(ry);
+      elResizeStatus.textContent = "Scale " + rxR + "%×" + ryR + "%" + (diffPct > 5 ? " ⚠" : "");
+      elResizeStatus.setAttribute("data-state", diffPct > 5 ? "warn" : "ok");
+    }
+  }
+
   /* ========================================================================
    * 5. CONFIG & LIVE PREVIEW
    * ====================================================================== */
@@ -428,6 +494,7 @@
         detectedPlates: sourceInfo.detectedPlates
       });
     }
+    updateResizeStatus();
   }
 
   /* ========================================================================
@@ -474,6 +541,8 @@
       sourceInfo.docName = d.docName || "";
       sourceInfo.docFolder = d.docFolder || "";
       sourceInfo.pageCount = d.pageCount || 16;
+      sourceInfo.sourceTrimWMm = d.trimWMm || 0;
+      sourceInfo.sourceTrimHMm = d.trimHMm || 0;
       sourceInfo.detectedPlates = d.detectedPlates || null;
       populateOpenDocs(sourceInfo.openDocs, sourceInfo.docName);
 
@@ -487,8 +556,12 @@
           }
         }
       }
-      if (elTrimW) elTrimW.value = String(fromMm(d.trimWMm, currentUnit));
-      if (elTrimH) elTrimH.value = String(fromMm(d.trimHMm, currentUnit));
+      // Keep user's target W × H if Auto-Resize is already enabled; otherwise auto-adopt source size
+      var keepTargetSize = !!(elAutoResize && elAutoResize.checked);
+      if (!keepTargetSize) {
+        if (elTrimW) elTrimW.value = String(fromMm(d.trimWMm, currentUnit));
+        if (elTrimH) elTrimH.value = String(fromMm(d.trimHMm, currentUnit));
+      }
       if (elPageCount) elPageCount.value = String(d.pageCount);
       if (elStartPage) elStartPage.value = "1";
       if (elEndPage) elEndPage.value = String(d.pageCount);
@@ -528,11 +601,16 @@
 
     if (info && info.pageCount > 0) {
       sourceInfo.pageCount = info.pageCount || 16;
+      sourceInfo.sourceTrimWMm = info.trimWMm || 0;
+      sourceInfo.sourceTrimHMm = info.trimHMm || 0;
       if (elPageCount) elPageCount.value = String(info.pageCount);
       if (elStartPage) elStartPage.value = "1";
       if (elEndPage) elEndPage.value = String(info.pageCount);
-      if (elTrimW) elTrimW.value = String(fromMm(info.trimWMm, currentUnit));
-      if (elTrimH) elTrimH.value = String(fromMm(info.trimHMm, currentUnit));
+      var keepTargetPdf = !!(elAutoResize && elAutoResize.checked);
+      if (!keepTargetPdf) {
+        if (elTrimW) elTrimW.value = String(fromMm(info.trimWMm, currentUnit));
+        if (elTrimH) elTrimH.value = String(fromMm(info.trimHMm, currentUnit));
+      }
 
       var wDisp = fromMm(info.trimWMm, currentUnit);
       var hDisp = fromMm(info.trimHMm, currentUnit);
@@ -678,10 +756,17 @@
           outlineFonts: elOutlineFonts ? elOutlineFonts.checked : true,
           expandAppearance: elExpandApp ? elExpandApp.checked : true,
           removePageNumbers: elRemoveGuides ? elRemoveGuides.checked : true,
+          autoResize: !!(elAutoResize && elAutoResize.checked),
+          lockAspect: aspectLocked,
           rgbMode: elRgbMode ? elRgbMode.value : "output_only",
           colorOpts: getColorOpts(),
           marks: getMarkOpts(currentPlan),
-          plan: { sheetA: currentPlan.sheetA, sheetB: currentPlan.sheetB }
+          plan: {
+            sheetA: currentPlan.sheetA,
+            sheetB: currentPlan.sheetB,
+            origWPt: currentPlan.origWPt,
+            origHPt: currentPlan.origHPt
+          }
         };
 
         if (elProgress) elProgress.textContent = "Preparing template…";
@@ -861,6 +946,18 @@
 
   if (elRgbMode) elRgbMode.addEventListener("change", syncRgbWarn);
 
+  if (elAutoResize) {
+    elAutoResize.addEventListener("change", updateResizeStatus);
+  }
+  if (elBtnAspectLock) {
+    elBtnAspectLock.addEventListener("click", function () {
+      if (elAutoResize && !elAutoResize.checked) {
+        elAutoResize.checked = true;
+      }
+      setAspectLock(!aspectLocked);
+    });
+  }
+
   if (elPreviewIndex) {
     elPreviewIndex.addEventListener("change", function () {
       previewFormaNum = parseInt(elPreviewIndex.value, 10) || 1;
@@ -900,6 +997,7 @@
   setDirection("ltr");
   setSourceType("ai", false);
   setColorMode("cmyk", true);
+  setAspectLock(true);
   syncRgbWarn();
   updatePreview();
 })();

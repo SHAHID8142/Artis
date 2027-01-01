@@ -32,7 +32,7 @@
     prep:          { title: "Artis — Prep & Layers", w: 465, h: 105 },
     print:         { title: "Artis — Print",         w: 645, h: 255 },
     registrations: { title: "Artis — Registrations", w: 695, h: 615 },
-    forma:         { title: "Artis — Forma Setting", w: 810, h: 565 },
+    forma:         { title: "Artis — Forma Setting", w: 810, h: 595 },
     color:         { title: "Artis — Color & CMYK",  w: 660, h: 300 }
   };
 
