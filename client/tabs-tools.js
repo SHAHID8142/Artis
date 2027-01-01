@@ -12,6 +12,7 @@
   if (!panel) return;
 
   var evalHost = bridge.evalHost;
+  var evalHostBg = bridge.evalHostBg || evalHost;
   var showToast = bridge.showToast;
 
   var elUnit = document.getElementById("tabs-unit");
@@ -471,7 +472,7 @@
    * ACTIONS & HOST CALLS
    * ====================================================================== */
   function readFromSelection(quiet) {
-    evalHost("Artis_Tabs_inspect", [], quiet ? null : btnRead, function (res) {
+    var onInspect = function (res) {
       var d = res.data || {};
       if (d.docUnit && math.VALID_UNITS[d.docUnit]) {
         adoptDocUnit(d.docUnit);
@@ -510,7 +511,12 @@
         // Text has 0 custom stops yet — keep Quick Bar preview stops ready to Apply immediately
         rebuildFromQuickControls();
       }
-    }, !!quiet);
+    };
+    if (quiet) {
+      evalHostBg("Artis_Tabs_inspect", [], onInspect);
+    } else {
+      evalHost("Artis_Tabs_inspect", [], btnRead, onInspect, false);
+    }
   }
 
   function runGenerate(andApply) {
@@ -643,13 +649,23 @@
   if (btnClearText) btnClearText.addEventListener("click", clearTextTabs);
 
   // Auto-read newly selected text frame when returning focus to the Tabs popup
+  // Deferred & cancelled on mousedown so clicking Apply/Generate works on the very first click!
   var lastAutoFocusRead = 0;
+  var tabsFocusTimer = null;
+  document.addEventListener("mousedown", function () {
+    if (tabsFocusTimer) { clearTimeout(tabsFocusTimer); tabsFocusTimer = null; }
+  });
   window.addEventListener("focus", function () {
     if (!panel || panel.hidden) return;
     var now = Date.now();
     if (now - lastAutoFocusRead < 700) return;
-    lastAutoFocusRead = now;
-    readFromSelection(true);
+    if (tabsFocusTimer) clearTimeout(tabsFocusTimer);
+    tabsFocusTimer = setTimeout(function () {
+      tabsFocusTimer = null;
+      if (!panel || panel.hidden) return;
+      lastAutoFocusRead = Date.now();
+      readFromSelection(true);
+    }, 180);
   });
 
   if (btnAddStop) {

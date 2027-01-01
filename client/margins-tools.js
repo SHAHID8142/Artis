@@ -17,6 +17,7 @@
   if (!panel) return;
 
   var evalHost = bridge.evalHost;
+  var evalHostBg = bridge.evalHostBg || evalHost;
   var showToast = bridge.showToast;
 
   var scopeBtns  = Array.prototype.slice.call(panel.querySelectorAll("[data-mrg-scope]"));
@@ -408,7 +409,7 @@
   }
 
   function inspectDoc(silent) {
-    evalHost("Artis_Margins_inspect", [], silent ? null : btnInspect, function (res) {
+    var onInspect = function (res) {
       if (!res || !res.data) return;
       var d = res.data;
       docMeta.totalArtboards = d.totalArtboards || 1;
@@ -427,7 +428,12 @@
       }
       syncLayerToggleBtns();
       renderPreview();
-    }, !!silent);
+    };
+    if (silent) {
+      evalHostBg("Artis_Margins_inspect", [], onInspect);
+    } else {
+      evalHost("Artis_Margins_inspect", [], btnInspect, onInspect, false);
+    }
   }
 
   function applyPreset(key) {

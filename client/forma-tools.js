@@ -21,6 +21,7 @@
   if (features.formaImposition === false) return;
 
   var evalHost = bridge.evalHost;
+  var evalHostBg = bridge.evalHostBg || evalHost;
   var showToast = bridge.showToast;
 
   var panel = document.getElementById("panel-forma");
@@ -280,11 +281,12 @@
     }
 
     // Step A: list linked image paths for instant Node.js RGB/CMYK header pre-scan
-    evalHost("Artis_CmykAssets_listPaths", [sourceInfo.docName], null, function (pathRes) {
+    var runList = silent ? evalHostBg : function (fn, args, cb) { evalHost(fn, args, null, cb, true); };
+    runList("Artis_CmykAssets_listPaths", [sourceInfo.docName], function (pathRes) {
       var paths = (pathRes && pathRes.data && pathRes.data.paths) ? pathRes.data.paths : [];
       var linkedMap = inspectLinkedHeaders(paths);
       // Step B: run full Pre-Plate Check inside Illustrator
-      evalHost("Artis_Forma_preplateCheck", [sourceInfo.docName, linkedMap], silent ? null : elBtnCheck, function (res) {
+      var onCheckDone = function (res) {
         if (!res || !res.ok || !res.data) return;
         if (res.data.isTemplate) {
           sourceInfo.lastMissingNames = [];
@@ -296,8 +298,13 @@
         if (!silent && sourceInfo.lastMissingNames.length > 0) {
           showToast("Missing link(s): " + sourceInfo.lastMissingNames.join(", "), "error");
         }
-      }, !!silent);
-    }, true);
+      };
+      if (silent) {
+        evalHostBg("Artis_Forma_preplateCheck", [sourceInfo.docName, linkedMap], onCheckDone);
+      } else {
+        evalHost("Artis_Forma_preplateCheck", [sourceInfo.docName, linkedMap], elBtnCheck, onCheckDone, false);
+      }
+    });
   }
 
   /* ========================================================================
@@ -671,7 +678,7 @@
   }
 
   function inspectActiveAi(silent, requestedDocName) {
-    evalHost("Artis_Forma_inspectSource", [requestedDocName || ""], silent ? null : elBtnInspect, function (res) {
+    var onInsp = function (res) {
       if (!res || !res.data) {
         populateOpenDocs([], "");
         return;
@@ -724,7 +731,12 @@
       }
       updatePreview();
       runPreplateCheck(true);
-    }, !!silent);
+    };
+    if (silent) {
+      evalHostBg("Artis_Forma_inspectSource", [requestedDocName || ""], onInsp);
+    } else {
+      evalHost("Artis_Forma_inspectSource", [requestedDocName || ""], elBtnInspect, onInsp, false);
+    }
   }
 
   function handlePickedFile(file) {

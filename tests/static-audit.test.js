@@ -94,7 +94,7 @@ const calledHost = new Set();
 for (const f of jsFiles) {
   const src = fs.readFileSync(path.join(root, "client", f), "utf8");
   let m;
-  const re1 = /evalHost\s*\(\s*["']([a-zA-Z0-9_$]+)["']/g;
+  const re1 = /evalHost(?:Bg)?\s*\(\s*["']([a-zA-Z0-9_$]+)["']/g;
   while ((m = re1.exec(src))) {
     const fn = m[1].startsWith("Artis_") ? m[1] : ("WB_" + m[1]);
     calledHost.add(fn);

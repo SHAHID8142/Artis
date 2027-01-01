@@ -332,8 +332,25 @@
   var btnApplyCmyk = document.getElementById("btn-apply-cmyk-channels");
 
   var isBusy = false;
+  var bgInFlight = {};
+  var focusRefreshTimer = null;
   var gapUserEdited = false;
   var lockProportions = true;
+
+  function cancelBgFocusRefresh() {
+    if (focusRefreshTimer) {
+      clearTimeout(focusRefreshTimer);
+      focusRefreshTimer = null;
+    }
+  }
+
+  function scheduleBgUnitRefresh(delayMs) {
+    cancelBgFocusRefresh();
+    focusRefreshTimer = setTimeout(function () {
+      focusRefreshTimer = null;
+      refreshDocumentUnits(false);
+    }, typeof delayMs === "number" ? delayMs : 180);
+  }
 
   try {
     if (localStorage.getItem("artis_lock_proportions") === "false") {
@@ -346,17 +363,46 @@
    * ====================================================================== */
   function setBusyState(busy, triggerBtn) {
     isBusy = busy;
+    if (busy) cancelBgFocusRefresh();
     if (busy && typeof closeActiveDropdown === "function") closeActiveDropdown();
     if (shell) shell.classList.toggle("is-busy", busy);
     var allBtns = document.querySelectorAll(".btn");
     for (var i = 0; i < allBtns.length; i++) {
-      if (allBtns[i].getAttribute("data-allow-busy") === "true") continue;
+      if (allBtns[i].getAttribute("data-allow-busy") === "true" ||
+          allBtns[i].hasAttribute("data-open-popup")) continue;
       allBtns[i].disabled = busy;
     }
     if (triggerBtn) {
       if (busy) triggerBtn.setAttribute("aria-busy", "true");
       else triggerBtn.removeAttribute("aria-busy");
     }
+  }
+
+  /* Non-blocking background host query — NEVER disables buttons, closes dropdowns, or steals focus */
+  function evalHostBg(fnName, args, onSuccess, onError) {
+    if (!cs.isInCEP() || isBusy) return;
+    if (bgInFlight[fnName]) return;
+    bgInFlight[fnName] = true;
+
+    var serializedArgs = (args || []).map(function (a) {
+      return JSON.stringify(a);
+    }).join(", ");
+
+    var targetCall = (fnName.indexOf("Artis_") === 0) ? fnName : ("WB_" + fnName);
+    cs.evalScript(targetCall + "(" + serializedArgs + ")", function (rawResult) {
+      delete bgInFlight[fnName];
+      if (!rawResult || rawResult === "EvalScript error.") {
+        if (typeof onError === "function") onError(null);
+        return;
+      }
+      try {
+        var res = JSON.parse(rawResult);
+        if (res.ok && typeof onSuccess === "function") onSuccess(res);
+        else if (!res.ok && typeof onError === "function") onError(res);
+      } catch (e) {
+        if (typeof onError === "function") onError(null);
+      }
+    });
   }
 
   function evalHost(fnName, args, triggerBtn, onSuccess, quiet, onError) {
@@ -823,7 +869,7 @@
     var now = Date.now();
     if (!force && now - lastUnitRefreshAt < 650) return;
     lastUnitRefreshAt = now;
-    evalHost("getDocumentUnits", [], null, function (res) {
+    evalHostBg("getDocumentUnits", [], function (res) {
       if (res.data && res.data.unit) {
         var rawUnit = res.data.unit;
         if (spacingGapInput) {
@@ -844,7 +890,7 @@
           } catch (eEvt) {}
         }
       }
-    }, true);
+    });
   }
 
   function syncLockButton() {
@@ -1158,6 +1204,7 @@
   /* Keep non-text controls from holding keyboard focus (never block text/number inputs or drag handles!) */
   document.addEventListener("mousedown", function (e) {
     cancelReturnHostFocus();
+    cancelBgFocusRefresh();
     if (e.target.closest("input:not([type='checkbox']):not([type='radio']), textarea, select, [contenteditable], .group-drag-handle")) {
       return;
     }
@@ -1705,6 +1752,7 @@
   window.ArtisBridge = {
     features: ARTIS_FEATURES,
     evalHost: evalHost,
+    evalHostBg: evalHostBg,
     showToast: showToast,
     initPersistedControls: initPersistedControls,
     enhanceNumericSteppers: enhanceNumericSteppers,
@@ -1781,7 +1829,7 @@
       window.addEventListener("pagehide", markPopupClosed);
       window.addEventListener("focus", function () {
         if (activePopupTool !== "tabs") {
-          refreshDocumentUnits(false);
+          scheduleBgUnitRefresh(180);
         }
       });
     } else {
@@ -1798,11 +1846,7 @@
           dispatchCepEvent(EVT_OPEN_TOOL, { tool: activePopupTool });
         }
       });
-      window.addEventListener("focus", function () { refreshDocumentUnits(false); });
-      var quickPanelEl = document.getElementById("panel-quick");
-      if (quickPanelEl) {
-        quickPanelEl.addEventListener("mouseenter", function () { refreshDocumentUnits(false); });
-      }
+      window.addEventListener("focus", function () { scheduleBgUnitRefresh(180); });
       cs.addEventListener("com.adobe.csxs.events.documentAfterActivate", function () { refreshDocumentUnits(true); });
       refreshDocumentUnits(true);
     }
