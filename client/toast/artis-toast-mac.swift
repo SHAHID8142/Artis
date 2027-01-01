@@ -130,17 +130,21 @@ func computeToastPosition(pillW: CGFloat, pillH: CGFloat, avoidRect: CGRect?) ->
 
   let toastX = round(mainWin.origin.x + (mainWin.width - pillW) * 0.5)
 
-  // Detect where Illustrator's top chrome (App Bar + Control Bar + Document Tabs) ends.
-  // Left vertical tool dock starts right below Control Bar (~mainWin.Y + 57..65), and doc tabs add ~30-38px.
-  var topChromeBottom = mainWin.origin.y + 104
+  // Detect exact bottom of Illustrator's top chrome (Menu + App Bar + optional Control Bar + Document Tabs).
+  // Illustrator's left vertical tool dock starts on the exact pixel below the Document Tab bar!
+  var topChromeBottom = mainWin.origin.y + 62
+  var foundLeftDock = false
   for p in panels {
-    // Left-edge vertical toolbar heuristic
     if p.origin.x <= mainWin.origin.x + 25 && p.width < 130 && p.height > 260 {
-      topChromeBottom = max(topChromeBottom, p.origin.y + 38)
+      topChromeBottom = max(topChromeBottom, p.origin.y)
+      foundLeftDock = true
     }
   }
+  if !foundLeftDock {
+    topChromeBottom = mainWin.origin.y + 64
+  }
 
-  var toastY = topChromeBottom + 8
+  var toastY = topChromeBottom + 10
 
   // First pass: push cleanly below any horizontal top-docked panel (e.g. top-docked Artis or Control strip)
   for p in panels {
@@ -175,7 +179,7 @@ func computeToastPosition(pillW: CGFloat, pillH: CGFloat, avoidRect: CGRect?) ->
 
   // Final clamp inside main Illustrator window bounds
   let clampedX = max(mainWin.minX + 12, min(toastX, mainWin.maxX - pillW - 12))
-  let clampedY = max(mainWin.minY + 96, min(toastY, mainWin.maxY - pillH - 12))
+  let clampedY = max(mainWin.minY + 58, min(toastY, mainWin.maxY - pillH - 12))
   return (CGPoint(x: clampedX, y: clampedY), mainWin)
 }
 
@@ -221,6 +225,7 @@ class ToastController: NSObject {
   var dismissTimer: Timer?
   var isDismissing = false
   var targetOriginY: CGFloat = 0
+  let startedAt = Date()
 
   init(config: ToastConfig) {
     self.cfg = config
@@ -288,7 +293,7 @@ class ToastController: NSObject {
       backing: .buffered,
       defer: false
     )
-    panel.level = .floating
+    panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.floatingWindow)) + 2)
     panel.isOpaque = false
     panel.backgroundColor = .clear
     panel.hasShadow = true
@@ -413,10 +418,18 @@ class ToastController: NSObject {
   }
 
   @objc func onAppActivated(_ note: Notification) {
-    if let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-       let name = app.localizedName,
-       !name.localizedCaseInsensitiveContains("Illustrator") {
-      fadeOutAndExit()
+    // Grace period right after spawn so CEP button clicks / host transitions never cancel the toast
+    if Date().timeIntervalSince(startedAt) < 0.75 { return }
+    if let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication {
+      let name = app.localizedName ?? ""
+      let bid = app.bundleIdentifier ?? ""
+      let isAdobe = name.localizedCaseInsensitiveContains("Illustrator")
+        || name.localizedCaseInsensitiveContains("CEP")
+        || name.localizedCaseInsensitiveContains("Adobe")
+        || bid.localizedCaseInsensitiveContains("adobe")
+      if !isAdobe {
+        fadeOutAndExit()
+      }
     }
   }
 

@@ -444,18 +444,21 @@
       var path = nr("path");
       var cp = nr("child_process");
       var extRoot = "";
-      try { extRoot = cs.getSystemPath(SystemPath.EXTENSION) || ""; } catch (eP) {}
+      try { extRoot = cs.getSystemPath("extension") || ""; } catch (eP) {}
       if (!extRoot) {
         extRoot = path.dirname(path.dirname(decodeURIComponent(window.location.pathname).replace(/^\/([A-Za-z]:)/, "$1")));
       }
 
-      var theme = (document.body && document.body.getAttribute("data-theme") === "light") ? "light" : "dark";
+      var theme = (document.documentElement && document.documentElement.getAttribute("data-theme") === "light") ? "light" : "dark";
       var keepLonger = !!(actionLabel || (warnings && warnings.length));
       var words = String(message).split(/\s+/).length;
-      var durationMs = (keepLonger ? 5500 : 2800) + Math.min(3000, Math.ceil(words / 10) * 600);
+      var durationMs = (keepLonger ? 5500 : 3000) + Math.min(3000, Math.ceil(words / 10) * 600);
       var warnCount = (warnings && warnings.length) ? warnings.length : 0;
+      // Only pass avoidRect when real non-zero screen coordinates exist (CEP macOS often reports 0,0,
+      // while macOS CoreGraphics already discovers all live Illustrator & CEP panels directly!)
       var avoidStr = "";
-      if (typeof window.screenX === "number" && typeof window.screenY === "number" && window.outerWidth > 0 && window.outerHeight > 0) {
+      if (isWindows && typeof window.screenX === "number" && typeof window.screenY === "number" &&
+          (window.screenX > 0 || window.screenY > 0) && window.outerWidth > 0 && window.outerHeight > 0) {
         avoidStr = Math.round(window.screenX) + "," + Math.round(window.screenY) + "," + Math.round(window.outerWidth) + "," + Math.round(window.outerHeight);
       }
 
@@ -496,6 +499,14 @@
         activeNativeToastProc = null;
       }
 
+      var spawnAt = Date.now();
+      var fellBack = false;
+      var fallbackOnce = function () {
+        if (fellBack) return;
+        fellBack = true;
+        renderDomToast(message, kind, actionLabel, onAction, warnings);
+      };
+
       var child = cp.spawn(cmd, args, { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
       activeNativeToastProc = child;
 
@@ -517,11 +528,13 @@
           }
         });
       }
-      child.on("exit", function () {
+      child.on("exit", function (code) {
         if (activeNativeToastProc === child) activeNativeToastProc = null;
+        if (code && code !== 0 && (Date.now() - spawnAt) < 500) fallbackOnce();
       });
       child.on("error", function () {
         if (activeNativeToastProc === child) activeNativeToastProc = null;
+        fallbackOnce();
       });
       return true;
     } catch (e) {
@@ -544,7 +557,10 @@
     if (showNativeIllustratorToast(message, kind, actionLabel, onAction, warnings)) {
       return;
     }
+    renderDomToast(message, kind, actionLabel, onAction, warnings);
+  }
 
+  function renderDomToast(message, kind, actionLabel, onAction, warnings) {
     if (!toastStack) return;
 
     for (var i = 0; i < toastStack.children.length; i++) {
