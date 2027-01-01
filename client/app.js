@@ -422,9 +422,130 @@
     } catch (e) {}
   }
 
+  var activeNativeToastProc = null;
+
+  function normalizeToastState(raw) {
+    var s = String(raw || "idle").toLowerCase();
+    if (s === "ok" || s === "success") return "success";
+    if (s === "err" || s === "error") return "error";
+    if (s === "warn" || s === "warning") return "warning";
+    return "idle";
+  }
+
+  function showNativeIllustratorToast(message, kind, actionLabel, onAction, warnings) {
+    if (!cs.isInCEP()) return false;
+    var nr = (typeof cep_node !== "undefined" && typeof cep_node.require === "function")
+      ? cep_node.require
+      : ((typeof require === "function") ? require : null);
+    if (!nr) return false;
+
+    try {
+      var fs = nr("fs");
+      var path = nr("path");
+      var cp = nr("child_process");
+      var extRoot = "";
+      try { extRoot = cs.getSystemPath(SystemPath.EXTENSION) || ""; } catch (eP) {}
+      if (!extRoot) {
+        extRoot = path.dirname(path.dirname(decodeURIComponent(window.location.pathname).replace(/^\/([A-Za-z]:)/, "$1")));
+      }
+
+      var theme = (document.body && document.body.getAttribute("data-theme") === "light") ? "light" : "dark";
+      var keepLonger = !!(actionLabel || (warnings && warnings.length));
+      var words = String(message).split(/\s+/).length;
+      var durationMs = (keepLonger ? 5500 : 2800) + Math.min(3000, Math.ceil(words / 10) * 600);
+      var warnCount = (warnings && warnings.length) ? warnings.length : 0;
+      var avoidStr = "";
+      if (typeof window.screenX === "number" && typeof window.screenY === "number" && window.outerWidth > 0 && window.outerHeight > 0) {
+        avoidStr = Math.round(window.screenX) + "," + Math.round(window.screenY) + "," + Math.round(window.outerWidth) + "," + Math.round(window.outerHeight);
+      }
+
+      var cmd = "";
+      var args = [];
+      if (isWindows) {
+        var psPath = path.join(extRoot, "client", "toast", "artis-toast-win.ps1");
+        if (!fs.existsSync(psPath)) return false;
+        cmd = "powershell.exe";
+        args = [
+          "-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass",
+          "-File", psPath,
+          "-Msg", String(message),
+          "-State", kind,
+          "-Theme", theme,
+          "-Ms", String(durationMs)
+        ];
+        if (actionLabel) { args.push("-Action"); args.push(String(actionLabel)); }
+        if (warnCount > 0) { args.push("-Warns"); args.push(String(warnCount)); }
+        if (avoidStr) { args.push("-Avoid"); args.push(avoidStr); }
+      } else {
+        var binPath = path.join(extRoot, "client", "toast", "artis-toast-mac");
+        if (!fs.existsSync(binPath)) return false;
+        cmd = binPath;
+        args = [
+          "--msg", String(message),
+          "--state", kind,
+          "--theme", theme,
+          "--ms", String(durationMs)
+        ];
+        if (actionLabel) { args.push("--action"); args.push(String(actionLabel)); }
+        if (warnCount > 0) { args.push("--warns"); args.push(String(warnCount)); }
+        if (avoidStr) { args.push("--avoid"); args.push(avoidStr); }
+      }
+
+      if (activeNativeToastProc) {
+        try { activeNativeToastProc.kill(); } catch (eK) {}
+        activeNativeToastProc = null;
+      }
+
+      var child = cp.spawn(cmd, args, { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+      activeNativeToastProc = child;
+
+      if (child.stdout) {
+        var outBuf = "";
+        child.stdout.on("data", function (chunk) {
+          outBuf += String(chunk);
+          if (outBuf.indexOf("ACTION") !== -1) {
+            outBuf = outBuf.replace("ACTION", "");
+            if (typeof onAction === "function") {
+              try { onAction(); } catch (eAct) {}
+            }
+          }
+          if (outBuf.indexOf("WARNINGS") !== -1) {
+            outBuf = outBuf.replace("WARNINGS", "");
+            if (warnings && warnings.length) {
+              showToast(warnings.join(" • "), "warning");
+            }
+          }
+        });
+      }
+      child.on("exit", function () {
+        if (activeNativeToastProc === child) activeNativeToastProc = null;
+      });
+      child.on("error", function () {
+        if (activeNativeToastProc === child) activeNativeToastProc = null;
+      });
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   function showToast(message, state, actionLabel, onAction, warnings) {
-    if (!toastStack || !message) return;
-    var kind = state || "idle";
+    if (!message) return;
+    // Support both (msg, state, actionLabel, onAction, warnings) and (msg, state, { action: { label, onClick }, warnings })
+    if (actionLabel && typeof actionLabel === "object") {
+      var opts = actionLabel;
+      actionLabel = (opts.action && opts.action.label) ? opts.action.label : "";
+      onAction = (opts.action && typeof opts.action.onClick === "function") ? opts.action.onClick : null;
+      warnings = opts.warnings || warnings;
+    }
+    var kind = normalizeToastState(state);
+
+    // Prefer native non-activating Illustrator Canvas Top-Center HUD (never overlaps Artis or Illustrator top bars)
+    if (showNativeIllustratorToast(message, kind, actionLabel, onAction, warnings)) {
+      return;
+    }
+
+    if (!toastStack) return;
 
     for (var i = 0; i < toastStack.children.length; i++) {
       var existing = toastStack.children[i];

@@ -700,16 +700,17 @@ textarea {
 .toast-stack {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: center;
   gap: 5px;
   pointer-events: none;
 }
 .toast-stack.toast-floating {
   position: fixed;
-  right: 8px;
-  bottom: 8px;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 10050;
-  max-width: min(380px, calc(100vw - 16px));
+  max-width: min(440px, calc(100vw - 16px));
 }
 .toast {
   pointer-events: auto;
