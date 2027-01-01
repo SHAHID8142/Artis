@@ -82,7 +82,9 @@
   var elAiDoc = document.getElementById("forma-ai-doc");
   var elPdfFile = document.getElementById("forma-pdf-file");
   var elBtnInspect = document.getElementById("btn-forma-inspect");
+  var elBtnAddPart = document.getElementById("btn-forma-add-part");
   var elSrcBadge = document.getElementById("forma-src-badge");
+  var elPartsBar = document.getElementById("forma-parts-bar");
 
   var elTrimW = document.getElementById("forma-trim-w");
   var elTrimH = document.getElementById("forma-trim-h");
@@ -91,7 +93,10 @@
   var elStartPage = document.getElementById("forma-start-page");
   var elEndPage = document.getElementById("forma-end-page");
   var elStartNum = document.getElementById("forma-start-num");
+  var elOnlySingle = document.getElementById("forma-only-single");
   var elJobName = document.getElementById("forma-job-name");
+  var sourceParts = [];
+  var pdfPickAppendMode = false;
   var elAutoResize = document.getElementById("forma-auto-resize");
   var elBtnAspectLock = document.getElementById("btn-forma-aspect-lock");
   var elLockIconClosed = document.getElementById("forma-lock-icon-closed");
@@ -315,6 +320,7 @@
     layoutBtns.forEach(function (b) {
       b.setAttribute("aria-pressed", b.getAttribute("data-ctp-layout") === currentLayout ? "true" : "false");
     });
+    if (elOnlySingle && elOnlySingle.checked) syncOnlySingleFormaRange();
     updatePreview();
   }
 
@@ -341,6 +347,7 @@
       b.setAttribute("aria-pressed", b.getAttribute("data-ctp-src") === currentSourceType ? "true" : "false");
     });
     syncAiDocSelector();
+    renderSourceParts();
     if (elBtnInspect) elBtnInspect.textContent = (currentSourceType === "pdf") ? "Pick PDF" : "Read Doc";
 
     if (currentSourceType === "pdf") {
@@ -729,6 +736,14 @@
         elSrcBadge.textContent = d.docName + " · " + d.pageCount + "p · " +
           fromMm(d.trimWMm, currentUnit) + "×" + fromMm(d.trimHMm, currentUnit) + " " + currentUnit;
       }
+      // Keep single active .ai synced in sourceParts unless user explicitly queued multiple .ai parts
+      var aiParts = sourceParts.filter(function (p) { return p.type === "ai"; });
+      if (aiParts.length <= 1) {
+        sourceParts = sourceParts.filter(function (p) { return p.type !== "ai"; });
+        sourceParts.push({ type: "ai", docName: d.docName, name: d.docName, pageCount: d.pageCount });
+      }
+      renderSourceParts();
+      if (elOnlySingle && elOnlySingle.checked) syncOnlySingleFormaRange();
       updatePreview();
       runPreplateCheck(true);
     };
@@ -739,62 +754,158 @@
     }
   }
 
-  function handlePickedFile(file) {
-    if (!file) return;
-    var fPath = file.path || file.name;
-    var nr = getNodeRequire();
-    var info = null;
-    if (nr && FileInspector) {
-      try {
-        info = FileInspector.inspectExternalFile(nr("fs"), nr("zlib"), fPath);
-      } catch (e) {}
-    }
+  function syncOnlySingleFormaRange() {
+    if (!elOnlySingle || !elOnlySingle.checked) return;
+    var ppf = (currentLayout === "2x2") ? 8 : ((currentLayout === "1x2") ? 4 : 16);
+    var fNum = Math.max(1, parseInt(elStartNum ? elStartNum.value : "1", 10) || 1);
+    var totalP = Math.max(1, parseInt(elPageCount ? elPageCount.value : "16", 10) || 16);
+    var fromPg = Math.min(totalP, (fNum - 1) * ppf + 1);
+    var toPg = Math.min(totalP, fNum * ppf);
+    if (elStartPage) elStartPage.value = String(fromPg);
+    if (elEndPage) elEndPage.value = String(toPg);
+  }
 
-    if (info && info.format === "eps") {
-      showToast("EPS files are single-canvas — open it in Illustrator (Active .ai) or pick the multi-page PDF.", "warn");
-      if (elSrcBadge) elSrcBadge.textContent = file.name + " (EPS · 1 canvas — use PDF)";
+  function renderSourceParts() {
+    if (!elPartsBar) return;
+    var sameType = sourceParts.filter(function (p) { return p.type === currentSourceType; });
+    if (sameType.length <= 1) {
+      elPartsBar.hidden = true;
+      elPartsBar.innerHTML = "";
       return;
     }
-
-    sourceInfo.pdfPath = fPath;
-    var cleanJob = file.name.replace(/\.[^.]+$/, "");
-    if (elJobName) elJobName.value = cleanJob;
-
-    if (info && info.pageCount > 0) {
-      sourceInfo.pageCount = info.pageCount || 16;
-      sourceInfo.sourceTrimWMm = info.trimWMm || 0;
-      sourceInfo.sourceTrimHMm = info.trimHMm || 0;
-      if (elPageCount) elPageCount.value = String(info.pageCount);
-      if (elStartPage) elStartPage.value = "1";
-      if (elEndPage) elEndPage.value = String(info.pageCount);
-      var keepTargetPdf = !!(elAutoResize && elAutoResize.checked);
-      if (!keepTargetPdf) {
-        if (elTrimW) elTrimW.value = String(fromMm(info.trimWMm, currentUnit));
-        if (elTrimH) elTrimH.value = String(fromMm(info.trimHMm, currentUnit));
+    elPartsBar.hidden = false;
+    elPartsBar.innerHTML = "";
+    var totalP = 0;
+    sameType.forEach(function (pt, idx) {
+      totalP += (pt.pageCount || 0);
+      var chip = document.createElement("span");
+      chip.className = "preflight-chip forma-part-chip";
+      var lbl = document.createElement("span");
+      lbl.textContent = (idx + 1) + ". " + pt.name + " (" + pt.pageCount + "p)";
+      chip.appendChild(lbl);
+      if (idx > 0) {
+        var up = document.createElement("button");
+        up.type = "button";
+        up.className = "preflight-chip-btn";
+        up.textContent = "↑";
+        up.setAttribute("aria-label", "Move part up");
+        up.addEventListener("click", function () {
+          var prev = sameType[idx - 1];
+          var aIdx = sourceParts.indexOf(pt);
+          var bIdx = sourceParts.indexOf(prev);
+          if (aIdx >= 0 && bIdx >= 0) {
+            sourceParts[aIdx] = prev;
+            sourceParts[bIdx] = pt;
+            syncFromSourceParts();
+          }
+        });
+        chip.appendChild(up);
       }
+      var rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "preflight-chip-btn";
+      rm.textContent = "×";
+      rm.setAttribute("aria-label", "Remove part");
+      rm.addEventListener("click", function () {
+        var rIdx = sourceParts.indexOf(pt);
+        if (rIdx >= 0) sourceParts.splice(rIdx, 1);
+        syncFromSourceParts();
+      });
+      chip.appendChild(rm);
+      elPartsBar.appendChild(chip);
+    });
+    var totTag = document.createElement("span");
+    totTag.className = "swatch-tag";
+    totTag.textContent = "Total: " + totalP + "p continuous";
+    elPartsBar.appendChild(totTag);
+  }
 
-      var wDisp = fromMm(info.trimWMm, currentUnit);
-      var hDisp = fromMm(info.trimHMm, currentUnit);
-      if (elSrcBadge) {
-        elSrcBadge.textContent = file.name + " · " + info.pageCount + "p · " + wDisp + "×" + hDisp + " " + currentUnit;
-      }
-      if (info.warnings && info.warnings.length > 0) {
-        renderCheckMessage("⚠ " + info.warnings[0], "is-warn");
-      } else {
-        renderCheckMessage("✓ PDF " + info.pageCount + "p (" + wDisp + "×" + hDisp + " " + currentUnit + ") · Fonts must be installed to Outline", "is-ok");
-      }
-      showToast("Loaded " + file.name + " (" + info.pageCount + " pages)", "ok");
+  function syncFromSourceParts() {
+    var sameType = sourceParts.filter(function (p) { return p.type === currentSourceType; });
+    renderSourceParts();
+    if (sameType.length === 0) return;
+    var totalP = 0;
+    for (var i = 0; i < sameType.length; i++) totalP += (sameType[i].pageCount || 0);
+    sourceInfo.pageCount = totalP;
+    if (sameType[0].type === "pdf") sourceInfo.pdfPath = sameType[0].path;
+    else sourceInfo.docName = sameType[0].docName;
+    if (elPageCount) elPageCount.value = String(totalP);
+    if (elOnlySingle && elOnlySingle.checked) {
+      syncOnlySingleFormaRange();
     } else {
-      if (elSrcBadge) elSrcBadge.textContent = file.name + " (set W, H & Pages manually)";
-      showToast("Selected " + file.name, "ok");
+      if (elStartPage) elStartPage.value = "1";
+      if (elEndPage) elEndPage.value = String(totalP);
     }
-
-    if (nr) {
-      try {
-        suggestOutputFolder(nr("path").dirname(fPath), cleanJob, true);
-      } catch (eDir) {}
+    if (elSrcBadge) {
+      if (sameType.length > 1) {
+        elSrcBadge.textContent = sameType.length + " Parts queued · " + totalP + " continuous pages";
+      } else {
+        elSrcBadge.textContent = sameType[0].name + " · " + totalP + "p";
+      }
     }
     updatePreview();
+  }
+
+  function handlePickedFiles(fileList, append) {
+    if (!fileList || fileList.length === 0) return;
+    var nr = getNodeRequire();
+    var added = [];
+    var firstInfo = null;
+    for (var i = 0; i < fileList.length; i++) {
+      var file = fileList[i];
+      if (!file) continue;
+      var fPath = file.path || file.name;
+      var info = null;
+      if (nr && FileInspector) {
+        try { info = FileInspector.inspectExternalFile(nr("fs"), nr("zlib"), fPath); } catch (e) {}
+      }
+      if (info && info.format === "eps") {
+        showToast("Skipped EPS (" + file.name + ") — use multi-page PDF or Active .ai.", "warn");
+        continue;
+      }
+      var pCnt = (info && info.pageCount > 0) ? info.pageCount : 16;
+      added.push({ type: "pdf", path: fPath, name: file.name, pageCount: pCnt, info: info });
+      if (!firstInfo && info && info.pageCount > 0) firstInfo = info;
+    }
+    if (added.length === 0) return;
+
+    if (!append) {
+      sourceParts = sourceParts.filter(function (p) { return p.type !== "pdf"; });
+    }
+    added.forEach(function (a) { sourceParts.push(a); });
+
+    var firstFile = added[0];
+    if (!append) {
+      sourceInfo.pdfPath = firstFile.path;
+      var cleanJob = firstFile.name.replace(/\.[^.]+$/, "");
+      if (elJobName) elJobName.value = cleanJob;
+      if (firstInfo) {
+        sourceInfo.sourceTrimWMm = firstInfo.trimWMm || 0;
+        sourceInfo.sourceTrimHMm = firstInfo.trimHMm || 0;
+        var keepTargetPdf = !!(elAutoResize && elAutoResize.checked);
+        if (!keepTargetPdf) {
+          if (elTrimW) elTrimW.value = String(fromMm(firstInfo.trimWMm, currentUnit));
+          if (elTrimH) elTrimH.value = String(fromMm(firstInfo.trimHMm, currentUnit));
+        }
+        var wDisp = fromMm(firstInfo.trimWMm, currentUnit);
+        var hDisp = fromMm(firstInfo.trimHMm, currentUnit);
+        if (firstInfo.warnings && firstInfo.warnings.length > 0) {
+          renderCheckMessage("⚠ " + firstInfo.warnings[0], "is-warn");
+        } else {
+          renderCheckMessage("✓ PDF ready (" + wDisp + "×" + hDisp + " " + currentUnit + ") · Fonts must be installed to Outline", "is-ok");
+        }
+      }
+      if (nr) {
+        try { suggestOutputFolder(nr("path").dirname(firstFile.path), cleanJob, true); } catch (eDir) {}
+      }
+    }
+
+    syncFromSourceParts();
+    var pdfParts = sourceParts.filter(function (p) { return p.type === "pdf"; });
+    var totPdf = pdfParts.reduce(function (s, p) { return s + p.pageCount; }, 0);
+    showToast(pdfParts.length > 1
+      ? ("Queued " + pdfParts.length + " PDF parts (" + totPdf + " continuous pages)")
+      : ("Loaded " + firstFile.name + " (" + firstFile.pageCount + " pages)"), "ok");
   }
 
   /* ========================================================================
@@ -918,11 +1029,15 @@
       maybeConvertMasterRgbThen(function () {
         var saveFormat = elSaveFormat ? elSaveFormat.value : "ai";
         var jobName = (elJobName && elJobName.value.trim()) ? elJobName.value.trim() : "Forma";
+        var activeParts = sourceParts.filter(function (p) { return p.type === currentSourceType; }).map(function (p) {
+          return { type: p.type, path: p.path || "", docName: p.docName || "", name: p.name || "", pageCount: p.pageCount || 0 };
+        });
         var prepOpts = {
           templateDocName: explicitTemplateName || activeTemplateDocName || "",
           sourceType: currentSourceType,
           sourceDocName: sourceInfo.docName,
           pdfPath: sourceInfo.pdfPath,
+          sourceParts: activeParts,
           saveFolder: saveFolder,
           saveFormat: saveFormat,
           jobName: jobName,
@@ -960,6 +1075,8 @@
           var queue = [];
           if (saveFormat === "open") {
             queue.push(Math.min(previewFormaNum, totalFormas));
+          } else if (elOnlySingle && elOnlySingle.checked) {
+            queue.push(1);
           } else {
             for (var f = 1; f <= totalFormas; f++) queue.push(f);
           }
@@ -1119,17 +1236,43 @@
   if (elBtnInspect) {
     elBtnInspect.addEventListener("click", function () {
       if (currentSourceType === "pdf") {
+        pdfPickAppendMode = false;
         if (elPdfFile) elPdfFile.click();
       } else {
+        sourceParts = sourceParts.filter(function (p) { return p.type !== "ai"; });
         inspectActiveAi(false, elAiDoc ? elAiDoc.value : "");
+      }
+    });
+  }
+
+  if (elBtnAddPart) {
+    elBtnAddPart.addEventListener("click", function () {
+      if (currentSourceType === "pdf") {
+        pdfPickAppendMode = true;
+        if (elPdfFile) elPdfFile.click();
+      } else {
+        var selName = elAiDoc ? elAiDoc.value : "";
+        var matchDoc = null;
+        for (var i = 0; i < (sourceInfo.openDocs || []).length; i++) {
+          if (sourceInfo.openDocs[i].name === selName) { matchDoc = sourceInfo.openDocs[i]; break; }
+        }
+        if (!matchDoc) {
+          showToast("Select another open .ai document in the dropdown first, then click + Part.", "warn");
+          return;
+        }
+        sourceParts.push({ type: "ai", docName: matchDoc.name, name: matchDoc.name, pageCount: matchDoc.pageCount || 1 });
+        syncFromSourceParts();
+        showToast("Added " + matchDoc.name + " (" + matchDoc.pageCount + "p) to book queue.", "ok");
       }
     });
   }
 
   if (elPdfFile) {
     elPdfFile.addEventListener("change", function () {
-      var file = elPdfFile.files && elPdfFile.files[0];
-      handlePickedFile(file);
+      if (elPdfFile.files && elPdfFile.files.length > 0) {
+        handlePickedFiles(elPdfFile.files, pdfPickAppendMode);
+      }
+      pdfPickAppendMode = false;
       elPdfFile.value = "";
     });
   }
@@ -1159,7 +1302,19 @@
   if (elStartNum) {
     elStartNum.addEventListener("input", function () {
       manualStartForma = true;
+      if (elOnlySingle && elOnlySingle.checked) syncOnlySingleFormaRange();
       scheduleUpdate();
+    });
+  }
+  if (elOnlySingle) {
+    elOnlySingle.addEventListener("change", function () {
+      if (elOnlySingle.checked) {
+        syncOnlySingleFormaRange();
+      } else {
+        if (elStartPage) elStartPage.value = "1";
+        if (elEndPage) elEndPage.value = String(parseInt(elPageCount ? elPageCount.value : "16", 10) || 16);
+      }
+      updatePreview();
     });
   }
 
@@ -1248,7 +1403,8 @@
       userPickedUnit = false;
       try { localStorage.removeItem(STORAGE_LAST_KEY); } catch (e) {}
       applySettingsSnapshot(DEFAULT_FORMA_SNAPSHOT, false);
-      if (elStartForma) elStartForma.value = "1";
+      if (elOnlySingle) elOnlySingle.checked = false;
+      if (elStartNum) elStartNum.value = "1";
       if (elStartPage) elStartPage.value = "1";
       if (elEndPage) elEndPage.value = String(sourceInfo.pageCount || 16);
       syncRgbWarn();

@@ -1751,18 +1751,117 @@ function _formaUnlockAncestorChain(item, restoreLocks, seenMap) {
   }
 }
 
+function _formaResolveGlobalPage(ctx, globalPage) {
+  var parts = (ctx && ctx.sourceParts && ctx.sourceParts.length > 0) ? ctx.sourceParts : null;
+  if (!parts) {
+    return {
+      type: ctx.sourceType || "pdf",
+      path: ctx.pdfPath || "",
+      docName: ctx.sourceDocName || "",
+      localPage: globalPage
+    };
+  }
+  var rem = globalPage;
+  for (var i = 0; i < parts.length; i++) {
+    var pt = parts[i];
+    var cnt = parseInt(pt.pageCount, 10) || 0;
+    if (cnt <= 0) continue;
+    if (rem <= cnt) {
+      return {
+        type: pt.type || ctx.sourceType || "pdf",
+        path: pt.path || "",
+        docName: pt.docName || "",
+        localPage: rem
+      };
+    }
+    rem -= cnt;
+  }
+  return null;
+}
+
+function _formaWritePlateReport(ctx, elapsedSec, warns) {
+  if (!ctx || !ctx.saveFolder || ctx.saveFormat === "open" || !ctx.reportRows || ctx.reportRows.length === 0) return "";
+  try {
+    var safeJob = String(ctx.jobName || "Forma").replace(/[^a-zA-Z0-9_\-]/g, "_").replace(/^_+|_+$/g, "") || "Forma";
+    var repFile = new File(ctx.saveFolder + "/" + safeJob + "_Plate_Report.txt");
+    var now = new Date();
+    var pad2 = function (n) { return (n < 10 ? "0" : "") + n; };
+    var stamp = now.getFullYear() + "-" + pad2(now.getMonth() + 1) + "-" + pad2(now.getDate()) + " " +
+      pad2(now.getHours()) + ":" + pad2(now.getMinutes());
+    var lines = [];
+    lines.push("ARTIS CTP FORMA PLATE REPORT");
+    lines.push("======================================================================");
+    lines.push("Job Name    : " + (ctx.jobName || "Forma"));
+    lines.push("Layout      : " + ctx.layoutTag + " (" + ctx.pagesPerForma + " pages/forma) | Color Mode: " + ctx.colorMode.toUpperCase());
+    lines.push("Date        : " + stamp + " | Runtime: " + elapsedSec + "s");
+    if (ctx.sourceParts && ctx.sourceParts.length > 1) {
+      var pNames = [];
+      for (var pi = 0; pi < ctx.sourceParts.length; pi++) {
+        pNames.push((ctx.sourceParts[pi].name || ctx.sourceParts[pi].docName || ("Part" + (pi + 1))) + " (" + ctx.sourceParts[pi].pageCount + "p)");
+      }
+      lines.push("Source Parts: " + pNames.join(" + "));
+    }
+    lines.push("----------------------------------------------------------------------");
+    lines.push("Forma   | Book Pages  | Placed | Channels      | CTP Plates | File");
+    lines.push("----------------------------------------------------------------------");
+
+    var totalPlates = 0;
+    var cmykFormas = 0, kOnlyFormas = 0, spotFormas = 0, otherFormas = 0;
+    for (var i = 0; i < ctx.reportRows.length; i++) {
+      var r = ctx.reportRows[i];
+      var platesForForma = (r.channelsCount || 4) * 2; // Side A + Side B
+      totalPlates += platesForForma;
+      if (r.platesLabel === "K") kOnlyFormas++;
+      else if (r.platesLabel === "CMYK") cmykFormas++;
+      else if (r.platesLabel.indexOf("S") !== -1) spotFormas++;
+      else otherFormas++;
+
+      var colF = ("Forma " + r.forma + "        ").slice(0, 8);
+      var colP = ("Pgs " + r.firstPg + "-" + r.lastPg + "            ").slice(0, 12);
+      var colC = (String(r.placed) + "p      ").slice(0, 7);
+      var colI = (r.platesLabel + "              ").slice(0, 14);
+      var colN = (String(platesForForma) + " (" + r.channelsCount + "x2)     ").slice(0, 11);
+      lines.push(colF + "| " + colP + "| " + colC + "| " + colI + "| " + colN + "| " + r.fileName);
+    }
+
+    lines.push("----------------------------------------------------------------------");
+    lines.push("TOTAL FORMAS : " + ctx.reportRows.length + " (" + ctx.totalPlaced + " pages placed)");
+    lines.push("TOTAL PLATES : " + totalPlates + " CTP plates (Front A + Back B)");
+    var breakdown = [];
+    if (cmykFormas > 0) breakdown.push(cmykFormas + " x CMYK");
+    if (kOnlyFormas > 0) breakdown.push(kOnlyFormas + " x 1C Black");
+    if (spotFormas > 0) breakdown.push(spotFormas + " x Spot/Pantone");
+    if (otherFormas > 0) breakdown.push(otherFormas + " x Custom");
+    if (breakdown.length > 0) lines.push("BREAKDOWN    : " + breakdown.join(", "));
+    if (warns && warns.length > 0) {
+      lines.push("WARNINGS     : " + warns.join(" | "));
+    } else {
+      lines.push("PREPRESS GATE: PASSED (0 external links, 0 live fonts)");
+    }
+
+    repFile.encoding = "UTF-8";
+    repFile.open("w");
+    repFile.write(lines.join("\n") + "\n");
+    repFile.close();
+    return repFile.fsName;
+  } catch (eRep) {
+    return "";
+  }
+}
+
 function _formaCopyAiArtboardToSlot(srcDoc, pageNum, targetDoc, targetLayer, abRect, rotAngle, resizeCfg, ctx) {
   var srcIdx = pageNum - 1;
   if (srcIdx < 0 || srcIdx >= srcDoc.artboards.length) return false;
-  var srcAb = (ctx && ctx.aiArtboardRects && ctx.aiArtboardRects[srcIdx])
-    ? ctx.aiArtboardRects[srcIdx]
+  var docIdxObj = (ctx && ctx.aiIndexes && ctx.aiIndexes[srcDoc.name]) ? ctx.aiIndexes[srcDoc.name] : null;
+  var srcAb = (docIdxObj && docIdxObj.abRects && docIdxObj.abRects[srcIdx])
+    ? docIdxObj.abRects[srcIdx]
     : srcDoc.artboards[srcIdx].artboardRect;
   var restoreLocks = [];
   var itemsToCopy = [];
 
   try {
-    if (ctx && ctx.aiPageBuckets && ctx.aiPageBuckets[srcIdx]) {
-      itemsToCopy = ctx.aiPageBuckets[srcIdx];
+    if (docIdxObj && docIdxObj.buckets && docIdxObj.buckets[srcIdx]) {
+      itemsToCopy = docIdxObj.buckets[srcIdx];
       for (var u = 0; u < itemsToCopy.length; u++) {
         _formaUnlockAncestorChain(itemsToCopy[u], restoreLocks, null);
       }
@@ -1777,12 +1876,13 @@ function _formaCopyAiArtboardToSlot(srcDoc, pageNum, targetDoc, targetLayer, abR
     targetDoc.activeLayer = targetLayer;
     var grp = targetLayer.groupItems.add();
     var copied = 0;
-    var shiftMeasured = !!(ctx && ctx.aiShiftMeasured);
-    var shiftX = shiftMeasured ? ctx.aiShiftX : 0;
-    var shiftY = shiftMeasured ? ctx.aiShiftY : 0;
+    var cachedShift = (ctx && ctx.aiShifts && ctx.aiShifts[srcDoc.name]) ? ctx.aiShifts[srcDoc.name] : null;
+    var shiftMeasured = !!cachedShift;
+    var shiftX = shiftMeasured ? cachedShift.x : 0;
+    var shiftY = shiftMeasured ? cachedShift.y : 0;
 
     // Duplicate onto targetLayer FIRST (Illustrator throws 'MRAP' if duplicating directly into a GroupItem across docs!),
-    // measure exact Illustrator cross-document canvas offset ONCE per session, then move into grp in exact z-order!
+    // measure exact per-source-doc Illustrator cross-document canvas offset ONCE, then move into grp in exact z-order!
     for (var i = 0; i < itemsToCopy.length; i++) {
       try {
         var srcBounds = !shiftMeasured ? itemsToCopy[i].geometricBounds : null;
@@ -1793,9 +1893,8 @@ function _formaCopyAiArtboardToSlot(srcDoc, pageNum, targetDoc, targetLayer, abR
           shiftY = dupBounds[1] - srcBounds[1];
           shiftMeasured = true;
           if (ctx) {
-            ctx.aiShiftMeasured = true;
-            ctx.aiShiftX = shiftX;
-            ctx.aiShiftY = shiftY;
+            if (!ctx.aiShifts) ctx.aiShifts = {};
+            ctx.aiShifts[srcDoc.name] = { x: shiftX, y: shiftY };
           }
         }
         dup.move(grp, ElementPlacement.PLACEATBEGINNING);
@@ -1916,15 +2015,40 @@ function Artis_Forma_preparePlacement(opts) {
     // Snapshot all 4/8/16 slot rects & rotations from the live open template BEFORE any 2-Sheet collapse!
     var snap = _formaSnapshotTemplateGeometry(templateDoc, o.plan, markOffPt, colorPos, outerCuts, topSideMid);
 
-    // Pre-index Active .ai artboard items ONCE (O(N) spatial buckets instead of rescanning 16x per Forma!)
-    var aiPageBuckets = null;
-    var aiArtboardRects = null;
-    if ((o.sourceType || "pdf") === "ai" && o.sourceDocName) {
-      var srcPre = _formaFindDocByName(o.sourceDocName);
-      if (srcPre) {
-        var idxData = _formaBuildAiPageIndex(srcPre);
-        aiPageBuckets = idxData.buckets;
-        aiArtboardRects = idxData.abRects;
+    // Build normalized continuous multi-part source queue (supports 1 or N PDFs / open .ai files!)
+    var normParts = [];
+    if (o.sourceParts && o.sourceParts.length > 0) {
+      for (var spI = 0; spI < o.sourceParts.length; spI++) {
+        var rawP = o.sourceParts[spI];
+        if (!rawP) continue;
+        var pCnt = parseInt(rawP.pageCount, 10) || 0;
+        if (pCnt <= 0) continue;
+        normParts.push({
+          type: rawP.type || o.sourceType || "pdf",
+          path: rawP.path || "",
+          docName: rawP.docName || "",
+          name: rawP.name || rawP.docName || "",
+          pageCount: pCnt
+        });
+      }
+    }
+    if (normParts.length === 0) {
+      if ((o.sourceType || "pdf") === "ai" && o.sourceDocName) {
+        var sDef = _formaFindDocByName(o.sourceDocName);
+        normParts.push({ type: "ai", docName: o.sourceDocName, name: o.sourceDocName, pageCount: sDef ? sDef.artboards.length : 99999 });
+      } else if (o.pdfPath) {
+        normParts.push({ type: "pdf", path: o.pdfPath, name: o.pdfPath, pageCount: 99999 });
+      }
+    }
+
+    // Pre-index every queued Active .ai document ONCE (O(N) spatial buckets per doc!)
+    var aiIndexes = {};
+    for (var idxI = 0; idxI < normParts.length; idxI++) {
+      if (normParts[idxI].type === "ai" && normParts[idxI].docName && !aiIndexes[normParts[idxI].docName]) {
+        var srcPre = _formaFindDocByName(normParts[idxI].docName);
+        if (srcPre) {
+          aiIndexes[normParts[idxI].docName] = _formaBuildAiPageIndex(srcPre);
+        }
       }
     }
 
@@ -1935,17 +2059,15 @@ function Artis_Forma_preparePlacement(opts) {
       sourceType: o.sourceType || "pdf",
       sourceDocName: o.sourceDocName || "",
       pdfPath: o.pdfPath || "",
+      sourceParts: normParts,
       saveFolder: saveDirPath,
       saveFormat: saveFormat,
       jobName: o.jobName || "Forma",
       layoutTag: (abCount === 8) ? "2x2" : ((abCount === 4) ? "1x2" : "2x4"),
       pagesPerForma: abCount,
       slots: snap.slots,
-      aiPageBuckets: aiPageBuckets,
-      aiArtboardRects: aiArtboardRects,
-      aiShiftMeasured: false,
-      aiShiftX: 0,
-      aiShiftY: 0,
+      aiIndexes: aiIndexes,
+      aiShifts: {},
       startedMs: (new Date().getTime()),
       unlinkAssets: (o.unlinkAssets !== false),
       outlineFonts: (o.outlineFonts !== false),
@@ -1971,6 +2093,7 @@ function Artis_Forma_preparePlacement(opts) {
       totalPlaced: 0,
       savedFiles: [],
       plateLog: [],
+      reportRows: [],
       warnings: []
     };
 
@@ -2011,9 +2134,13 @@ function Artis_Forma_runSingleForma(opts) {
     var basePage = startPage - 1 + (formaNum - 1) * ctx.pagesPerForma;
     var fFirst = basePage + 1;
     var fLast = Math.min(endPage, basePage + ctx.pagesPerForma);
+    // True Book Page Numbers: if running Part 2 standalone starting at local page 1 with F#=7, display Pgs 97-112!
+    var bookPageShift = (startPage === 1 && displayFormaNum > formaNum) ? ((displayFormaNum - formaNum) * ctx.pagesPerForma) : 0;
+    var dispFirst = fFirst + bookPageShift;
+    var dispLast = fLast + bookPageShift;
 
     // Refresh clean editable Forma XA / XB, Press Notes & stepped Spine Collation for this Forma
-    _formaRefreshSheetTextLabels(doc, ctx, displayFormaNum, fFirst, fLast, regColor);
+    _formaRefreshSheetTextLabels(doc, ctx, displayFormaNum, dispFirst, dispLast, regColor);
     if (ctx.collation && ctx.spineCollation) {
       try {
         _formaDrawSpineCollationMark(doc.layers.getByName("Printing & Color Marks"), ctx.spineCollation, displayFormaNum, regColor);
@@ -2023,58 +2150,58 @@ function Artis_Forma_runSingleForma(opts) {
     app.userInteractionLevel = UserInteractionLevel.DONTDISPLAYALERTS;
     var placedThisForma = 0;
 
-    if (ctx.sourceType === "ai") {
-      var srcDoc = _formaFindDocByName(ctx.sourceDocName);
-      if (!srcDoc) return _err("Source .ai document no longer open: " + ctx.sourceDocName);
-      for (var sAi = 1; sAi <= ctx.pagesPerForma; sAi++) {
-        var targetPgAi = basePage + sAi;
-        if (targetPgAi > endPage) continue;
-        var slotInfoAi = ctx.slots[sAi - 1];
-        var abRectAi = slotInfoAi.rect;
-        var rotAi = slotInfoAi.rot;
-        var slotW0 = Math.abs(abRectAi[2] - abRectAi[0]);
-        var slotH0 = Math.abs(abRectAi[1] - abRectAi[3]);
-        var natW = (rotAi === 90 || rotAi === -90) ? slotH0 : slotW0;
-        var natH = (rotAi === 90 || rotAi === -90) ? slotW0 : slotH0;
+    var pdfOptions = null;
+    try { pdfOptions = app.preferences.PDFFileOptions; } catch (eP1) {
+      try { pdfOptions = app.preferences.pdfFileOptions; } catch (eP2) {}
+    }
+    var pdfOptsInitialized = false;
+    var pdfFileCache = {};
+
+    // Unified per-slot placement supporting continuous Multi-File PDF & Multi-Doc Active .ai bridging!
+    for (var slot = 1; slot <= ctx.pagesPerForma; slot++) {
+      var globalPg = basePage + slot;
+      if (globalPg > endPage) continue;
+
+      var resolved = _formaResolveGlobalPage(ctx, globalPg);
+      if (!resolved) continue;
+
+      var slotInfo = ctx.slots[slot - 1];
+      var abRect = slotInfo.rect;
+      var rotAngle = slotInfo.rot;
+      var abW = abRect[2] - abRect[0];
+      var abH = abRect[1] - abRect[3];
+
+      if (resolved.type === "ai") {
+        var srcDoc = _formaFindDocByName(resolved.docName);
+        if (!srcDoc) return _err("Source .ai document no longer open: " + resolved.docName);
+        var natW = (rotAngle === 90 || rotAngle === -90) ? Math.abs(abH) : Math.abs(abW);
+        var natH = (rotAngle === 90 || rotAngle === -90) ? Math.abs(abW) : Math.abs(abH);
         var resizeCfgAi = {
           enabled: ctx.autoResize,
           lockAspect: ctx.lockAspect,
           targetW: (ctx.targetPageW > 1) ? ctx.targetPageW : natW,
           targetH: (ctx.targetPageH > 1) ? ctx.targetPageH : natH
         };
-        if (_formaCopyAiArtboardToSlot(srcDoc, targetPgAi, doc, pdfLayer, abRectAi, rotAi, resizeCfgAi, ctx)) {
+        if (_formaCopyAiArtboardToSlot(srcDoc, resolved.localPage, doc, pdfLayer, abRect, rotAngle, resizeCfgAi, ctx)) {
           placedThisForma++;
         }
-      }
-    } else {
-      var pdfFile = new File(ctx.pdfPath);
-      if (!pdfFile.exists) return _err("PDF file not found: " + ctx.pdfPath);
-
-      var pdfOptions = null;
-      try { pdfOptions = app.preferences.PDFFileOptions; } catch (eP1) {
-        try { pdfOptions = app.preferences.pdfFileOptions; } catch (eP2) {}
-      }
-      if (pdfOptions) {
-        prevCrop = pdfOptions.pDFCropToBox;
-        prevPage = pdfOptions.pageToOpen;
-        pdfOptions.pDFCropToBox = PDFBoxType.PDFTRIMBOX;
-      }
-
-      for (var slot = 1; slot <= ctx.pagesPerForma; slot++) {
-        var targetPdfPage = basePage + slot;
-        if (targetPdfPage > endPage) continue;
-
-        var slotInfo = ctx.slots[slot - 1];
-        var abRect = slotInfo.rect;
-        var rotAngle = slotInfo.rot;
-
-        if (pdfOptions) pdfOptions.pageToOpen = targetPdfPage;
+      } else {
+        var pFile = pdfFileCache[resolved.path];
+        if (!pFile) {
+          pFile = new File(resolved.path);
+          if (!pFile.exists) return _err("PDF file not found: " + resolved.path);
+          pdfFileCache[resolved.path] = pFile;
+        }
+        if (pdfOptions && !pdfOptsInitialized) {
+          prevCrop = pdfOptions.pDFCropToBox;
+          prevPage = pdfOptions.pageToOpen;
+          pdfOptions.pDFCropToBox = PDFBoxType.PDFTRIMBOX;
+          pdfOptsInitialized = true;
+        }
+        if (pdfOptions) pdfOptions.pageToOpen = resolved.localPage;
 
         var placedItem = pdfLayer.placedItems.add();
-        placedItem.file = pdfFile;
-
-        var abW = abRect[2] - abRect[0];
-        var abH = abRect[1] - abRect[3];
+        placedItem.file = pFile;
 
         // Auto-Resize BEFORE rotation (in natural upright PDF coordinates) so 0/180/-90/+90 all scale cleanly!
         if (ctx.autoResize) {
@@ -2137,6 +2264,18 @@ function Artis_Forma_runSingleForma(opts) {
       }
     }
 
+    var formaPlatesLabel = (ctx.colorMode === "k1") ? "K" : "CMYK";
+    var formaChannelsCount = (ctx.colorMode === "k1") ? 1 : 4;
+    if (ctx.colorMode === "custom" && ctx.channels) {
+      var cArr = [];
+      if (ctx.channels.c) cArr.push("C");
+      if (ctx.channels.m) cArr.push("M");
+      if (ctx.channels.y) cArr.push("Y");
+      if (ctx.channels.k) cArr.push("K");
+      formaPlatesLabel = cArr.length ? cArr.join("") : "K";
+      formaChannelsCount = Math.max(1, cArr.length);
+    }
+
     // Auto Color Plate Boxes + Smart K-Only Plate-Saving Ink Switch!
     if (ctx.colorMode === "auto" && placedThisForma > 0 && ctx.sheetA && ctx.sheetB) {
       try {
@@ -2191,7 +2330,9 @@ function Artis_Forma_runSingleForma(opts) {
 
         var tagArr = [];
         for (var ti = 0; ti < autoItems.length; ti++) tagArr.push(autoItems[ti].label);
-        ctx.plateLog.push("F" + displayFormaNum + ":" + tagArr.join(""));
+        formaPlatesLabel = tagArr.join("");
+        formaChannelsCount = autoItems.length;
+        ctx.plateLog.push("F" + displayFormaNum + ":" + formaPlatesLabel);
       } catch (eAutoCol) {}
     }
 
@@ -2249,6 +2390,17 @@ function Artis_Forma_runSingleForma(opts) {
       ctx.savedFiles.push(savedPath);
     }
 
+    var savedExt = (ctx.saveFormat === "pdf") ? ".pdf" : ((ctx.saveFormat === "both") ? ".ai+.pdf" : ".ai");
+    ctx.reportRows.push({
+      forma: displayFormaNum,
+      firstPg: dispFirst,
+      lastPg: dispLast,
+      placed: placedThisForma,
+      platesLabel: formaPlatesLabel,
+      channelsCount: formaChannelsCount,
+      fileName: (ctx.saveFormat === "open") ? doc.name : (baseName + savedExt)
+    });
+
     if (clearAfterSave && ctx.saveFormat !== "open") {
       _formaClearLayer(pdfLayer);
     }
@@ -2289,6 +2441,9 @@ function Artis_Forma_finishPlacement(token, cancelled) {
     var warns = ctx.warnings || [];
     var plateLog = ctx.plateLog || [];
     var elapsedSec = ctx.startedMs ? Math.max(0.1, Math.round(((new Date().getTime()) - ctx.startedMs) / 100) / 10) : 0;
+    var reportPath = (!cancelled && ctx.saveFormat !== "open" && savedCount > 0)
+      ? _formaWritePlateReport(ctx, elapsedSec, warns)
+      : "";
     delete _artisFormaRun[token];
 
     if (doc) {
@@ -2313,7 +2468,8 @@ function Artis_Forma_finishPlacement(token, cancelled) {
       savedCount: savedCount,
       totalPlaced: totalPlaced,
       elapsedSec: elapsedSec,
-      plateLog: plateLog
+      plateLog: plateLog,
+      reportPath: reportPath
     });
   } catch (e) {
     return _ok("Forma session finished.");

@@ -140,7 +140,7 @@ function _regRecordColor(c, plates) {
       if (c.spot.colorType === ColorModel.REGISTRATION) return;
     } catch (eR) {}
     var sName = String(c.spot.name || "Spot");
-    if (sName === "[Registration]" || sName === "ARTIS_CREASE") return;
+    if (sName === "[Registration]" || sName === "ARTIS_CREASE" || sName === "ARTIS_PERF" || sName === "ARTIS_DIECUT") return;
     if (!plates.spotMap[sName]) {
       var cm = _toCmykColor(c.spot.color);
       var cmykStr = cm
@@ -521,13 +521,34 @@ function _regDrawOnRect(doc, layer, rect, o, targetLabel, scopeItems) {
     }
   }
 
-  // 3. Creasing / Folding Marks (Dotted / Dashed — skips outer ticks that would hit G▼P)
+  // 3. Finishing Lines: Crease / Perforation / Die-Cut / Fold (each line can carry its own spot type!)
   if (o.creaseEnabled && o.creases && o.creases.length > 0) {
     var cStyle = o.creaseStyle || "ticks";
-    var dashPattern = (o.creaseDash === "dotted") ? [1.2, 2] : ((o.creaseDash === "long") ? [6, 3] : [3, 2]);
+    var defDash = (o.creaseDash === "dotted") ? [1.2, 2] : ((o.creaseDash === "long") ? [6, 3] : [3, 2]);
+    var defKind = o.creaseColor || "spot";
+    var colorPerf = null;
+    var colorDie = null;
+    var colorCyan = null;
     for (var ci = 0; ci < o.creases.length; ci++) {
       var cr = o.creases[ci];
       if (!cr) continue;
+      var lineKind = cr.kind || defKind;
+      var lineCol = creaseColor;
+      var lineDash = defDash;
+      if (lineKind === "perf") {
+        if (!colorPerf) colorPerf = _regGetColor(doc, "spot", "ARTIS_PERF", _makeCmyk(100, 0, 0, 0));
+        lineCol = colorPerf;
+        lineDash = [1.2, 2.0];
+      } else if (lineKind === "diecut") {
+        if (!colorDie) colorDie = _regGetColor(doc, "spot", "ARTIS_DIECUT", _makeCmyk(0, 100, 100, 0));
+        lineCol = colorDie;
+        lineDash = null; // Solid overprint die-cut rule
+      } else if (lineKind === "registration" || lineKind === "fold") {
+        lineCol = regColor;
+      } else if (lineKind === "cyan") {
+        if (!colorCyan) colorCyan = _makeCmyk(100, 0, 0, 0);
+        lineCol = colorCyan;
+      }
       var isPct = (cr.mode === "pct");
       if (cr.axis === "V") {
         var dx = isPct ? (W * (Math.max(0, Math.min(100, Number(cr.val) || 0)) / 100)) : _regUnitToPt(cr.val, unit);
@@ -535,24 +556,24 @@ function _regDrawOnRect(doc, layer, rect, o, targetLabel, scopeItems) {
         var hitCenter = Math.abs(cx - sheetCx) < 2;
         if (cStyle === "ticks" || cStyle === "both") {
           if (!(hasTopGripper && hitCenter)) {
-            _regLine(layer, cx, T + gap, cx, T + gap + cutLen, creaseColor, wt, dashPattern, true);
+            _regLine(layer, cx, T + gap, cx, T + gap + cutLen, lineCol, wt, lineDash, true);
           }
           if (!(hasBottomGripper && hitCenter)) {
-            _regLine(layer, cx, B - gap, cx, B - gap - cutLen, creaseColor, wt, dashPattern, true);
+            _regLine(layer, cx, B - gap, cx, B - gap - cutLen, lineCol, wt, lineDash, true);
           }
         }
         if (cStyle === "dashed" || cStyle === "both") {
-          _regLine(layer, cx, B, cx, T, creaseColor, wt, dashPattern, true);
+          _regLine(layer, cx, B, cx, T, lineCol, wt, lineDash, true);
         }
       } else if (cr.axis === "H") {
         var dy = isPct ? (H * (Math.max(0, Math.min(100, Number(cr.val) || 0)) / 100)) : _regUnitToPt(cr.val, unit);
         var cy = T - dy;
         if (cStyle === "ticks" || cStyle === "both") {
-          _regLine(layer, L - gap, cy, L - gap - cutLen, cy, creaseColor, wt, dashPattern, true);
-          _regLine(layer, R + gap, cy, R + gap + cutLen, cy, creaseColor, wt, dashPattern, true);
+          _regLine(layer, L - gap, cy, L - gap - cutLen, cy, lineCol, wt, lineDash, true);
+          _regLine(layer, R + gap, cy, R + gap + cutLen, cy, lineCol, wt, lineDash, true);
         }
         if (cStyle === "dashed" || cStyle === "both") {
-          _regLine(layer, L, cy, R, cy, creaseColor, wt, dashPattern, true);
+          _regLine(layer, L, cy, R, cy, lineCol, wt, lineDash, true);
         }
       }
     }
@@ -607,6 +628,37 @@ function _regDrawOnRect(doc, layer, rect, o, targetLabel, scopeItems) {
   if (o.gripperEnabled) {
     var gY = hasTopGripper ? (T + gap) : (B - gap);
     _regDrawGripperMark(layer, sheetCx, gY, gLineW, regColor, wt, hasTopGripper, outlineText);
+  }
+
+  // 5b. Sheetfed Offset Side-Lay Guide Mark (Operator / Drive Side bar + inward pointer at ~1/3 from gripper)
+  var sideLay = o.sideLay || "off";
+  if (sideLay === "left" || sideLay === "right") {
+    var slBarH = Math.max(9, Math.min(16, H * 0.08));
+    var slBarW = 3.2;
+    // Place ~30% up from bottom gripper (or 30% down from top gripper) so it stays clear of corner badges & center Y ticks!
+    var slCy = hasTopGripper ? (T - Math.max(36, H * 0.30)) : (B + Math.max(36, H * 0.30));
+    if (H < 90) slCy = sheetCy;
+    var isLeftLay = (sideLay === "left");
+    var slEdgeX = isLeftLay ? (L - gap - 1.5) : (R + gap + 1.5);
+    var slBarLeft = isLeftLay ? (slEdgeX - slBarW) : slEdgeX;
+    var slRect = layer.pathItems.rectangle(slCy + slBarH * 0.5, slBarLeft, slBarW, slBarH);
+    slRect.filled = true;
+    slRect.fillColor = regColor;
+    slRect.stroked = false;
+
+    // Small inward-pointing triangle right beside the solid lay bar
+    var triBaseX = isLeftLay ? (slBarLeft - 1.2) : (slBarLeft + slBarW + 1.2);
+    var triTipX = isLeftLay ? (slBarLeft - 5.2) : (slBarLeft + slBarW + 5.2);
+    var tri = layer.pathItems.add();
+    tri.setEntirePath([
+      [triBaseX, slCy],
+      [triTipX, slCy + 3.0],
+      [triTipX, slCy - 3.0]
+    ]);
+    tri.closed = true;
+    tri.filled = true;
+    tri.fillColor = regColor;
+    tri.stroked = false;
   }
 
   // 6. Sheet Center Crosshair (+)
@@ -729,6 +781,17 @@ function _regDrawOnRect(doc, layer, rect, o, targetLabel, scopeItems) {
   return { badgeCount: badgeItems.length, spotCount: plates.spots.length };
 }
 
+function _regRemoveNamedGroup(layer, grpName) {
+  if (!layer || !grpName) return false;
+  var removed = false;
+  for (var i = layer.groupItems.length - 1; i >= 0; i--) {
+    if (layer.groupItems[i].name === grpName) {
+      try { layer.groupItems[i].remove(); removed = true; } catch (eR) {}
+    }
+  }
+  return removed;
+}
+
 function Artis_Reg_apply(opts) {
   try {
     var doc = _requireDoc();
@@ -736,35 +799,36 @@ function Artis_Reg_apply(opts) {
 
     var o = opts || {};
     var scope = o.scope || "auto";
+    var replaceTarget = (o.replaceTarget !== false);
     var targets = [];
     var hasSel = (doc.selection && doc.selection.typename !== "TextRange" && doc.selection.length > 0);
     var activeIdx = doc.artboards.getActiveArtboardIndex();
 
     if (scope === "auto") {
       if (hasSel) {
-        targets.push({ rect: _regCombinedBounds(doc.selection), label: "Selection", items: doc.selection });
+        targets.push({ rect: _regCombinedBounds(doc.selection), label: "Selection", groupName: "Marks_Sel", items: doc.selection });
       } else {
-        targets.push({ rect: doc.artboards[activeIdx].artboardRect, label: "AB " + (activeIdx + 1), items: null });
+        targets.push({ rect: doc.artboards[activeIdx].artboardRect, label: "AB " + (activeIdx + 1), groupName: "Marks_AB_" + (activeIdx + 1), items: null });
       }
     } else if (scope === "both") {
-      targets.push({ rect: doc.artboards[activeIdx].artboardRect, label: "AB " + (activeIdx + 1), items: null });
+      targets.push({ rect: doc.artboards[activeIdx].artboardRect, label: "AB " + (activeIdx + 1), groupName: "Marks_AB_" + (activeIdx + 1), items: null });
       if (hasSel) {
-        targets.push({ rect: _regCombinedBounds(doc.selection), label: "Selection", items: doc.selection });
+        targets.push({ rect: _regCombinedBounds(doc.selection), label: "Selection", groupName: "Marks_Sel", items: doc.selection });
       }
     } else if (scope === "selection") {
       if (!hasSel) return _err("Select at least one object for Selection scope.");
-      targets.push({ rect: _regCombinedBounds(doc.selection), label: "Selection", items: doc.selection });
+      targets.push({ rect: _regCombinedBounds(doc.selection), label: "Selection", groupName: "Marks_Sel", items: doc.selection });
     } else if (scope === "each_selected") {
       if (!hasSel) return _err("Select one or more objects for Each Selected scope.");
       for (var s = 0; s < doc.selection.length; s++) {
-        targets.push({ rect: _regItemBounds(doc.selection[s]), label: "Item " + (s + 1), items: [doc.selection[s]] });
+        targets.push({ rect: _regItemBounds(doc.selection[s]), label: "Item " + (s + 1), groupName: "Marks_Item_" + (s + 1), items: [doc.selection[s]] });
       }
     } else if (scope === "all") {
       for (var i = 0; i < doc.artboards.length; i++) {
-        targets.push({ rect: doc.artboards[i].artboardRect, label: "AB " + (i + 1), items: null });
+        targets.push({ rect: doc.artboards[i].artboardRect, label: "AB " + (i + 1), groupName: "Marks_AB_" + (i + 1), items: null });
       }
     } else {
-      targets.push({ rect: doc.artboards[activeIdx].artboardRect, label: "AB " + (activeIdx + 1), items: null });
+      targets.push({ rect: doc.artboards[activeIdx].artboardRect, label: "AB " + (activeIdx + 1), groupName: "Marks_AB_" + (activeIdx + 1), items: null });
     }
 
     var prevActiveLayer = null;
@@ -774,19 +838,34 @@ function Artis_Reg_apply(opts) {
       }
     } catch (eAct) {}
 
-    for (var li = doc.layers.length - 1; li >= 0; li--) {
+    // Reuse existing ARTIS_MARKS layer so different Artboards / Selections can hold different Mark Styles simultaneously!
+    var marksLayer = null;
+    for (var li = 0; li < doc.layers.length; li++) {
       if (doc.layers[li].name === "ARTIS_MARKS") {
-        doc.layers[li].locked = false;
-        doc.layers[li].remove();
+        marksLayer = doc.layers[li];
+        marksLayer.visible = true;
+        marksLayer.locked = false;
+        break;
+      }
+    }
+    if (!marksLayer) {
+      marksLayer = doc.layers.add();
+      marksLayer.name = "ARTIS_MARKS";
+    } else if (scope === "all" && replaceTarget) {
+      // Full-doc refresh replaces all previous marks cleanly
+      for (var ci = marksLayer.pageItems.length - 1; ci >= 0; ci--) {
+        try { marksLayer.pageItems[ci].remove(); } catch (eClr) {}
       }
     }
 
-    var marksLayer = doc.layers.add();
-    marksLayer.name = "ARTIS_MARKS";
-
     var totalSpots = 0;
     for (var t = 0; t < targets.length; t++) {
-      var resInfo = _regDrawOnRect(doc, marksLayer, targets[t].rect, o, targets[t].label, targets[t].items);
+      if (replaceTarget && targets[t].groupName) {
+        _regRemoveNamedGroup(marksLayer, targets[t].groupName);
+      }
+      var tGrp = marksLayer.groupItems.add();
+      tGrp.name = targets[t].groupName || ("Marks_" + (t + 1));
+      var resInfo = _regDrawOnRect(doc, tGrp, targets[t].rect, o, targets[t].label, targets[t].items);
       if (resInfo && resInfo.spotCount) totalSpots += resInfo.spotCount;
     }
 
@@ -888,10 +967,42 @@ function Artis_Reg_creasesFromSelection(unit, scope) {
   }
 }
 
-function Artis_Reg_clear() {
+function Artis_Reg_clear(opts) {
   try {
     var doc = _requireDoc();
     if (!doc) return _err("Open a document first.");
+    var o = opts || {};
+    var clearMode = o.clearMode || "all";
+
+    if (clearMode === "target") {
+      var marksLyr = null;
+      for (var m = 0; m < doc.layers.length; m++) {
+        if (doc.layers[m].name === "ARTIS_MARKS") { marksLyr = doc.layers[m]; break; }
+      }
+      if (!marksLyr) return _ok("No ARTIS_MARKS layer to clear.");
+      var wasLocked = marksLyr.locked;
+      marksLyr.locked = false;
+      var activeIdx = doc.artboards.getActiveArtboardIndex();
+      var hasSel = (doc.selection && doc.selection.typename !== "TextRange" && doc.selection.length > 0);
+      var sc = o.scope || "auto";
+      var cleared = 0;
+      if (sc === "selection" || (sc === "auto" && hasSel)) {
+        if (_regRemoveNamedGroup(marksLyr, "Marks_Sel")) cleared++;
+      } else if (sc === "both") {
+        if (_regRemoveNamedGroup(marksLyr, "Marks_AB_" + (activeIdx + 1))) cleared++;
+        if (_regRemoveNamedGroup(marksLyr, "Marks_Sel")) cleared++;
+      } else {
+        if (_regRemoveNamedGroup(marksLyr, "Marks_AB_" + (activeIdx + 1))) cleared++;
+      }
+      if (marksLyr.pageItems.length === 0) {
+        marksLyr.remove();
+      } else {
+        marksLyr.locked = wasLocked;
+      }
+      _refocusDoc(doc);
+      return cleared > 0 ? _ok("Cleared marks on current target (kept other artboards).") : _ok("No target marks found to clear.");
+    }
+
     var removed = 0;
     for (var i = doc.layers.length - 1; i >= 0; i--) {
       if (doc.layers[i].name === "ARTIS_MARKS") {
@@ -902,7 +1013,7 @@ function Artis_Reg_clear() {
       }
     }
     _refocusDoc(doc);
-    return removed > 0 ? _ok("Removed ARTIS_MARKS layer.") : _ok("No ARTIS_MARKS layer to remove.");
+    return removed > 0 ? _ok("Removed all ARTIS_MARKS.") : _ok("No ARTIS_MARKS layer to remove.");
   } catch (e) {
     return _err("Clear marks failed: " + e.message);
   }

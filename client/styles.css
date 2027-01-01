@@ -1127,6 +1127,14 @@ textarea {
   align-items: center;
   gap: 3px;
 }
+.reg-saved-preset-sel,
+.reg-preset-bar .artis-select-trigger {
+  min-width: 82px;
+  max-width: 130px;
+  height: 21px !important;
+  min-height: 21px !important;
+  font-size: 10px;
+}
 .reg-preset-pill {
   height: 22px;
   min-height: 22px;
@@ -1972,6 +1980,17 @@ textarea {
   white-space: nowrap;
   flex: 1 1 120px;
   min-width: 0;
+}
+.forma-parts-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding-top: 2px;
+}
+.forma-part-chip {
+  font-size: 9.5px;
 }
 .forma-job-wrap {
   flex: 1 1 100px;

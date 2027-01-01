@@ -12,7 +12,12 @@
   var elUnit = document.getElementById("reg-unit");
   var elStrokePt = document.getElementById("reg-stroke-pt");
   var elOutlineText = document.getElementById("reg-outline-text");
+  var elReplaceTarget = document.getElementById("reg-replace-target");
   var elLock = document.getElementById("reg-lock");
+
+  var elCustomPreset = document.getElementById("reg-custom-preset");
+  var btnPresetSave = document.getElementById("btn-reg-preset-save");
+  var btnPresetDel = document.getElementById("btn-reg-preset-del");
 
   var elCardCut = document.getElementById("reg-card-cut");
   var elCardCrease = document.getElementById("reg-card-crease");
@@ -52,6 +57,7 @@
   var elGripperSub = document.getElementById("reg-gripper-sub");
   var elGripperEdge = document.getElementById("reg-gripper-edge");
   var elCenterCross = document.getElementById("reg-center-cross");
+  var elSideLay = document.getElementById("reg-sidelay");
   var elTargetEn = document.getElementById("reg-target-en");
   var elTargetSub = document.getElementById("reg-target-sub");
   var elTargetPlace = document.getElementById("reg-target-place");
@@ -70,6 +76,7 @@
   var elLiveSummary = document.getElementById("reg-live-summary");
   var btnApply = document.getElementById("btn-reg-apply");
   var btnToggle = document.getElementById("btn-reg-toggle");
+  var btnClearTarget = document.getElementById("btn-reg-clear-target");
   var btnClear = document.getElementById("btn-reg-clear");
   var presetBtns = Array.prototype.slice.call(document.querySelectorAll("[data-reg-preset]"));
 
@@ -77,15 +84,16 @@
   var userPickedRegUnit = false;
   var creases = [];
   var CREASE_KEY = "artis_reg_creases";
+  var CUSTOM_PRESETS_KEY = "artis_reg_custom_presets_v1";
   var previewTimer = null;
 
   var PERSISTED_IDS = [
-    "reg-scope", "reg-unit", "reg-stroke-pt", "reg-outline-text", "reg-lock",
+    "reg-scope", "reg-unit", "reg-stroke-pt", "reg-outline-text", "reg-replace-target", "reg-lock",
     "reg-cut-en", "reg-cut-style", "reg-cut-color", "reg-cut-x", "reg-cut-y", "reg-cut-gap", "reg-cut-len", "reg-cut-off",
     "reg-bleed-en", "reg-bleed-val", "reg-bleed-guide",
     "reg-crease-en", "reg-crease-style", "reg-crease-dash", "reg-crease-color",
     "reg-crease-axis", "reg-crease-mode", "reg-crease-pos",
-    "reg-cmyk-badges", "reg-smart-plates", "reg-gripper-en", "reg-gripper-edge", "reg-center-cross",
+    "reg-cmyk-badges", "reg-smart-plates", "reg-gripper-en", "reg-gripper-edge", "reg-center-cross", "reg-sidelay",
     "reg-target-en", "reg-target-place", "reg-target-size",
     "reg-bar-en", "reg-bar-edge", "reg-bar-style",
     "reg-slug-en", "reg-slug-edge", "reg-slug-note", "reg-slug-meta"
@@ -221,20 +229,22 @@
     if (creases.length === 0) {
       var empty = document.createElement("span");
       empty.className = "swatch-tag";
-      empty.textContent = "No creases";
+      empty.textContent = "No lines";
       elCreaseList.appendChild(empty);
       return;
     }
+    var kindLabel = { spot: "Cr", perf: "Perf", diecut: "Die", registration: "Fold", cyan: "C" };
     creases.forEach(function (cr, idx) {
       var chip = document.createElement("span");
       chip.className = "preflight-chip";
+      var kTag = cr.kind && kindLabel[cr.kind] ? (kindLabel[cr.kind] + " ") : "";
       var txt = document.createElement("span");
-      txt.textContent = cr.axis + " @ " + cr.val + (cr.mode === "pct" ? "%" : currentUnit);
+      txt.textContent = kTag + cr.axis + " @ " + cr.val + (cr.mode === "pct" ? "%" : currentUnit);
       var rm = document.createElement("button");
       rm.type = "button";
       rm.className = "preflight-chip-btn";
       rm.textContent = "×";
-      rm.setAttribute("aria-label", "Remove crease");
+      rm.setAttribute("aria-label", "Remove line");
       rm.addEventListener("click", function () {
         creases.splice(idx, 1);
         saveCreases();
@@ -264,6 +274,7 @@
       unit: currentUnit,
       strokePt: elStrokePt ? (parseFloat(elStrokePt.value) || 0.25) : 0.25,
       outlineText: elOutlineText ? elOutlineText.checked : false,
+      replaceTarget: elReplaceTarget ? elReplaceTarget.checked : true,
       lockLayer: elLock ? elLock.checked : true,
       cutEnabled: elCutEn ? elCutEn.checked : true,
       cutStyle: elCutStyle ? elCutStyle.value : "bracket",
@@ -287,6 +298,7 @@
       gripperEnabled: elGripperEn ? elGripperEn.checked : true,
       gripperEdge: elGripperEdge ? elGripperEdge.value : "bottom",
       centerCross: elCenterCross ? elCenterCross.checked : true,
+      sideLay: elSideLay ? elSideLay.value : "off",
       regEnabled: elTargetEn ? elTargetEn.checked : false,
       regPlace: elTargetPlace ? elTargetPlace.value : "4sides",
       regSize: elTargetSize ? (parseFloat(elTargetSize.value) || 3.5) : 3.5,
@@ -444,10 +456,27 @@
       svg.appendChild(gt);
     }
 
-    // Creases (Dotted / Dashed — plots offset creases proportionally instead of stacking all at 50%!)
+    // Side-Lay Guide preview (Left / Right bar + inward triangle)
+    if (p.sideLay === "left" || p.sideLay === "right") {
+      var isLL = (p.sideLay === "left");
+      var slY = hasTopG ? (T + H * 0.30) : (B - H * 0.30);
+      var slX = isLL ? (L - gap - 3.5) : (R + gap + 1.5);
+      var slR = document.createElementNS(ns, "rect");
+      slR.setAttribute("x", String(slX)); slR.setAttribute("y", String(slY - 5));
+      slR.setAttribute("width", "2.2"); slR.setAttribute("height", "10");
+      slR.setAttribute("fill", inkMain);
+      svg.appendChild(slR);
+      var tri = document.createElementNS(ns, "polygon");
+      var tx0 = isLL ? (slX - 0.8) : (slX + 3.0);
+      var tx1 = isLL ? (slX - 4.0) : (slX + 6.2);
+      tri.setAttribute("points", tx0 + "," + slY + " " + tx1 + "," + (slY - 2.4) + " " + tx1 + "," + (slY + 2.4));
+      tri.setAttribute("fill", inkMain);
+      svg.appendChild(tri);
+    }
+
+    // Finishing lines (Crease / Perf / Die-Cut / Fold — each rendered in its true color & dash!)
     if (p.creaseEnabled && p.creases.length > 0) {
-      var crCol = (p.creaseColor === "cyan") ? "#0099d6" : (p.creaseColor === "registration" ? inkMain : "#e0007a");
-      var dStr = (p.creaseDash === "dotted") ? "1.2,2" : ((p.creaseDash === "long") ? "5,2.5" : "3,2");
+      var defDashStr = (p.creaseDash === "dotted") ? "1.2,2" : ((p.creaseDash === "long") ? "5,2.5" : "3,2");
       var maxUnitV = 0, maxUnitH = 0;
       for (var m0 = 0; m0 < p.creases.length; m0++) {
         if (p.creases[m0].mode === "unit") {
@@ -461,6 +490,9 @@
 
       for (var k = 0; k < p.creases.length; k++) {
         var cr = p.creases[k];
+        var lk = cr.kind || p.creaseColor || "spot";
+        var crCol = (lk === "perf" || lk === "cyan") ? "#0099d6" : ((lk === "diecut") ? "#d92b2b" : ((lk === "registration") ? inkMain : "#e0007a"));
+        var dStr = (lk === "diecut") ? null : ((lk === "perf") ? "1.2,2" : defDashStr);
         var frac;
         if (cr.mode === "pct") {
           frac = Math.max(0.02, Math.min(0.98, (Number(cr.val) || 0) / 100));
@@ -539,8 +571,9 @@
       parts.push("Dist " + p.markDist + p.unit);
       if (p.cmykBadges !== "off") parts.push((p.smartPlates ? "Auto" : "CMYK") + "(" + p.cmykBadges + ")");
       if (p.gripperEnabled) parts.push("G▼P");
+      if (p.sideLay !== "off") parts.push("Lay:" + (p.sideLay === "left" ? "L" : "R"));
       if (p.centerCross) parts.push("+");
-      if (p.creaseEnabled && p.creases.length) parts.push(p.creases.length + " Crease");
+      if (p.creaseEnabled && p.creases.length) parts.push(p.creases.length + " Line" + (p.creases.length === 1 ? "" : "s"));
       elLiveSummary.textContent = parts.length ? parts.join(" · ") : "No marks enabled";
     }
   }
@@ -580,6 +613,59 @@
     renderCreases();
     renderPreview();
     showToast("Preset: " + pr.label, "idle");
+  }
+
+  function getCustomPresets() {
+    try {
+      var raw = localStorage.getItem(CUSTOM_PRESETS_KEY);
+      if (raw) {
+        var arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return arr;
+      }
+    } catch (e) {}
+    return [];
+  }
+
+  function refreshCustomPresets(selectedId) {
+    if (!elCustomPreset) return;
+    var list = getCustomPresets();
+    elCustomPreset.innerHTML = '<option value="">Saved…</option>';
+    list.forEach(function (pr) {
+      var opt = document.createElement("option");
+      opt.value = pr.id;
+      opt.textContent = "★ " + pr.name;
+      elCustomPreset.appendChild(opt);
+    });
+    if (selectedId) elCustomPreset.value = selectedId;
+    if (elCustomPreset._syncCustomTrigger) elCustomPreset._syncCustomTrigger();
+  }
+
+  function applyFullSnapshot(d) {
+    if (!d) return;
+    if (d.unit && d.unit !== currentUnit) {
+      currentUnit = d.unit;
+      if (elUnit) { elUnit.value = d.unit; if (elUnit._syncCustomTrigger) elUnit._syncCustomTrigger(); }
+    }
+    var setSel = function (el, val) { if (el && val !== undefined) { el.value = String(val); if (el._syncCustomTrigger) el._syncCustomTrigger(); } };
+    var setVal = function (el, val) { if (el && val !== undefined) el.value = String(val); };
+    var setChk = function (el, val) { if (el && val !== undefined) el.checked = !!val; };
+    setSel(elScope, d.scope); setVal(elStrokePt, d.strokePt); setChk(elOutlineText, d.outlineText);
+    setChk(elReplaceTarget, d.replaceTarget); setChk(elLock, d.lockLayer);
+    setChk(elCutEn, d.cutEnabled); setSel(elCutStyle, d.cutStyle); setSel(elCutColor, d.cutColor);
+    setVal(elCutX, d.cutX); setVal(elCutY, d.cutY); setVal(elCutGap, d.cutGap); setVal(elCutLen, d.cutLen); setVal(elCutOff, d.markDist);
+    setChk(elBleedEn, d.bleedEnabled); setVal(elBleedVal, d.bleed); setChk(elBleedGuide, d.bleedGuide);
+    setChk(elCreaseEn, d.creaseEnabled); setSel(elCreaseStyle, d.creaseStyle); setSel(elCreaseDash, d.creaseDash); setSel(elCreaseColor, d.creaseColor);
+    creases = Array.isArray(d.creases) ? d.creases.map(function (c) { return { axis: c.axis, mode: c.mode, val: c.val, kind: c.kind }; }) : [];
+    setSel(elCmykBadges, d.cmykBadges); setChk(elSmartPlates, d.smartPlates);
+    setChk(elGripperEn, d.gripperEnabled); setSel(elGripperEdge, d.gripperEdge);
+    setChk(elCenterCross, d.centerCross); setSel(elSideLay, d.sideLay || "off");
+    setChk(elTargetEn, d.regEnabled); setSel(elTargetPlace, d.regPlace); setVal(elTargetSize, d.regSize);
+    setChk(elBarEn, d.barEnabled); setSel(elBarEdge, d.barEdge); setSel(elBarStyle, d.barStyle);
+    setChk(elSlugEn, d.slugEnabled); setSel(elSlugEdge, d.slugEdge); setVal(elSlugNote, d.slugNote); setChk(elSlugMeta, d.slugMeta);
+    saveCreases();
+    persistAllControls();
+    renderCreases();
+    renderPreview();
   }
 
   function restoreDefaults() {
@@ -637,13 +723,51 @@
     });
 
     [
-      elScope, elOutlineText, elCutEn, elCutStyle, elCutColor, elBleedEn, elBleedGuide,
+      elScope, elOutlineText, elReplaceTarget, elCutEn, elCutStyle, elCutColor, elBleedEn, elBleedGuide,
       elCreaseEn, elCreaseStyle, elCreaseDash, elCreaseColor,
-      elCmykBadges, elSmartPlates, elGripperEn, elGripperEdge, elCenterCross,
+      elCmykBadges, elSmartPlates, elGripperEn, elGripperEdge, elCenterCross, elSideLay,
       elTargetEn, elTargetPlace, elBarEn, elBarEdge, elBarStyle, elSlugEn, elSlugEdge, elSlugMeta
     ].forEach(function (el) {
       if (el) el.addEventListener("change", renderPreview);
     });
+
+    refreshCustomPresets("");
+    if (elCustomPreset) {
+      elCustomPreset.addEventListener("change", function () {
+        var id = elCustomPreset.value;
+        if (!id) return;
+        var list = getCustomPresets();
+        for (var i = 0; i < list.length; i++) {
+          if (list[i].id === id) {
+            applyFullSnapshot(list[i].data);
+            showToast("Loaded preset: " + list[i].name, "idle");
+            break;
+          }
+        }
+      });
+    }
+    if (btnPresetSave) {
+      btnPresetSave.addEventListener("click", function () {
+        var name = window.prompt("Save Marks preset name (e.g. Heidelberg 4C, Box Crease+Perf):");
+        if (!name || !name.trim()) return;
+        var list = getCustomPresets();
+        var id = "m_" + Date.now();
+        list.push({ id: id, name: name.trim(), data: getPayload() });
+        try { localStorage.setItem(CUSTOM_PRESETS_KEY, JSON.stringify(list)); } catch (e) {}
+        refreshCustomPresets(id);
+        showToast("Saved Marks preset: " + name.trim(), "ok");
+      });
+    }
+    if (btnPresetDel) {
+      btnPresetDel.addEventListener("click", function () {
+        var id = elCustomPreset ? elCustomPreset.value : "";
+        if (!id) { showToast("Select a saved preset to delete.", "warn"); return; }
+        var list = getCustomPresets().filter(function (p) { return p.id !== id; });
+        try { localStorage.setItem(CUSTOM_PRESETS_KEY, JSON.stringify(list)); } catch (e) {}
+        refreshCustomPresets("");
+        showToast("Deleted saved Marks preset.", "ok");
+      });
+    }
 
     [elStrokePt, elCutX, elCutY, elCutGap, elCutLen, elCutOff, elBleedVal, elTargetSize, elSlugNote].forEach(function (el) {
       if (el) el.addEventListener("input", schedulePreview);
@@ -662,21 +786,22 @@
     if (btnCenterV) {
       btnCenterV.addEventListener("click", function () {
         if (elCreaseEn) { elCreaseEn.checked = true; persistEl(elCreaseEn); }
-        creases = [{ axis: "V", mode: "pct", val: 50 }];
+        creases = [{ axis: "V", mode: "pct", val: 50, kind: elCreaseColor ? elCreaseColor.value : "spot" }];
         saveCreases(); renderCreases(); renderPreview();
       });
     }
     if (btnCenterH) {
       btnCenterH.addEventListener("click", function () {
         if (elCreaseEn) { elCreaseEn.checked = true; persistEl(elCreaseEn); }
-        creases = [{ axis: "H", mode: "pct", val: 50 }];
+        creases = [{ axis: "H", mode: "pct", val: 50, kind: elCreaseColor ? elCreaseColor.value : "spot" }];
         saveCreases(); renderCreases(); renderPreview();
       });
     }
     if (btnTriV) {
       btnTriV.addEventListener("click", function () {
         if (elCreaseEn) { elCreaseEn.checked = true; persistEl(elCreaseEn); }
-        creases = [{ axis: "V", mode: "pct", val: 33.33 }, { axis: "V", mode: "pct", val: 66.67 }];
+        var k = elCreaseColor ? elCreaseColor.value : "spot";
+        creases = [{ axis: "V", mode: "pct", val: 33.33, kind: k }, { axis: "V", mode: "pct", val: 66.67, kind: k }];
         saveCreases(); renderCreases(); renderPreview();
       });
     }
@@ -686,7 +811,8 @@
         evalHost("Artis_Reg_creasesFromSelection", [currentUnit, sc], btnFromSel, function (res) {
           if (res.data && res.data.creases && res.data.creases.length) {
             if (elCreaseEn) { elCreaseEn.checked = true; persistEl(elCreaseEn); }
-            creases = res.data.creases;
+            var k = elCreaseColor ? elCreaseColor.value : "spot";
+            creases = res.data.creases.map(function (c) { return { axis: c.axis, mode: c.mode, val: c.val, kind: k }; });
             saveCreases(); renderCreases(); renderPreview();
           }
         });
@@ -707,7 +833,8 @@
         creases.push({
           axis: elCreaseAxis ? elCreaseAxis.value : "V",
           mode: mode,
-          val: val
+          val: val,
+          kind: elCreaseColor ? elCreaseColor.value : "spot"
         });
         saveCreases(); renderCreases(); renderPreview();
       });
@@ -715,7 +842,12 @@
 
     if (btnApply) btnApply.addEventListener("click", function () { evalHost("Artis_Reg_apply", [getPayload()], btnApply); });
     if (btnToggle) btnToggle.addEventListener("click", function () { evalHost("Artis_Reg_toggle", [], btnToggle); });
-    if (btnClear) btnClear.addEventListener("click", function () { evalHost("Artis_Reg_clear", [], btnClear); });
+    if (btnClearTarget) {
+      btnClearTarget.addEventListener("click", function () {
+        evalHost("Artis_Reg_clear", [{ clearMode: "target", scope: elScope ? elScope.value : "auto" }], btnClearTarget);
+      });
+    }
+    if (btnClear) btnClear.addEventListener("click", function () { evalHost("Artis_Reg_clear", [{ clearMode: "all" }], btnClear); });
 
     if (typeof bridge.registerTabReset === "function") {
       bridge.registerTabReset("registrations", restoreDefaults);

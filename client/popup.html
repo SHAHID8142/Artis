@@ -637,6 +637,9 @@
             <button type="button" class="btn btn-outline reg-preset-pill" data-reg-preset="trifold" data-tip="Tri-Fold Brochure (1/3 &amp; 2/3 Creases)">Tri-Fold</button>
             <button type="button" class="btn btn-outline reg-preset-pill" data-reg-preset="packaging" data-tip="Packaging Box (Cross Crease + All 8 Bullseyes)">Packaging</button>
             <button type="button" class="btn btn-outline reg-preset-pill" data-reg-preset="sticker" data-tip="Each Selected Item (Split Corners + Bleed)">Stickers</button>
+            <select class="select reg-saved-preset-sel" id="reg-custom-preset" aria-label="Saved mark presets" data-tip="Load your saved shop mark preset"><option value="">Saved…</option></select>
+            <button type="button" class="btn btn-outline reg-preset-pill" id="btn-reg-preset-save" data-tip="Save current marks setup as a reusable preset">Save</button>
+            <button type="button" class="btn btn-outline reg-preset-pill" id="btn-reg-preset-del" data-tip="Delete selected saved preset">Del</button>
           </div>
           <div class="forma-row reg-global-row">
             <select class="select" id="reg-scope" aria-label="Target scope" data-tip="Target Artboard(s) or Selection">
@@ -664,6 +667,10 @@
             <label class="checkbox-inline" data-tip="Convert C/M/Y/K, G/P &amp; press details text to vector outlines (Off = editable text)">
               <input type="checkbox" id="reg-outline-text" />
               <span>Outline Text</span>
+            </label>
+            <label class="checkbox-inline" data-tip="Keep existing marks on other artboards/selections and only replace the active target">
+              <input type="checkbox" id="reg-replace-target" checked />
+              <span>Keep Others</span>
             </label>
             <label class="checkbox-inline" data-tip="Lock ARTIS_MARKS layer after applying">
               <input type="checkbox" id="reg-lock" checked />
@@ -724,24 +731,26 @@
 
         <div class="tool-group forma-sec-grid reg-card" id="reg-card-crease">
           <div class="reg-card-head">
-            <span class="reg-card-title">Creasing / Folding Marks</span>
-            <label class="checkbox-inline"><input type="checkbox" id="reg-crease-en" /><span>Crease</span></label>
+            <span class="reg-card-title">Finishing Lines (Crease / Perforation / Die-Cut)</span>
+            <label class="checkbox-inline"><input type="checkbox" id="reg-crease-en" /><span>Finishing</span></label>
           </div>
           <div class="reg-card-body">
             <div class="forma-row">
-              <select class="select" id="reg-crease-style" aria-label="Crease mark style">
+              <select class="select" id="reg-crease-style" aria-label="Finishing line style">
                 <option value="ticks">Outer Ticks</option>
                 <option value="dashed">Full Line</option>
                 <option value="both">Ticks + Line</option>
               </select>
-              <select class="select" id="reg-crease-dash" aria-label="Crease dash pattern">
+              <select class="select" id="reg-crease-dash" aria-label="Finishing dash pattern">
                 <option value="dotted">Dotted</option>
                 <option value="dashed" selected>Dashed</option>
                 <option value="long">Long Dash</option>
               </select>
-              <select class="select" id="reg-crease-color" aria-label="Crease mark color">
-                <option value="spot">ARTIS_CREASE (Magenta)</option>
-                <option value="registration">[Registration]</option>
+              <select class="select" id="reg-crease-color" aria-label="Finishing line type &amp; spot swatch" data-tip="Each added line keeps its own type — mix Crease + Perf + Die-Cut on the same job!">
+                <option value="spot">Crease · ARTIS_CREASE (Mag)</option>
+                <option value="perf">Perf · ARTIS_PERF (Cyan)</option>
+                <option value="diecut">Die-Cut · ARTIS_DIECUT (Red)</option>
+                <option value="registration">Fold · [Registration]</option>
                 <option value="cyan">100% Cyan</option>
               </select>
               <button type="button" class="btn btn-outline" id="btn-crease-center-v" data-tip="Set Center Vertical crease (50%)">1/2 V</button>
@@ -798,6 +807,11 @@
               <input type="checkbox" id="reg-center-cross" checked />
               <span>Center +</span>
             </label>
+            <select class="select" id="reg-sidelay" aria-label="Side-Lay guide mark" data-tip="Sheetfed offset Side-Lay guide bar &amp; pointer">
+              <option value="off" selected>Side-Lay: Off</option>
+              <option value="left">Side-Lay: Left</option>
+              <option value="right">Side-Lay: Right</option>
+            </select>
           </div>
           <div class="forma-row">
             <label class="checkbox-inline"><input type="checkbox" id="reg-target-en" /><span>Bullseye</span></label>
@@ -852,7 +866,8 @@
             <div class="forma-row">
               <button type="button" class="btn btn-outline btn-accent" id="btn-reg-apply">Apply Marks</button>
               <button type="button" class="btn btn-outline" id="btn-reg-toggle">Show / Hide</button>
-              <button type="button" class="btn btn-outline" id="btn-reg-clear">Clear</button>
+              <button type="button" class="btn btn-outline" id="btn-reg-clear-target" data-tip="Clear marks on current artboard/selection only (keeps other artboards)">Clear Target</button>
+              <button type="button" class="btn btn-outline" id="btn-reg-clear" data-tip="Remove all marks across the entire document">Clear All</button>
             </div>
           </div>
         </div>
@@ -897,12 +912,14 @@
                   <button type="button" class="btn tabs-align-btn crn-scale-btn" data-ctp-src="pdf" aria-pressed="false">PDF File</button>
                 </div>
                 <select class="select forma-ai-select" id="forma-ai-doc" aria-label="Open .ai document" data-tip="Choose which open Illustrator document to impose"><option value="">Open .ai…</option></select>
-                <input type="file" id="forma-pdf-file" accept=".pdf,.eps" hidden />
-                <button type="button" class="btn btn-outline" id="btn-forma-inspect" data-tip="Refresh open .ai documents or pick a PDF file">Read Doc</button>
+                <input type="file" id="forma-pdf-file" accept=".pdf,.eps" multiple hidden />
+                <button type="button" class="btn btn-outline" id="btn-forma-inspect" data-tip="Refresh open .ai documents or pick PDF file(s)">Read Doc</button>
+                <button type="button" class="btn btn-outline btn-tabs-mini" id="btn-forma-add-part" data-tip="Append another PDF or open .ai part for continuous multi-part books (e.g. 400p split across 4 files)">+ Part</button>
               </div>
               <div class="forma-row">
                 <span class="swatch-tag forma-src-badge" id="forma-src-badge">Click Read Doc to load open .ai or switch to PDF</span>
               </div>
+              <div class="forma-parts-bar" id="forma-parts-bar" hidden></div>
             </div>
 
             <div class="tool-group forma-sec-grid" data-group-label="Page Size &amp; Range">
@@ -933,9 +950,13 @@
                   <span class="num-field-inline-label">To</span>
                   <input class="input input-num-xs" id="forma-end-page" type="number" value="16" min="1" step="1" aria-label="End Page" />
                 </label>
-                <label class="num-field-inline" data-tip="Starting Forma number for labels &amp; filenames (auto-calculated from 'From' page for reprints!)">
+                <label class="num-field-inline" data-tip="Starting Forma number for labels, filenames &amp; spine collation">
                   <span class="num-field-inline-label">F#</span>
                   <input class="input input-num-xs" id="forma-start-num" type="number" value="1" min="1" step="1" aria-label="Start Forma Number" />
+                </label>
+                <label class="checkbox-inline" data-tip="Reprint ONLY Forma F# (auto-calculates its exact book pages &amp; collation step)">
+                  <input type="checkbox" id="forma-only-single" />
+                  <span>Only</span>
                 </label>
                 <label class="num-field-inline forma-job-wrap" data-tip="Output filename prefix (e.g. Book -> Book_Forma_1_2x4.ai)">
                   <span class="num-field-inline-label">Job</span>
