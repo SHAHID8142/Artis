@@ -1207,37 +1207,272 @@ textarea {
   font-weight: 600;
 }
 
-/* Smart Floating Popup Shell */
+/* Smart Floating Popup Shell — Native macOS / Adobe Illustrator Panel Aesthetic */
+.popup-shell {
+  background: var(--surface-0);
+}
 .popup-header-strip {
-  padding-right: 4px;
+  height: 27px;
+  min-height: 27px;
+  padding: 0 6px 0 8px;
+  background: var(--surface-tab-bar);
+  border-bottom: 1px solid var(--border-subtle);
+  gap: 6px;
+}
+/* Titlebar already identifies Artis; hide redundant mini brand mark inside popup chrome */
+.popup-header-strip .brand-mini {
+  display: none;
+}
+.popup-header-strip .tab-bar {
+  gap: 2px;
+  align-items: flex-end;
+}
+.popup-header-strip .tab-btn {
+  height: 23px;
+  line-height: 22px;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  border-radius: 4px 4px 0 0;
+  border: 1px solid transparent;
+  border-bottom: none;
+  transition: color 90ms ease, background 90ms ease;
+}
+.popup-header-strip .tab-btn:hover {
+  color: var(--text-primary);
+  background: rgba(128, 128, 128, 0.08);
+}
+.popup-header-strip .tab-btn[aria-selected="true"] {
+  background: var(--surface-0);
+  color: var(--text-primary);
+  border-color: var(--border-subtle);
+  font-weight: 600;
+  height: 24px;
+  top: 1px;
+}
+.popup-header-actions {
+  gap: 3px;
+}
+.popup-header-actions .theme-btn {
+  height: 19px;
+  border-radius: 4px;
+  font-size: 10px;
+  color: var(--text-secondary);
 }
 .popup-close-btn {
   font-size: 14px;
   line-height: 1;
   width: 20px;
-  height: 18px;
+  height: 19px;
   padding: 0;
+  border-radius: 4px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 .popup-body {
-  padding: 8px 10px 0 10px;
+  padding: 4px 14px 0 14px;
 }
 .popup-body .tab-panel {
-  gap: 6px;
-  padding-bottom: 8px;
+  gap: 0;
+  padding-bottom: 10px;
 }
 .popup-body .group-drag-handle {
   display: none !important;
+}
+
+/* Unified flat Adobe Illustrator sections separated by crisp 1px hairlines (no cluttered boxes-in-boxes) */
+.popup-body .tool-group {
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  padding: 9px 0;
+  gap: 6px;
+  width: 100%;
+}
+.popup-body .tool-group[data-group-label] {
+  padding: 20px 0 10px 0;
+}
+.popup-body .tool-group[data-group-label]::before {
+  top: 6px;
+  left: 0;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+}
+.popup-body .tab-panel > .tool-group:last-child,
+.popup-body .forma-left-col > .tool-group:last-child,
+.popup-body .forma-right-col > .tool-group:last-child {
+  border-bottom: none;
+  padding-bottom: 4px;
+}
+
+/* Native two-column divider inside Forma Studio */
+.popup-body .forma-ctp-grid {
+  gap: 14px;
+  padding-top: 2px;
+}
+.popup-body .forma-left-col {
+  gap: 0;
+  padding-right: 14px;
+  border-right: 1px solid var(--border-subtle);
+}
+.popup-body .forma-right-col {
+  gap: 0;
+}
+
+/* Native OS / Adobe Spectrum buttons inside popups */
+.popup-shell .btn {
+  height: 24px;
+  min-height: 24px;
+  border-radius: 4px;
+  font-size: 11px;
+  padding: 0 9px;
+  transition: background 80ms ease, border-color 80ms ease, box-shadow 80ms ease;
+}
+.popup-shell .btn-icon-only {
+  width: 24px;
+  min-width: 24px;
+  padding: 0;
+}
+.popup-shell .btn-outline {
+  background: var(--surface-input);
+  border-color: var(--border-btn);
+  box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.07);
+}
+.popup-shell .btn-outline:hover:not(:disabled) {
+  background: var(--surface-btn-hover);
+  border-color: var(--border-input);
+}
+/* Solid Adobe Spectrum Blue Primary Action Button */
+.popup-shell .btn-accent {
+  background: #1473e6;
+  border-color: #1473e6;
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(20, 115, 230, 0.25);
+}
+.popup-shell .btn-accent:hover:not(:disabled) {
+  background: #0d66d0;
+  border-color: #0d66d0;
+  color: #ffffff;
+}
+.popup-shell .btn-accent:active:not(:disabled) {
+  background: #095aba;
+  border-color: #095aba;
+}
+:root[data-theme="dark"] .popup-shell .btn-accent {
+  background: #2680eb;
+  border-color: #2680eb;
+}
+:root[data-theme="dark"] .popup-shell .btn-accent:hover:not(:disabled) {
+  background: #378ef0;
+  border-color: #378ef0;
+}
+
+/* Native macOS / Illustrator joined Segmented Controls (clean elevated active segment, no loud underline) */
+.popup-shell .tabs-align-seg {
+  background: var(--surface-tab-bar);
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  padding: 2px;
+  gap: 1px;
+  overflow: visible;
+}
+.popup-shell .tabs-align-btn,
+.popup-shell .crn-scale-btn {
+  height: 20px;
+  min-height: 20px;
+  border: none;
+  border-radius: 3.5px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-weight: 500;
+  padding: 0 8px;
+  box-shadow: none;
+}
+.popup-shell .tabs-align-btn:hover:not(:disabled),
+.popup-shell .crn-scale-btn:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: rgba(128, 128, 128, 0.12);
+  border-color: transparent;
+}
+.popup-shell .tabs-align-btn[aria-pressed="true"],
+.popup-shell .crn-scale-btn[aria-pressed="true"] {
+  background: var(--surface-input);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14), 0 0 0 0.5px var(--border-subtle);
+}
+
+/* Clean native inputs, dropdowns & disclosure accordions inside popups */
+.popup-shell .input,
+.popup-shell .select,
+.popup-shell .artis-select-trigger {
+  height: 24px;
+  min-height: 24px;
+  border-radius: 4px;
+}
+.popup-shell .num-stepper-wrap {
+  height: 24px;
+  min-height: 24px;
+  border-radius: 4px;
+}
+.popup-shell .input:focus,
+.popup-shell .num-stepper-wrap:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-tint);
+}
+.popup-shell .forma-advanced {
+  border: none;
+  border-top: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: transparent;
+  padding: 8px 0 4px 0;
+}
+.popup-shell .forma-advanced summary {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  padding: 2px 0;
+}
+.popup-shell .forma-advanced summary:hover {
+  color: var(--text-primary);
+}
+.popup-shell .mrg-adv-body {
+  padding: 8px 0 4px 0;
+}
+.popup-shell .mrg-preview-box,
+.popup-shell .tabs-ruler-box,
+.popup-shell .forma-preview-ctp {
+  background: var(--surface-tab-bar);
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+}
+.popup-shell .mrg-footer-bar {
+  width: 100%;
+  margin-top: 8px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border-subtle);
+}
+.popup-shell .reg-preset-pill {
+  height: 21px;
+  min-height: 21px;
+  padding: 0 7px;
+  font-size: 10px;
+  border-radius: 4px;
 }
 .popup-sticky-bar {
   position: sticky;
   bottom: 0;
   z-index: 20;
   background: var(--surface-0) !important;
-  border-color: var(--border-btn);
-  box-shadow: 0 -4px 10px rgba(0, 0, 0, 0.14);
+  border-top: 1px solid var(--border-subtle) !important;
+  border-bottom: none !important;
+  padding: 8px 0 8px 0 !important;
   margin-top: auto;
 }
 
@@ -1643,7 +1878,7 @@ textarea {
   color: #b86800;
   cursor: pointer;
 }
-body[data-theme="dark"] .forma-check-pill.is-warn {
+:root[data-theme="dark"] .forma-check-pill.is-warn {
   color: #f3b14b;
 }
 .forma-check-pill.is-err {
@@ -1753,7 +1988,7 @@ body[data-theme="dark"] .forma-check-pill.is-warn {
   color: #b86800;
   font-weight: 600;
 }
-body[data-theme="dark"] .forma-resize-status[data-state="warn"] {
+:root[data-theme="dark"] .forma-resize-status[data-state="warn"] {
   color: #f3b14b;
 }
 .forma-space-3 {

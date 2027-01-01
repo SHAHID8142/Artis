@@ -16,11 +16,18 @@ if [ -f "$SOURCE_DIR/.debug" ]; then
   cp "$SOURCE_DIR/.debug" "$TARGET_DIR/"
 fi
 
-# Compile native non-activating Illustrator Toast HUD on macOS (zero permissions needed)
+# Compile native non-activating Illustrator Toast HUD as a true LSUIElement .app bundle
+# (macOS WindowServer only honors LSUIElement=true on spawn when inside an .app bundle,
+# preventing Illustrator's hidesOnDeactivate from ever hiding tools or panels!)
 if command -v swiftc >/dev/null 2>&1 && [ -f "$TARGET_DIR/client/toast/artis-toast-mac.swift" ]; then
-  if swiftc -O "$TARGET_DIR/client/toast/artis-toast-mac.swift" -o "$TARGET_DIR/client/toast/artis-toast-mac" 2>/dev/null; then
-    chmod +x "$TARGET_DIR/client/toast/artis-toast-mac"
-    echo "Compiled native macOS Illustrator Toast HUD."
+  TOAST_APP="$TARGET_DIR/client/toast/ArtisToastHUD.app"
+  mkdir -p "$TOAST_APP/Contents/MacOS"
+  if [ -f "$TARGET_DIR/client/toast/Info.plist" ]; then
+    cp "$TARGET_DIR/client/toast/Info.plist" "$TOAST_APP/Contents/Info.plist"
+  fi
+  if swiftc -O "$TARGET_DIR/client/toast/artis-toast-mac.swift" -o "$TOAST_APP/Contents/MacOS/artis-toast-mac"; then
+    chmod +x "$TOAST_APP/Contents/MacOS/artis-toast-mac"
+    echo "Compiled native macOS Illustrator Toast HUD (ArtisToastHUD.app)."
   fi
 fi
 

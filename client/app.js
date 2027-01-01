@@ -526,7 +526,9 @@
         if (warnCount > 0) { args.push("-Warns"); args.push(String(warnCount)); }
         if (avoidStr) { args.push("-Avoid"); args.push(avoidStr); }
       } else {
-        var binPath = path.join(extRoot, "client", "toast", "artis-toast-mac");
+        var appBinPath = path.join(extRoot, "client", "toast", "ArtisToastHUD.app", "Contents", "MacOS", "artis-toast-mac");
+        var legacyBinPath = path.join(extRoot, "client", "toast", "artis-toast-mac");
+        var binPath = fs.existsSync(appBinPath) ? appBinPath : legacyBinPath;
         if (!fs.existsSync(binPath)) return false;
         cmd = binPath;
         args = [

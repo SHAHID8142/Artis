@@ -1,8 +1,8 @@
 ﻿# ============================================================================
 # ARTIS NATIVE NON-ACTIVATING ILLUSTRATOR CANVAS TOAST HUD (Windows)
 # - Zero focus stealing (WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TOOLWINDOW)
-# - Centers cleanly at Top-Center of Illustrator's document canvas below the
-#   menu/control/document-tab strip, avoiding top-docked Artis panels.
+# - Native Win11 / Adobe Illustrator Spectrum 8px rounded card with crisp
+#   status icon, anti-aliased border, subtle divider & clean hover buttons.
 # - Emits "ACTION" or "WARNINGS" on stdout when clicked.
 # ============================================================================
 param(
@@ -34,6 +34,7 @@ Add-Type -AssemblyName System.Drawing
 Add-Type @"
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -52,9 +53,23 @@ public static class ArtisToastWin32 {
 
   [DllImport("gdi32.dll")]
   public static extern IntPtr CreateRoundRectRgn(int x1, int y1, int x2, int y2, int cx, int cy);
+
+  public static GraphicsPath CreateRoundedRectPath(float x, float y, float w, float h, float r) {
+    GraphicsPath p = new GraphicsPath();
+    float d = r * 2f;
+    p.AddArc(x, y, d, d, 180, 90);
+    p.AddArc(x + w - d, y, d, d, 270, 90);
+    p.AddArc(x + w - d, y + h - d, d, d, 0, 90);
+    p.AddArc(x, y + h - d, d, d, 90, 90);
+    p.CloseFigure();
+    return p;
+  }
 }
 
 public class NonActivatingToastForm : Form {
+  public NonActivatingToastForm() {
+    this.DoubleBuffered = true;
+  }
   protected override bool ShowWithoutActivation { get { return true; } }
   protected override CreateParams CreateParams {
     get {
@@ -79,42 +94,48 @@ if ($ilstProc) {
 }
 
 $isDark = ($Theme -ne "light")
-$bgColor = if ($isDark) { [System.Drawing.Color]::FromArgb(36, 37, 41) } else { [System.Drawing.Color]::FromArgb(250, 250, 252) }
-$fgColor = if ($isDark) { [System.Drawing.Color]::FromArgb(242, 242, 245) } else { [System.Drawing.Color]::FromArgb(28, 28, 32) }
-$borderColor = if ($State -eq "error") { [System.Drawing.Color]::FromArgb(225, 72, 72) } elseif ($isDark) { [System.Drawing.Color]::FromArgb(72, 74, 80) } else { [System.Drawing.Color]::FromArgb(205, 208, 214) }
-$dotColor = switch ($State) {
-  "success" { [System.Drawing.Color]::FromArgb(46, 196, 110) }
-  "error"   { [System.Drawing.Color]::FromArgb(232, 72, 72) }
-  "warning" { [System.Drawing.Color]::FromArgb(235, 160, 42) }
-  default   { [System.Drawing.Color]::FromArgb(75, 142, 245) }
+$bgColor = if ($isDark) { [System.Drawing.Color]::FromArgb(44, 44, 46) } else { [System.Drawing.Color]::FromArgb(246, 246, 248) }
+$fgColor = if ($isDark) { [System.Drawing.Color]::FromArgb(240, 240, 242) } else { [System.Drawing.Color]::FromArgb(30, 30, 34) }
+$divColor = if ($isDark) { [System.Drawing.Color]::FromArgb(72, 72, 76) } else { [System.Drawing.Color]::FromArgb(214, 214, 218) }
+$accentColor = switch ($State) {
+  "success" { if ($isDark) { [System.Drawing.Color]::FromArgb(52, 199, 128) } else { [System.Drawing.Color]::FromArgb(20, 142, 92) } }
+  "error"   { if ($isDark) { [System.Drawing.Color]::FromArgb(240, 84, 90) } else { [System.Drawing.Color]::FromArgb(208, 40, 50) } }
+  "warning" { if ($isDark) { [System.Drawing.Color]::FromArgb(242, 164, 46) } else { [System.Drawing.Color]::FromArgb(198, 112, 16) } }
+  default   { if ($isDark) { [System.Drawing.Color]::FromArgb(72, 148, 245) } else { [System.Drawing.Color]::FromArgb(20, 115, 230) } }
+}
+$borderColor = if ($State -eq "error") {
+  $accentColor
+} elseif ($isDark) {
+  [System.Drawing.Color]::FromArgb(74, 74, 78)
+} else {
+  [System.Drawing.Color]::FromArgb(206, 208, 214)
 }
 
 $fontMsg = New-Object System.Drawing.Font("Segoe UI", 9.0, [System.Drawing.FontStyle]::Regular)
-$fontBtn = New-Object System.Drawing.Font("Segoe UI", 8.5, [System.Drawing.FontStyle]::Bold)
+$fontBtn = New-Object System.Drawing.Font("Segoe UI", 8.2, [System.Drawing.FontStyle]::Bold)
 $textSize = [System.Windows.Forms.TextRenderer]::MeasureText($Msg, $fontMsg)
-$textW = [Math]::Min(420, [Math]::Max(70, $textSize.Width + 6))
+$textW = [Math]::Min(430, [Math]::Max(64, $textSize.Width + 6))
 
 $warnW = 0
-if ($Warns -gt 0) { $warnW = [System.Windows.Forms.TextRenderer]::MeasureText("⚠ $Warns", $fontBtn).Width + 14 }
+if ($Warns -gt 0) { $warnW = [System.Windows.Forms.TextRenderer]::MeasureText("⚠ $Warns", $fontBtn).Width + 12 }
 $actW = 0
-if (-not [string]::IsNullOrWhiteSpace($Action)) { $actW = [System.Windows.Forms.TextRenderer]::MeasureText($Action, $fontBtn).Width + 16 }
+if (-not [string]::IsNullOrWhiteSpace($Action)) { $actW = [System.Windows.Forms.TextRenderer]::MeasureText($Action, $fontBtn).Width + 14 }
 
-$pillH = 34
-$pillW = 14 + 8 + 8 + $textW + 8 + 20 + 8
-if ($warnW -gt 0) { $pillW += $warnW + 6 }
-if ($actW -gt 0) { $pillW += $actW + 6 }
-$pillW = [Math]::Min([Math]::Max(170, $pillW), [Math]::Max(200, $winW - 60))
+$cardH = 30
+$cardW = 10 + 14 + 7 + $textW + 8 + 1 + 5 + 18 + 6
+if ($warnW -gt 0) { $cardW += $warnW + 5 }
+if ($actW -gt 0) { $cardW += $actW + 5 }
+$cardW = [Math]::Min([Math]::Max(155, $cardW), [Math]::Max(200, $winW - 60))
 
-$posX = [int]($winL + ($winW - $pillW) / 2)
-$posY = [int]($winT + 114) # Cleanly below Windows Illustrator menu + control bar + document tabs
+$posX = [int]($winL + ($winW - $cardW) / 2)
+$posY = [int]($winT + 114)
 
-# Avoid top-docked Artis panel if passed
 if (-not [string]::IsNullOrWhiteSpace($Avoid)) {
   $ap = $Avoid.Split(",")
   if ($ap.Length -eq 4) {
     try {
       $ax = [double]$ap[0]; $ay = [double]$ap[1]; $aw = [double]$ap[2]; $ah = [double]$ap[3]
-      if ($aw -gt 300 -and $ah -lt 230 -and $ay -lt ($winT + 260) -and ($ax + $aw) -gt $posX -and $ax -lt ($posX + $pillW)) {
+      if ($aw -gt 300 -and $ah -lt 230 -and $ay -lt ($winT + 260) -and ($ax + $aw) -gt $posX -and $ax -lt ($posX + $cardW)) {
         if (($ay + $ah + 10) -gt $posY) { $posY = [int]($ay + $ah + 10) }
       }
     } catch {}
@@ -125,33 +146,63 @@ $form = New-Object NonActivatingToastForm
 $form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
 $form.StartPosition = [System.Windows.Forms.FormStartPosition]::Manual
 $form.Location = New-Object System.Drawing.Point($posX, $posY)
-$form.Size = New-Object System.Drawing.Size($pillW, $pillH)
+$form.Size = New-Object System.Drawing.Size($cardW, $cardH)
 $form.BackColor = $bgColor
 $form.TopMost = $true
 $form.ShowInTaskbar = $false
-$form.Opacity = 0.96
-$form.Region = [System.Drawing.Region]::FromHrgn([ArtisToastWin32]::CreateRoundRectRgn(0, 0, $pillW, $pillH, $pillH, $pillH))
+$form.Opacity = 0.97
+$form.Region = [System.Drawing.Region]::FromHrgn([ArtisToastWin32]::CreateRoundRectRgn(0, 0, $cardW + 1, $cardH + 1, 14, 14))
 
 $form.Add_Paint({
   param($s, $e)
-  $e.Graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-  $brush = New-Object System.Drawing.SolidBrush($dotColor)
-  $e.Graphics.FillEllipse($brush, 12, 13, 8, 8)
-  $brush.Dispose()
+  $g = $e.Graphics
+  $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+
+  # Anti-aliased 1px rounded card border
+  $path = [ArtisToastWin32]::CreateRoundedRectPath(0.5, 0.5, $cardW - 1.5, $cardH - 1.5, 7)
   $pen = New-Object System.Drawing.Pen($borderColor, 1)
-  $e.Graphics.DrawRectangle($pen, 0, 0, $pillW - 1, $pillH - 1)
+  $g.DrawPath($pen, $path)
   $pen.Dispose()
+  $path.Dispose()
+
+  # Crisp status circle + glyph (check / X / ! / i)
+  $brush = New-Object System.Drawing.SolidBrush($accentColor)
+  $g.FillEllipse($brush, 10, 8, 14, 14)
+  $brush.Dispose()
+  $glyphPen = New-Object System.Drawing.Pen([System.Drawing.Color]::White, 1.6)
+  $glyphPen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
+  $glyphPen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
+  if ($State -eq "success") {
+    $g.DrawLine($glyphPen, 13.5, 15.2, 16.0, 17.6)
+    $g.DrawLine($glyphPen, 16.0, 17.6, 20.4, 12.6)
+  } elseif ($State -eq "error") {
+    $g.DrawLine($glyphPen, 14.0, 12.0, 20.0, 18.0)
+    $g.DrawLine($glyphPen, 20.0, 12.0, 14.0, 18.0)
+  } elseif ($State -eq "warning") {
+    $g.DrawLine($glyphPen, 17.0, 11.4, 17.0, 15.8)
+    $g.DrawLine($glyphPen, 17.0, 18.0, 17.0, 18.4)
+  } else {
+    $g.DrawLine($glyphPen, 17.0, 14.0, 17.0, 18.2)
+    $g.DrawLine($glyphPen, 17.0, 11.6, 17.0, 12.0)
+  }
+  $glyphPen.Dispose()
+
+  # Subtle vertical divider before close button
+  $divX = $cardW - 6 - 18 - 5 - 1
+  $divPen = New-Object System.Drawing.Pen($divColor, 1)
+  $g.DrawLine($divPen, $divX, 8, $divX, $cardH - 8)
+  $divPen.Dispose()
 })
 
-$curX = 28
+$curX = 31
 $lbl = New-Object System.Windows.Forms.Label
 $lbl.Text = $Msg
 $lbl.Font = $fontMsg
 $lbl.ForeColor = $fgColor
 $lbl.BackColor = [System.Drawing.Color]::Transparent
 $lbl.AutoEllipsis = $true
-$lbl.Location = New-Object System.Drawing.Point($curX, 8)
-$lbl.Size = New-Object System.Drawing.Size($textW, 18)
+$lbl.Location = New-Object System.Drawing.Point($curX, 7)
+$lbl.Size = New-Object System.Drawing.Size($textW, 16)
 $lbl.Add_Click({ $form.Close() })
 $form.Controls.Add($lbl)
 $curX += $textW + 8
@@ -162,13 +213,13 @@ if ($warnW -gt 0) {
   $wb.Font = $fontBtn
   $wb.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
   $wb.FlatAppearance.BorderSize = 0
-  $wb.BackColor = [System.Drawing.Color]::FromArgb(70, 235, 160, 42)
-  $wb.ForeColor = [System.Drawing.Color]::FromArgb(235, 160, 42)
-  $wb.Location = New-Object System.Drawing.Point($curX, 6)
-  $wb.Size = New-Object System.Drawing.Size($warnW, 22)
+  $wb.BackColor = [System.Drawing.Color]::FromArgb(55, 235, 160, 42)
+  $wb.ForeColor = $accentColor
+  $wb.Location = New-Object System.Drawing.Point($curX, 5)
+  $wb.Size = New-Object System.Drawing.Size($warnW, 20)
   $wb.Add_Click({ [Console]::Out.WriteLine("WARNINGS"); $form.Close() })
   $form.Controls.Add($wb)
-  $curX += $warnW + 6
+  $curX += $warnW + 5
 }
 
 if ($actW -gt 0) {
@@ -177,40 +228,63 @@ if ($actW -gt 0) {
   $ab.Font = $fontBtn
   $ab.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
   $ab.FlatAppearance.BorderSize = 0
-  $ab.BackColor = if ($isDark) { [System.Drawing.Color]::FromArgb(62, 66, 76) } else { [System.Drawing.Color]::FromArgb(228, 234, 244) }
+  $ab.BackColor = if ($isDark) { [System.Drawing.Color]::FromArgb(64, 66, 72) } else { [System.Drawing.Color]::FromArgb(228, 230, 235) }
   $ab.ForeColor = $fgColor
-  $ab.Location = New-Object System.Drawing.Point($curX, 6)
-  $ab.Size = New-Object System.Drawing.Size($actW, 22)
+  $ab.Location = New-Object System.Drawing.Point($curX, 5)
+  $ab.Size = New-Object System.Drawing.Size($actW, 20)
   $ab.Add_Click({ [Console]::Out.WriteLine("ACTION"); $form.Close() })
   $form.Controls.Add($ab)
-  $curX += $actW + 6
+  $curX += $actW + 5
 }
 
 $closeBtn = New-Object System.Windows.Forms.Label
 $closeBtn.Text = "×"
-$closeBtn.Font = New-Object System.Drawing.Font("Segoe UI", 11)
+$closeBtn.Font = New-Object System.Drawing.Font("Segoe UI", 10.5)
 $closeBtn.ForeColor = [System.Drawing.Color]::Gray
 $closeBtn.BackColor = [System.Drawing.Color]::Transparent
-$closeBtn.Location = New-Object System.Drawing.Point(($pillW - 24), 5)
-$closeBtn.Size = New-Object System.Drawing.Size(18, 22)
+$closeBtn.TextAlign = [System.Drawing.ContentAlignment]::MiddleCenter
+$closeBtn.Location = New-Object System.Drawing.Point(($cardW - 24), 5)
+$closeBtn.Size = New-Object System.Drawing.Size(18, 20)
 $closeBtn.Cursor = [System.Windows.Forms.Cursors]::Hand
 $closeBtn.Add_Click({ $form.Close() })
 $form.Controls.Add($closeBtn)
 
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = [Math]::Max(1200, [Math]::Min(15000, $Ms))
-$timer.Add_Tick({ $timer.Stop(); $form.Close() })
+$timer.Add_Tick({
+  $timer.Stop()
+  $form.Close()
+})
 
-$form.Add_MouseEnter({ $timer.Stop() })
-$form.Add_MouseLeave({ $timer.Interval = 1400; $timer.Start() })
-$form.Add_Click({ $form.Close() })
-$form.Add_Shown({ $timer.Start() })
-
-[System.Windows.Forms.Application]::Run($form)
-if (Test-Path $pidFile) {
+$watchTimer = New-Object System.Windows.Forms.Timer
+$watchTimer.Interval = 350
+$watchTimer.Add_Tick({
   try {
-    if ([int](Get-Content $pidFile -ErrorAction SilentlyContinue | Select-Object -First 1) -eq $PID) {
+    $fg = [ArtisToastWin32]::GetForegroundWindow()
+    if ($fg -ne [IntPtr]::Zero) {
+      [uint32]$fgPid = 0
+      [ArtisToastWin32]::GetWindowThreadProcessId($fg, [ref]$fgPid) | Out-Null
+      if ($fgPid -gt 0 -and $fgPid -ne $PID) {
+        $p = Get-Process -Id $fgPid -ErrorAction SilentlyContinue
+        if ($p -and $p.ProcessName -notmatch "Illustrator|CEP|Adobe") {
+          $watchTimer.Stop()
+          $form.Close()
+        }
+      }
+    }
+  } catch {}
+})
+
+$form.Add_Shown({
+  $timer.Start()
+  $watchTimer.Start()
+})
+$form.Add_FormClosed({
+  try {
+    if ((Test-Path $pidFile) -and ((Get-Content $pidFile -ErrorAction SilentlyContinue | Select-Object -First 1) -eq "$PID")) {
       Remove-Item $pidFile -Force -ErrorAction SilentlyContinue
     }
   } catch {}
-}
+})
+
+[System.Windows.Forms.Application]::Run($form)

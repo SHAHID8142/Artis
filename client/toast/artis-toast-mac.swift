@@ -4,10 +4,10 @@ import Foundation
 
 // ============================================================================
 // ARTIS NATIVE NON-ACTIVATING ILLUSTRATOR CANVAS TOAST HUD (macOS)
-// - Zero focus stealing (NSWindowStyleMaskNonactivatingPanel)
-// - Zero OS permissions (CoreGraphics CGWindowListCopyWindowInfo)
-// - Positions cleanly at Top-Center of Illustrator's document workspace,
-//   below Application/Control/Tab bars and never overlapping Artis or popups.
+// - Compiled with embedded LSUIElement Info.plist + .accessory policy so it
+//   NEVER steals app activation or triggers Illustrator hidesOnDeactivate!
+// - Authentic macOS vibrancy (NSVisualEffectView) + SF Symbols + Adobe Spectrum
+//   palette matching Illustrator Light/Dark chrome seamlessly.
 // - Emits "ACTION" or "WARNINGS" on stdout when interactive buttons are clicked.
 // ============================================================================
 
@@ -118,66 +118,61 @@ func findIllustratorGeometry() -> IlstGeometry? {
   return nil
 }
 
-// Compute non-overlapping top-center position in CoreGraphics top-down coordinates
 func computeToastPosition(pillW: CGFloat, pillH: CGFloat, avoidRect: CGRect?) -> (cgPoint: CGPoint, mainWin: CGRect) {
-  let primaryScreenH = NSScreen.screens.first?.frame.height ?? 1080
-  let fallbackMain = CGRect(x: 0, y: 30, width: NSScreen.main?.frame.width ?? 1440, height: primaryScreenH - 30)
+  let primaryScreen = NSScreen.screens.first?.frame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
+  var mainWin = CGRect(x: 0, y: 28, width: primaryScreen.width, height: primaryScreen.height - 28)
+  var panels: [CGRect] = []
 
-  let geo = findIllustratorGeometry()
-  let mainWin = geo?.mainWin ?? fallbackMain
-  var panels = geo?.panels ?? []
-  if let ar = avoidRect { panels.append(ar) }
+  if let geo = findIllustratorGeometry() {
+    mainWin = geo.mainWin
+    panels = geo.panels
+  }
 
-  let toastX = round(mainWin.origin.x + (mainWin.width - pillW) * 0.5)
+  var leftLimit = mainWin.minX
+  var rightLimit = mainWin.maxX
+  var detectedCanvasTop: CGFloat? = nil
 
-  // Detect exact bottom of Illustrator's top chrome (Menu + App Bar + optional Control Bar + Document Tabs).
-  // Illustrator's left vertical tool dock starts on the exact pixel below the Document Tab bar!
-  var topChromeBottom = mainWin.origin.y + 62
-  var foundLeftDock = false
   for p in panels {
-    if p.origin.x <= mainWin.origin.x + 25 && p.width < 130 && p.height > 260 {
-      topChromeBottom = max(topChromeBottom, p.origin.y)
-      foundLeftDock = true
+    if p.maxX <= mainWin.minX || p.minX >= mainWin.maxX || p.maxY <= mainWin.minY || p.minY >= mainWin.maxY {
+      continue
     }
-  }
-  if !foundLeftDock {
-    topChromeBottom = mainWin.origin.y + 64
-  }
-
-  var toastY = topChromeBottom + 10
-
-  // First pass: push cleanly below any horizontal top-docked panel (e.g. top-docked Artis or Control strip)
-  for p in panels {
-    let horizOverlap = (p.maxX > toastX - 8) && (p.minX < toastX + pillW + 8)
-    let isTopStrip = (p.width > 300 && p.height < 230 && p.minY < mainWin.origin.y + 260)
-    if horizOverlap && isTopStrip && p.maxY > toastY - 6 {
-      toastY = p.maxY + 10
-    }
-  }
-
-  // Second pass: avoid overlapping any floating modal/popup panel (e.g., Artis Forma/Margins/Corners popup)
-  let candidateRect = CGRect(x: toastX, y: toastY, width: pillW, height: pillH)
-  for p in panels {
-    let isTopStrip = (p.width > 300 && p.height < 230 && p.minY < mainWin.origin.y + 260)
-    if isTopStrip { continue }
-    let expandedP = p.insetBy(dx: -6, dy: -6)
-    if candidateRect.intersects(expandedP) {
-      // Prefer placing cleanly ABOVE the floating popup if still clear of Illustrator's top bar
-      let aboveY = p.minY - pillH - 10
-      if aboveY >= topChromeBottom + 4 {
-        toastY = aboveY
-      } else {
-        // Otherwise place cleanly BELOW the floating popup (if inside mainWin)
-        let belowY = p.maxY + 10
-        if belowY + pillH < mainWin.maxY - 12 {
-          toastY = belowY
-        }
+    if p.minX <= mainWin.minX + 25 && p.width < 120 && p.height > 260 {
+      leftLimit = max(leftLimit, p.maxX)
+      if p.minY >= mainWin.minY + 40 && p.minY <= mainWin.minY + 140 {
+        detectedCanvasTop = max(detectedCanvasTop ?? p.minY, p.minY)
       }
-      break
+    } else if p.maxX >= mainWin.maxX - 25 && p.width < 420 && p.height > 260 {
+      rightLimit = min(rightLimit, p.minX)
+      if p.minY >= mainWin.minY + 40 && p.minY <= mainWin.minY + 140 {
+        detectedCanvasTop = max(detectedCanvasTop ?? p.minY, p.minY)
+      }
     }
   }
 
-  // Final clamp inside main Illustrator window bounds
+  let canvasTopY = (detectedCanvasTop ?? (mainWin.minY + 62)) + 10
+  var toastX: CGFloat
+  if (rightLimit - leftLimit) >= pillW + 40 {
+    toastX = leftLimit + ((rightLimit - leftLimit) - pillW) * 0.5
+  } else {
+    toastX = mainWin.minX + (mainWin.width - pillW) * 0.5
+  }
+
+  var toastY = canvasTopY
+  let probeBand = CGRect(x: toastX - 6, y: toastY - 4, width: pillW + 12, height: pillH + 8)
+
+  var avoidList: [CGRect] = []
+  if let ar = avoidRect { avoidList.append(ar) }
+  for p in panels {
+    if p.width > 300 && p.height < 230 && p.minY < mainWin.minY + 260 {
+      avoidList.append(p)
+    }
+  }
+  for a in avoidList {
+    if probeBand.intersects(a) && (a.maxY + 10) < (mainWin.maxY - pillH - 40) {
+      toastY = max(toastY, a.maxY + 10)
+    }
+  }
+
   let clampedX = max(mainWin.minX + 12, min(toastX, mainWin.maxX - pillW - 12))
   let clampedY = max(mainWin.minY + 58, min(toastY, mainWin.maxY - pillH - 12))
   return (CGPoint(x: clampedX, y: clampedY), mainWin)
@@ -188,7 +183,29 @@ class ToastPanel: NSPanel {
   override var canBecomeMain: Bool { return false }
 }
 
-class ToastPillView: NSView {
+class HoverButton: NSButton {
+  var hoverBg: CGColor?
+  var normalBg: CGColor?
+  private var ta: NSTrackingArea?
+
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    if let old = ta { removeTrackingArea(old) }
+    let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil)
+    addTrackingArea(area)
+    ta = area
+  }
+
+  override func mouseEntered(with event: NSEvent) {
+    if let h = hoverBg { layer?.backgroundColor = h }
+  }
+
+  override func mouseExited(with event: NSEvent) {
+    layer?.backgroundColor = normalBg
+  }
+}
+
+class ToastCardView: NSVisualEffectView {
   var onHoverChanged: ((Bool) -> Void)?
   var onClickDismiss: (() -> Void)?
   private var trackingAreaRef: NSTrackingArea?
@@ -232,61 +249,78 @@ class ToastController: NSObject {
     super.init()
   }
 
-  func stateAccentColor() -> NSColor {
+  func stateMeta(isDark: Bool) -> (color: NSColor, symbol: String) {
     switch cfg.state {
-    case "success": return NSColor(calibratedRed: 0.18, green: 0.78, blue: 0.44, alpha: 1.0)
-    case "error":   return NSColor(calibratedRed: 0.92, green: 0.28, blue: 0.28, alpha: 1.0)
-    case "warning": return NSColor(calibratedRed: 0.92, green: 0.62, blue: 0.15, alpha: 1.0)
-    default:        return NSColor(calibratedRed: 0.30, green: 0.56, blue: 0.96, alpha: 1.0)
+    case "success":
+      let c = isDark
+        ? NSColor(calibratedRed: 0.20, green: 0.78, blue: 0.50, alpha: 1.0)
+        : NSColor(calibratedRed: 0.08, green: 0.56, blue: 0.36, alpha: 1.0)
+      return (c, "checkmark.circle.fill")
+    case "error":
+      let c = isDark
+        ? NSColor(calibratedRed: 0.94, green: 0.33, blue: 0.35, alpha: 1.0)
+        : NSColor(calibratedRed: 0.82, green: 0.16, blue: 0.20, alpha: 1.0)
+      return (c, "xmark.circle.fill")
+    case "warning":
+      let c = isDark
+        ? NSColor(calibratedRed: 0.95, green: 0.64, blue: 0.18, alpha: 1.0)
+        : NSColor(calibratedRed: 0.78, green: 0.44, blue: 0.06, alpha: 1.0)
+      return (c, "exclamationmark.triangle.fill")
+    default:
+      let c = isDark
+        ? NSColor(calibratedRed: 0.28, green: 0.58, blue: 0.96, alpha: 1.0)
+        : NSColor(calibratedRed: 0.08, green: 0.45, blue: 0.90, alpha: 1.0)
+      return (c, "info.circle.fill")
     }
   }
 
   func show() {
     let isDark = (cfg.theme != "light")
-    let accent = stateAccentColor()
+    let meta = stateMeta(isDark: isDark)
+    let accent = meta.color
 
-    let pillH: CGFloat = 34
-    let padL: CGFloat = 12
-    let padR: CGFloat = 8
-    let dotSz: CGFloat = 8
-    let gap: CGFloat = 8
+    let cardH: CGFloat = 30
+    let padL: CGFloat = 10
+    let padR: CGFloat = 6
+    let iconSz: CGFloat = 14
+    let gap: CGFloat = 7
 
-    let msgFont = NSFont.systemFont(ofSize: 12, weight: .medium)
-    let btnFont = NSFont.systemFont(ofSize: 11, weight: .semibold)
+    let msgFont = NSFont.systemFont(ofSize: 11.5, weight: .medium)
+    let btnFont = NSFont.systemFont(ofSize: 10.5, weight: .semibold)
 
-    // Measure text & optional buttons
-    let maxTextW: CGFloat = 420
+    let maxTextW: CGFloat = 430
     let rawTextW = ceil((cfg.message as NSString).size(withAttributes: [.font: msgFont]).width)
-    let textW = min(maxTextW, max(60, rawTextW + 4))
+    let textW = min(maxTextW, max(56, rawTextW + 4))
 
     var warnBtnW: CGFloat = 0
     let warnText = cfg.warnCount > 0 ? "⚠ \(cfg.warnCount)" : ""
     if cfg.warnCount > 0 {
-      warnBtnW = ceil((warnText as NSString).size(withAttributes: [.font: btnFont]).width) + 14
+      warnBtnW = ceil((warnText as NSString).size(withAttributes: [.font: btnFont]).width) + 12
     }
 
     var actionBtnW: CGFloat = 0
     if !cfg.actionLabel.isEmpty {
-      actionBtnW = ceil((cfg.actionLabel as NSString).size(withAttributes: [.font: btnFont]).width) + 16
+      actionBtnW = ceil((cfg.actionLabel as NSString).size(withAttributes: [.font: btnFont]).width) + 14
     }
 
-    let closeW: CGFloat = 20
-    var pillW = padL + dotSz + gap + textW + gap + closeW + padR
-    if warnBtnW > 0 { pillW += warnBtnW + 6 }
-    if actionBtnW > 0 { pillW += actionBtnW + 6 }
-    pillW = min(620, max(160, pillW))
+    let divW: CGFloat = 1
+    let closeW: CGFloat = 18
+    var cardW = padL + iconSz + gap + textW + 8 + divW + 5 + closeW + padR
+    if warnBtnW > 0 { cardW += warnBtnW + 5 }
+    if actionBtnW > 0 { cardW += actionBtnW + 5 }
+    cardW = min(620, max(150, cardW))
 
-    let posInfo = computeToastPosition(pillW: pillW, pillH: pillH, avoidRect: cfg.avoidRect)
+    let posInfo = computeToastPosition(pillW: cardW, pillH: cardH, avoidRect: cfg.avoidRect)
     let primaryScreenH = NSScreen.screens.first?.frame.height ?? 1080
-    let appKitY = primaryScreenH - posInfo.cgPoint.y - pillH
+    let appKitY = primaryScreenH - posInfo.cgPoint.y - cardH
     targetOriginY = appKitY
 
     if cfg.debugPrint {
-      print("ARTIS_TOAST_POS x=\(Int(posInfo.cgPoint.x)) y=\(Int(posInfo.cgPoint.y)) w=\(Int(pillW)) h=\(Int(pillH)) mainWin=\(Int(posInfo.mainWin.origin.x)),\(Int(posInfo.mainWin.origin.y)),\(Int(posInfo.mainWin.width)),\(Int(posInfo.mainWin.height))")
+      print("ARTIS_TOAST_POS x=\(Int(posInfo.cgPoint.x)) y=\(Int(posInfo.cgPoint.y)) w=\(Int(cardW)) h=\(Int(cardH))")
       fflush(stdout)
     }
 
-    let startFrame = NSRect(x: posInfo.cgPoint.x, y: appKitY + 8, width: pillW, height: pillH)
+    let startFrame = NSRect(x: posInfo.cgPoint.x, y: appKitY + 5, width: cardW, height: cardH)
     panel = ToastPanel(
       contentRect: startFrame,
       styleMask: [.borderless, .nonactivatingPanel],
@@ -301,76 +335,118 @@ class ToastController: NSObject {
     panel.ignoresMouseEvents = false
     panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
     panel.alphaValue = 0.0
+    panel.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
 
-    let root = ToastPillView(frame: NSRect(x: 0, y: 0, width: pillW, height: pillH))
+    // Native macOS frosted glass vibrancy HUD matching Illustrator Spectrum Light/Dark
+    let root = ToastCardView(frame: NSRect(x: 0, y: 0, width: cardW, height: cardH))
+    root.material = isDark ? .hudWindow : .popover
+    root.blendingMode = .behindWindow
+    root.state = .active
+    root.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
     root.wantsLayer = true
-    root.layer?.cornerRadius = pillH * 0.5
+    root.layer?.cornerRadius = 8.0
     root.layer?.masksToBounds = true
-    root.layer?.backgroundColor = isDark
-      ? NSColor(calibratedRed: 0.14, green: 0.145, blue: 0.16, alpha: 0.96).cgColor
-      : NSColor(calibratedRed: 0.985, green: 0.985, blue: 0.99, alpha: 0.97).cgColor
     root.layer?.borderWidth = 1.0
-    root.layer?.borderColor = (cfg.state == "error")
-      ? accent.withAlphaComponent(0.75).cgColor
-      : (isDark ? NSColor(white: 1.0, alpha: 0.16).cgColor : NSColor(white: 0.0, alpha: 0.14).cgColor)
+    if cfg.state == "error" {
+      root.layer?.borderColor = accent.withAlphaComponent(isDark ? 0.55 : 0.45).cgColor
+    } else if cfg.state == "warning" {
+      root.layer?.borderColor = accent.withAlphaComponent(isDark ? 0.48 : 0.38).cgColor
+    } else {
+      root.layer?.borderColor = isDark
+        ? NSColor(white: 1.0, alpha: 0.14).cgColor
+        : NSColor(white: 0.0, alpha: 0.13).cgColor
+    }
 
-    // Subtle colored status dot
-    let dot = NSView(frame: NSRect(x: padL, y: (pillH - dotSz) * 0.5, width: dotSz, height: dotSz))
-    dot.wantsLayer = true
-    dot.layer?.cornerRadius = dotSz * 0.5
-    dot.layer?.backgroundColor = accent.cgColor
-    root.addSubview(dot)
+    // Crisp native SF Symbol status icon (falls back to refined dot on macOS < 11)
+    if #available(macOS 11.0, *),
+       let img = NSImage(systemSymbolName: meta.symbol, accessibilityDescription: cfg.state) {
+      let symCfg = NSImage.SymbolConfiguration(pointSize: 12.5, weight: .semibold)
+      let styled = img.withSymbolConfiguration(symCfg) ?? img
+      let iv = NSImageView(frame: NSRect(x: padL, y: (cardH - iconSz) * 0.5, width: iconSz, height: iconSz))
+      iv.image = styled
+      iv.contentTintColor = accent
+      root.addSubview(iv)
+    } else {
+      let dot = NSView(frame: NSRect(x: padL + 3, y: (cardH - 8) * 0.5, width: 8, height: 8))
+      dot.wantsLayer = true
+      dot.layer?.cornerRadius = 4
+      dot.layer?.backgroundColor = accent.cgColor
+      root.addSubview(dot)
+    }
 
-    // Crisp message text
-    var curX = padL + dotSz + gap
+    // Message label (true native macOS SF Pro text)
+    var curX = padL + iconSz + gap
     let textField = NSTextField(labelWithString: cfg.message)
     textField.font = msgFont
-    textField.textColor = isDark ? NSColor(white: 0.95, alpha: 1.0) : NSColor(white: 0.12, alpha: 1.0)
+    textField.textColor = isDark ? NSColor(white: 0.94, alpha: 1.0) : NSColor(white: 0.12, alpha: 1.0)
     textField.lineBreakMode = .byTruncatingTail
-    textField.frame = NSRect(x: curX, y: (pillH - 17) * 0.5, width: textW, height: 17)
+    textField.frame = NSRect(x: curX, y: (cardH - 16) * 0.5, width: textW, height: 16)
     root.addSubview(textField)
-    curX += textW + gap
+    curX += textW + 8
 
-    // Optional warnings badge
+    // Optional warning count pill
     if warnBtnW > 0 {
-      let wb = NSButton(frame: NSRect(x: curX, y: (pillH - 22) * 0.5, width: warnBtnW, height: 22))
+      let wb = HoverButton(frame: NSRect(x: curX, y: (cardH - 20) * 0.5, width: warnBtnW, height: 20))
       wb.title = warnText
       wb.font = btnFont
       wb.isBordered = false
       wb.wantsLayer = true
-      wb.layer?.cornerRadius = 11
-      wb.layer?.backgroundColor = NSColor(calibratedRed: 0.92, green: 0.62, blue: 0.15, alpha: 0.22).cgColor
+      wb.layer?.cornerRadius = 5
+      wb.normalBg = NSColor(calibratedRed: 0.92, green: 0.62, blue: 0.15, alpha: isDark ? 0.22 : 0.16).cgColor
+      wb.hoverBg = NSColor(calibratedRed: 0.92, green: 0.62, blue: 0.15, alpha: isDark ? 0.34 : 0.26).cgColor
+      wb.layer?.backgroundColor = wb.normalBg
       wb.contentTintColor = isDark
-        ? NSColor(calibratedRed: 0.98, green: 0.74, blue: 0.30, alpha: 1.0)
-        : NSColor(calibratedRed: 0.68, green: 0.40, blue: 0.0, alpha: 1.0)
+        ? NSColor(calibratedRed: 0.98, green: 0.76, blue: 0.32, alpha: 1.0)
+        : NSColor(calibratedRed: 0.68, green: 0.38, blue: 0.02, alpha: 1.0)
       wb.target = self
       wb.action = #selector(onWarningsClicked)
       root.addSubview(wb)
-      curX += warnBtnW + 6
+      curX += warnBtnW + 5
     }
 
-    // Optional Action button (e.g. "Open Folder")
+    // Optional Action button (Adobe Spectrum subtle pill)
     if actionBtnW > 0 {
-      let ab = NSButton(frame: NSRect(x: curX, y: (pillH - 22) * 0.5, width: actionBtnW, height: 22))
+      let ab = HoverButton(frame: NSRect(x: curX, y: (cardH - 20) * 0.5, width: actionBtnW, height: 20))
       ab.title = cfg.actionLabel
       ab.font = btnFont
       ab.isBordered = false
       ab.wantsLayer = true
-      ab.layer?.cornerRadius = 11
-      ab.layer?.backgroundColor = accent.withAlphaComponent(isDark ? 0.26 : 0.16).cgColor
-      ab.contentTintColor = isDark ? NSColor.white : accent.blended(withFraction: 0.35, of: .black)
+      ab.layer?.cornerRadius = 5
+      ab.normalBg = isDark ? NSColor(white: 1.0, alpha: 0.12).cgColor : NSColor(white: 0.0, alpha: 0.07).cgColor
+      ab.hoverBg = isDark ? NSColor(white: 1.0, alpha: 0.20).cgColor : NSColor(white: 0.0, alpha: 0.13).cgColor
+      ab.layer?.backgroundColor = ab.normalBg
+      ab.contentTintColor = isDark ? NSColor(white: 0.96, alpha: 1.0) : NSColor(white: 0.14, alpha: 1.0)
       ab.target = self
       ab.action = #selector(onActionClicked)
       root.addSubview(ab)
-      curX += actionBtnW + 6
+      curX += actionBtnW + 5
     }
 
-    // Close × button
-    let closeBtn = NSButton(frame: NSRect(x: pillW - padR - closeW, y: (pillH - 20) * 0.5, width: closeW, height: 20))
-    closeBtn.title = "×"
-    closeBtn.font = NSFont.systemFont(ofSize: 15, weight: .regular)
+    // Subtle native 1px vertical hairline divider
+    let divider = NSView(frame: NSRect(x: cardW - padR - closeW - 5 - divW, y: (cardH - 14) * 0.5, width: divW, height: 14))
+    divider.wantsLayer = true
+    divider.layer?.backgroundColor = isDark
+      ? NSColor(white: 1.0, alpha: 0.12).cgColor
+      : NSColor(white: 0.0, alpha: 0.10).cgColor
+    root.addSubview(divider)
+
+    // Clean native close button with hover pill
+    let closeBtn = HoverButton(frame: NSRect(x: cardW - padR - closeW, y: (cardH - 18) * 0.5, width: closeW, height: 18))
     closeBtn.isBordered = false
-    closeBtn.contentTintColor = isDark ? NSColor(white: 0.65, alpha: 1.0) : NSColor(white: 0.45, alpha: 1.0)
+    closeBtn.wantsLayer = true
+    closeBtn.layer?.cornerRadius = 4
+    closeBtn.normalBg = NSColor.clear.cgColor
+    closeBtn.hoverBg = isDark ? NSColor(white: 1.0, alpha: 0.12).cgColor : NSColor(white: 0.0, alpha: 0.08).cgColor
+    closeBtn.layer?.backgroundColor = closeBtn.normalBg
+    if #available(macOS 11.0, *),
+       let xImg = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Dismiss") {
+      closeBtn.image = xImg.withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 9.0, weight: .semibold))
+      closeBtn.title = ""
+    } else {
+      closeBtn.title = "×"
+      closeBtn.font = NSFont.systemFont(ofSize: 13, weight: .regular)
+    }
+    closeBtn.contentTintColor = isDark ? NSColor(white: 0.68, alpha: 1.0) : NSColor(white: 0.42, alpha: 1.0)
     closeBtn.target = self
     closeBtn.action = #selector(onCloseClicked)
     root.addSubview(closeBtn)
@@ -391,12 +467,12 @@ class ToastController: NSObject {
     panel.contentView = root
     panel.orderFrontRegardless()
 
-    // Slide-down + fade-in animation (140 ms)
+    // Crisp 120ms native fade + gentle settle
     NSAnimationContext.runAnimationGroup { ctx in
-      ctx.duration = 0.14
+      ctx.duration = 0.12
       ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
       panel.animator().alphaValue = 1.0
-      panel.animator().setFrame(NSRect(x: posInfo.cgPoint.x, y: appKitY, width: pillW, height: pillH), display: true)
+      panel.animator().setFrame(NSRect(x: posInfo.cgPoint.x, y: appKitY, width: cardW, height: cardH), display: true)
     }
 
     // Dismiss immediately if user switches away from Adobe Illustrator
@@ -418,7 +494,6 @@ class ToastController: NSObject {
   }
 
   @objc func onAppActivated(_ note: Notification) {
-    // Grace period right after spawn so CEP button clicks / host transitions never cancel the toast
     if Date().timeIntervalSince(startedAt) < 0.75 { return }
     if let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication {
       let name = app.localizedName ?? ""
@@ -454,11 +529,11 @@ class ToastController: NSObject {
     isDismissing = true
     dismissTimer?.invalidate()
     NSAnimationContext.runAnimationGroup({ ctx in
-      ctx.duration = 0.16
+      ctx.duration = 0.14
       ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
       panel.animator().alphaValue = 0.0
       var f = panel.frame
-      f.origin.y = targetOriginY + 6
+      f.origin.y = targetOriginY + 4
       panel.animator().setFrame(f, display: true)
     }, completionHandler: {
       cleanupPidFile()
