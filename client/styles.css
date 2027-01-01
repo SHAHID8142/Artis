@@ -1601,10 +1601,59 @@ textarea {
   gap: 4px;
 }
 
-/* Book CTP Maker Forma Studio (Clean Single-Screen 2-Column Layout) */
+/* Book CTP Maker Forma Studio (Pro Pre-Plate Check + Single-Screen Layout) */
+.forma-check-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+.forma-check-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.forma-check-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 21px;
+  min-height: 21px;
+  padding: 0 7px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-input);
+  color: var(--text-secondary);
+}
+.forma-check-pill.is-ok {
+  border-color: rgba(46, 160, 67, 0.45);
+  background: rgba(46, 160, 67, 0.12);
+  color: var(--success);
+}
+.forma-check-pill.is-warn {
+  border-color: rgba(230, 145, 20, 0.55);
+  background: rgba(230, 145, 20, 0.14);
+  color: #b86800;
+  cursor: pointer;
+}
+body[data-theme="dark"] .forma-check-pill.is-warn {
+  color: #f3b14b;
+}
+.forma-check-pill.is-err {
+  border-color: rgba(220, 53, 69, 0.6);
+  background: rgba(220, 53, 69, 0.14);
+  color: var(--danger);
+  cursor: pointer;
+}
 .forma-ctp-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
   gap: 8px;
   align-items: stretch;
   width: 100%;
@@ -1614,6 +1663,16 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
+}
+.forma-src-row {
+  flex-wrap: nowrap;
+  gap: 5px;
+  align-items: center;
+}
+.forma-ai-select,
+.forma-src-row .custom-select-trigger {
+  flex: 1 1 0;
   min-width: 0;
 }
 .forma-src-badge {
@@ -1633,19 +1692,27 @@ textarea {
   width: 100%;
   flex: 1 1 auto;
 }
-.forma-space-4 {
+.forma-space-3 {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 5px;
   width: 100%;
 }
-.forma-space-4 .num-field-inline {
+.forma-space-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
   width: 100%;
-  gap: 3px;
 }
-.forma-space-4 .num-field-inline .num-stepper {
+.forma-space-3 .num-field-inline,
+.forma-space-2 .num-field-inline {
+  width: 100%;
+  gap: 4px;
+}
+.forma-space-3 .num-field-inline .num-stepper,
+.forma-space-2 .num-field-inline .num-stepper {
   flex: 1 1 auto;
-  min-width: 52px;
+  min-width: 56px;
 }
 .forma-notes-wrap {
   width: 100%;
@@ -1661,6 +1728,30 @@ textarea {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px 8px;
   width: 100%;
+}
+.forma-press-checks {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+}
+.forma-rgb-row {
+  flex-wrap: nowrap;
+  align-items: center;
+  width: 100%;
+  gap: 6px;
+}
+.forma-rgb-select,
+.forma-rgb-row .custom-select-trigger {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.forma-warn-note {
+  color: var(--danger);
+  font-weight: 600;
+  font-size: 9.5px;
 }
 .forma-folder-row {
   flex-wrap: nowrap;
@@ -1682,8 +1773,8 @@ textarea {
   gap: 4px;
 }
 .forma-preview-ctp {
-  flex: 1 1 205px;
-  min-height: 195px;
+  flex: 1 1 200px;
+  min-height: 190px;
   max-height: 235px;
   width: 100%;
   display: flex;

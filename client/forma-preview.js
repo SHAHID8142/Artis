@@ -494,7 +494,8 @@
 
   /* --------------------------------------------------------------------------
    * 3. BOOK CTP MAKER LIVE PREVIEW (Side-by-Side Forma X-A | Forma X-B)
-   *    Matches exact Illustrator Book_CTP_MAKER layout & marks
+   *    Minimal Press-Room Strip: Press Info (L) | Cut+(+) (Mid) | Forma 1A (R)
+   *    Unified Mark Distance (d) across all 4 corners + sides (Center + fixed)
    * ------------------------------------------------------------------------ */
   function renderBookCtpSvg(container, plan, opts) {
     if (!container || !plan || !plan.sheetA || !plan.sheetB) return;
@@ -504,9 +505,13 @@
     var colorOpts = o.colorOpts || { mode: "cmyk", channels: { c: true, m: true, y: true, k: true } };
     var ns = "http://www.w3.org/2000/svg";
 
-    var padL = 48, padR = 48, padT = 40, padB = 115;
-    var minX = plan.sheetA.x - padL;
-    var maxX = plan.sheetB.x + plan.sheetB.w + padR;
+    var d = (typeof plan.markOffsetPt === "number" && plan.markOffsetPt >= 2) ? plan.markOffsetPt : 11.34;
+    var bSz = Math.max(14, Math.min(20, plan.totalW * 0.0082));
+    var padX = Math.max(52, d + bSz + 30);
+    var padT = Math.max(36, d + 28);
+    var padB = Math.max(68, d + 54);
+    var minX = plan.sheetA.x - padX;
+    var maxX = plan.sheetB.x + plan.sheetB.w + padX;
     var maxY = plan.sheetA.y + padT;
     var minY = plan.sheetA.y - plan.sheetA.h - padB;
     var vbW = maxX - minX;
@@ -520,7 +525,7 @@
     svg.setAttribute("class", "forma-preview-svg");
     svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
 
-    var swBase = Math.max(1.2, vbW * 0.0014);
+    var swBase = Math.max(1.2, vbW * 0.0013);
     var regStroke = (colorOpts.mode === "k1" || marks.marksInk === "k100") ? "#222" : "#111";
 
     function addLine(x1, y1, x2, y2, stroke, width, dash) {
@@ -574,9 +579,14 @@
     }
 
     var basePage = (plan.startPage - 1) + (formaNum - 1) * plan.pagesPerForma;
+    var fFirst = basePage + 1;
+    var fLast = Math.min(plan.endPage, basePage + plan.pagesPerForma);
+    var noteStr = (marks.pressInfo && String(marks.pressInfo).trim())
+      ? String(marks.pressInfo).trim()
+      : ("Pgs " + fFirst + "-" + fLast);
+    if (noteStr.length > 26) noteStr = noteStr.slice(0, 25) + "…";
 
     function drawSheet(sheet, labelText) {
-      // Subtle sheet backdrop
       var sLeft = sx(sheet.x);
       var sTop = sy(sheet.y);
       var sRight = sLeft + sheet.w;
@@ -585,15 +595,14 @@
       var midY = sTop + sheet.h * 0.5;
 
       var bg = document.createElementNS(ns, "rect");
-      bg.setAttribute("x", (sLeft - 3).toFixed(1));
-      bg.setAttribute("y", (sTop - 3).toFixed(1));
-      bg.setAttribute("width", (sheet.w + 6).toFixed(1));
-      bg.setAttribute("height", (sheet.h + 6).toFixed(1));
+      bg.setAttribute("x", (sLeft - 2).toFixed(1));
+      bg.setAttribute("y", (sTop - 2).toFixed(1));
+      bg.setAttribute("width", (sheet.w + 4).toFixed(1));
+      bg.setAttribute("height", (sheet.h + 4).toFixed(1));
       bg.setAttribute("fill", "rgba(128,128,128,0.06)");
       bg.setAttribute("stroke", "none");
       svg.appendChild(bg);
 
-      // Draw individual artboard slots
       for (var i = 0; i < sheet.slots.length; i++) {
         var sl = sheet.slots[i];
         var rx = sx(sl.x);
@@ -611,7 +620,6 @@
         rect.setAttribute("stroke-width", String(swBase * 0.95));
         svg.appendChild(rect);
 
-        // Page number + head indicator rotated to match Illustrator (SVG CW = -Illustrator CCW)
         var cx = rx + sl.w * 0.5;
         var cy = ry + sl.h * 0.5;
         var gTxt = document.createElementNS(ns, "g");
@@ -631,7 +639,6 @@
         txt.textContent = isBlank ? "–" : String(actualPg);
         gTxt.appendChild(txt);
 
-        // Tiny head-bar indicator at top of page (before rotation)
         var headBar = document.createElementNS(ns, "line");
         var hbW = Math.min(sl.w, sl.h) * 0.24;
         var hbY = cy - Math.min(sl.w, sl.h) * 0.34;
@@ -648,52 +655,42 @@
 
       if (marks.enabled === false) return;
 
-      var arm = Math.max(12, vbW * 0.0085);
-      var mLen = Math.max(14, vbW * 0.011);
-      var mOff = Math.max(6, vbW * 0.004);
+      var arm = Math.max(12, vbW * 0.008);
+      var mLen = Math.max(14, vbW * 0.01);
+      var stripTop = sBot + d;
+      var stripMidY = stripTop + Math.max(14, arm * 1.05);
 
-      // Center (+)
+      // 1. Interior Center (+) — always fixed at sheet center
       if (marks.centerPlus !== false) {
         addPlus(midX, midY, arm, "#d35400", swBase * 1.8);
       }
 
-      // Bottom-Middle cut + (+)
-      var lblY = sBot + mOff + 42;
+      // 2. Single-Row Minimal Bottom Strip:
+      //    Left = Press Notes | Center = Short Cut + (+) | Right = Bold Forma 1A/1B
       if (marks.bottomMid !== false) {
-        addLine(midX, sBot + mOff, midX, sBot + mOff + mLen, regStroke, swBase * 1.1);
-        var pY = sBot + mOff + mLen + arm * 1.1;
-        addPlus(midX, pY, arm * 0.9, "#d35400", swBase * 1.7);
-        lblY = pY + arm + 42;
+        var tkTop = Math.max(sBot + 2, stripTop - 8);
+        addLine(midX, tkTop, midX, stripTop, regStroke, swBase * 1.2);
+        addPlus(midX, stripMidY, arm * 0.85, "#d35400", swBase * 1.7);
       }
 
-      // Optional Top/Side Mid
-      if (marks.topSideMid) {
-        addLine(midX, sTop - mOff, midX, sTop - mOff - mLen, regStroke, swBase * 1.1);
-        addPlus(midX, sTop - mOff - mLen - arm * 0.7, arm * 0.7, "#d35400", swBase * 1.4);
-        addLine(sLeft - mOff, midY, sLeft - mOff - mLen, midY, regStroke, swBase * 1.1);
-        addLine(sRight + mOff, midY, sRight + mOff + mLen, midY, regStroke, swBase * 1.1);
-      }
+      var lSz = Math.max(24, vbW * 0.0175);
+      // Bottom-Left: Press Notes
+      var noteEl = document.createElementNS(ns, "text");
+      noteEl.setAttribute("x", sLeft.toFixed(1));
+      noteEl.setAttribute("y", (stripMidY + lSz * 0.32).toFixed(1));
+      noteEl.setAttribute("text-anchor", "start");
+      noteEl.setAttribute("font-family", "sans-serif");
+      noteEl.setAttribute("font-size", (lSz * 0.82).toFixed(1));
+      noteEl.setAttribute("fill", "#444");
+      noteEl.textContent = noteStr;
+      svg.appendChild(noteEl);
 
-      // Optional Outer L-Brackets
-      if (marks.outerCuts) {
-        var cg = mOff * 1.2, cl = mLen;
-        addLine(sLeft - cg - cl, sTop - cg, sLeft - cg, sTop - cg, regStroke, swBase);
-        addLine(sLeft - cg, sTop - cg - cl, sLeft - cg, sTop - cg, regStroke, swBase);
-        addLine(sRight + cg, sTop - cg, sRight + cg + cl, sTop - cg, regStroke, swBase);
-        addLine(sRight + cg, sTop - cg - cl, sRight + cg, sTop - cg, regStroke, swBase);
-        addLine(sLeft - cg - cl, sBot + cg, sLeft - cg, sBot + cg, regStroke, swBase);
-        addLine(sLeft - cg, sBot + cg, sLeft - cg, sBot + cg + cl, regStroke, swBase);
-        addLine(sRight + cg, sBot + cg, sRight + cg + cl, sBot + cg, regStroke, swBase);
-        addLine(sRight + cg, sBot + cg, sRight + cg, sBot + cg + cl, regStroke, swBase);
-      }
-
-      // Forma X-A / X-B label
+      // Bottom-Right: Bold Forma 1A / Forma 1B
       if (marks.formaLabel !== false) {
         var lbl = document.createElementNS(ns, "text");
-        var lSz = Math.max(26, vbW * 0.02);
-        lbl.setAttribute("x", midX.toFixed(1));
-        lbl.setAttribute("y", lblY.toFixed(1));
-        lbl.setAttribute("text-anchor", "middle");
+        lbl.setAttribute("x", sRight.toFixed(1));
+        lbl.setAttribute("y", (stripMidY + lSz * 0.34).toFixed(1));
+        lbl.setAttribute("text-anchor", "end");
         lbl.setAttribute("font-family", "sans-serif");
         lbl.setAttribute("font-weight", "700");
         lbl.setAttribute("font-size", lSz.toFixed(1));
@@ -702,11 +699,30 @@
         svg.appendChild(lbl);
       }
 
-      // Vertical Color Boxes
+      // 3. Optional Top/Side Mid (exact Mark Distance d outward)
+      if (marks.topSideMid) {
+        addLine(midX, sTop - d, midX, sTop - d - mLen, regStroke, swBase * 1.1);
+        addPlus(midX, sTop - d - mLen - arm * 0.7, arm * 0.7, "#d35400", swBase * 1.4);
+        addLine(sLeft - d, midY, sLeft - d - mLen, midY, regStroke, swBase * 1.1);
+        addLine(sRight + d, midY, sRight + d + mLen, midY, regStroke, swBase * 1.1);
+      }
+
+      // 4. Optional Outer L-Brackets (exact Mark Distance d outward)
+      if (marks.outerCuts) {
+        addLine(sLeft - d - mLen, sTop - d, sLeft - d, sTop - d, regStroke, swBase);
+        addLine(sLeft - d, sTop - d - mLen, sLeft - d, sTop - d, regStroke, swBase);
+        addLine(sRight + d, sTop - d, sRight + d + mLen, sTop - d, regStroke, swBase);
+        addLine(sRight + d, sTop - d - mLen, sRight + d, sTop - d, regStroke, swBase);
+        addLine(sLeft - d - mLen, sBot + d, sLeft - d, sBot + d, regStroke, swBase);
+        addLine(sLeft - d, sBot + d, sLeft - d, sBot + d + mLen, regStroke, swBase);
+        addLine(sRight + d, sBot + d, sRight + d + mLen, sBot + d, regStroke, swBase);
+        addLine(sRight + d, sBot + d, sRight + d, sBot + d + mLen, regStroke, swBase);
+      }
+
+      // 5. Vertical Bold Outlined Color Boxes (exact Mark Distance d left & right)
       if (marks.colorBoxes !== false && colorItems.length > 0) {
-        var bSz = Math.max(18, Math.min(28, vbW * 0.012));
         var bGap = bSz * 0.16;
-        var pos = marks.colorPos || "bottom_left";
+        var pos = marks.colorPos || "4corners";
         var stackH = colorItems.length * bSz + Math.max(0, colorItems.length - 1) * bGap;
 
         var drawStack = function (bx, bBottomY) {
@@ -724,20 +740,17 @@
           }
         };
 
-        var lx = sLeft - bSz - 8;
-        var rx = sRight + 8;
-        if (pos === "bottom_left" || pos === "4corners") drawStack(lx, sBot - 8);
-        if (pos === "top_left" || pos === "4corners") drawStack(lx, sTop + stackH + 8);
-        if (pos === "4corners") {
-          drawStack(rx, sBot - 8);
-          drawStack(rx, sTop + stackH + 8);
-        }
-        if (pos === "bottom_right") drawStack(rx, sBot - 8);
+        var lx = sLeft - d - bSz;
+        var rx = sRight + d;
+        if (pos === "4corners" || pos === "bottom_lr" || pos === "bottom_left") drawStack(lx, sBot - 4);
+        if (pos === "4corners" || pos === "top_left") drawStack(lx, sTop + stackH + 4);
+        if (pos === "4corners" || pos === "bottom_lr" || pos === "bottom_right") drawStack(rx, sBot - 4);
+        if (pos === "4corners") drawStack(rx, sTop + stackH + 4);
       }
     }
 
-    drawSheet(plan.sheetA, "Forma " + formaNum + "-A");
-    drawSheet(plan.sheetB, "Forma " + formaNum + "-B");
+    drawSheet(plan.sheetA, "Forma " + formaNum + "A");
+    drawSheet(plan.sheetB, "Forma " + formaNum + "B");
 
     container.innerHTML = "";
     container.appendChild(svg);

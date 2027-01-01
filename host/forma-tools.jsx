@@ -1,20 +1,32 @@
 /* ============================================================================
- * ARTIS FORMA SETTING — BOOK CTP MAKER ENGINE (Strict ES3 ExtendScript)
- * Matches real offset CTP book production workflow (Book_CTP_MAKER):
- *   Step 1: Setup individual page artboards (2x2 8p -90/+90, 2x4 16p 180/0, 1x2 4p)
- *           as Sheet A (Forma 1-A) + Sheet B (Forma 1-B), with Page Numbers guide layer
- *           and Printing & Color Marks in true [Registration] color.
- *   Step 2: Place PDF or Active .ai pages onto the artboards, optional Embed,
- *           optional 1-Color K Grayscale auto-conversion, remove Page Numbers layer,
- *           update Forma X-A / X-B labels + Press Info, and save per-Forma .ai / .pdf.
+ * ARTIS FORMA SETTING — PRO BOOK CTP MAKER ENGINE (Strict ES3 ExtendScript)
+ * Production Offset CTP Book Workflow:
+ *   - Built-in Pre-Plate Check (Missing links w/ names, Multi-color/rich-black
+ *     body text, White Overprint trap, RGB images/vectors, >300% TAC, <300 PPI,
+ *     Hairlines, Mixed Artboards) + click-to-locate + 1-click Fix Safe
+ *   - Bulletproof Active .ai (open doc picker, recursive sublayers + locked
+ *     layers/items, 0.5pt interior clip guard) AND External Multi-Page PDF
+ *   - Minimal Press-Room Marks with Unified Mark Distance (d):
+ *       * 4-Corner (or custom) bold OUTLINED vertical C/M/Y/K boxes
+ *       * Single-row bottom strip: Press Notes (Left) | Short Cut+(+) (Mid) |
+ *         Bold Forma 1A/1B (Right) — saves ~35 pt of gripper space
+ *       * Fixed Center (+) at sheet junction
+ *   - Zero-Tolerance Pre-Save Pipeline (verified before every save):
+ *       1. Unlink / Embed ALL PlacedItems (0 links remaining)
+ *       2. Set 300 PPI Raster Effects + Expand Appearance (expandStyle)
+ *       3. Outline ALL Live Fonts (artwork + Forma labels + Press Notes: 0 live text)
+ *       4. Color Pass: 1C Gray (pure K-only) OR RGB->CMYK (with Pure K100
+ *          Overprint for black body text, keeping originals untouched unless
+ *          user explicitly enables Master Link conversion)
  *
  * Namespace: Artis_Forma_*
  * ========================================================================== */
 
 var _artisFormaRun = {};
+var _artisFormaCheckCache = {};
 
 /* ----------------------------------------------------------------------------
- * 1. COLOR, TEXT & REGISTRATION HELPERS
+ * 1. CORE COLOR, FONT, OUTLINE & MARK HELPERS
  * -------------------------------------------------------------------------- */
 
 function _formaDocUnit(doc) {
@@ -28,6 +40,39 @@ function _formaDocUnit(doc) {
   } catch (e) {
     return "mm";
   }
+}
+
+function _formaTrimStr(s) {
+  return String(s || "").replace(/^\s+|\s+$/g, "");
+}
+
+function _formaFindDocByName(name) {
+  if (!name) return null;
+  for (var i = 0; i < app.documents.length; i++) {
+    if (app.documents[i].name === name) return app.documents[i];
+  }
+  return null;
+}
+
+function _formaIsTemplateDoc(doc) {
+  if (!doc) return false;
+  try {
+    var cnt = doc.artboards.length;
+    if (cnt !== 4 && cnt !== 8 && cnt !== 16) return false;
+    if (doc.artboards[0].name.indexOf("[R") !== -1) return true;
+    try {
+      var ml = doc.layers.getByName("Printing & Color Marks");
+      if (ml) return true;
+    } catch (eM) {}
+  } catch (e) {}
+  return false;
+}
+
+function _formaGetDocFolderPath(doc) {
+  try {
+    if (doc && doc.path && doc.path.exists) return doc.path.fsName;
+  } catch (e) {}
+  return "";
 }
 
 function _formaGetRegColor(doc) {
@@ -50,9 +95,6 @@ function _formaGetRegColor(doc) {
 function _formaResolveMarksColor(doc, colorMode, marksInk, channels) {
   if (marksInk === "k100") return _makeCmyk(0, 0, 0, 100);
   if (marksInk === "registration") return _formaGetRegColor(doc);
-  // Auto Smart policy:
-  // - 1-Color Grayscale -> pure K100 (so C/M/Y plates stay 0% blank)
-  // - Custom subset of CMYK -> active composite if < 4 inks, true [Registration] if all 4
   if (colorMode === "k1") return _makeCmyk(0, 0, 0, 100);
   if (colorMode === "custom" && channels) {
     var cOn = !!channels.c, mOn = !!channels.m, yOn = !!channels.y, kOn = !!channels.k;
@@ -63,13 +105,18 @@ function _formaResolveMarksColor(doc, colorMode, marksInk, channels) {
   return _formaGetRegColor(doc);
 }
 
-function _formaApplySafeTextStyle(tf, fontSize, fillColor, isBold) {
-  var selectedFont = null;
-  if (isBold) {
-    try { selectedFont = app.textFonts.getByName("Arial-BoldMT"); } catch (e1) {
-      try { selectedFont = app.textFonts.getByName("Helvetica-Bold"); } catch (e2) {}
-    }
+function _formaPickFont(isBold) {
+  var names = isBold
+    ? ["Arial-BoldMT", "Helvetica-Bold", "MyriadPro-Bold", "ArialMT"]
+    : ["ArialMT", "Helvetica", "MyriadPro-Regular"];
+  for (var i = 0; i < names.length; i++) {
+    try { return app.textFonts.getByName(names[i]); } catch (e) {}
   }
+  return null;
+}
+
+function _formaApplySafeTextStyle(tf, fontSize, fillColor, isBold) {
+  var selectedFont = _formaPickFont(isBold);
   try {
     tf.textRange.characterAttributes.size = fontSize;
     tf.textRange.characterAttributes.fillColor = fillColor;
@@ -86,6 +133,17 @@ function _formaApplySafeTextStyle(tf, fontSize, fillColor, isBold) {
   }
 }
 
+function _formaOutlineTextFrame(tf, outlinedName) {
+  if (!tf) return null;
+  try {
+    var outGrp = tf.createOutline();
+    if (outGrp && outlinedName) outGrp.name = outlinedName;
+    return outGrp;
+  } catch (e) {
+    return null;
+  }
+}
+
 function _formaDrawLine(layer, x1, y1, x2, y2, color, weight) {
   var p = layer.pathItems.add();
   p.setEntirePath([[x1, y1], [x2, y2]]);
@@ -97,12 +155,13 @@ function _formaDrawLine(layer, x1, y1, x2, y2, color, weight) {
 }
 
 function _formaDrawPlusMark(layer, cx, cy, regColor, arm, wt) {
-  var a = arm || 6.5;
-  var t = wt || 1.0;
+  var a = arm || 5.5;
+  var t = wt || 0.9;
   _formaDrawLine(layer, cx - a, cy, cx + a, cy, regColor, t);
   _formaDrawLine(layer, cx, cy - a, cx, cy + a, regColor, t);
 }
 
+/* Bold, 90-degree rotated, IMMEDIATELY OUTLINED C/M/Y/K vertical color boxes */
 function _formaDrawVerticalColorBoxes(layer, leftX, bottomY, regColor, colorItems, parentGroup) {
   if (!colorItems || colorItems.length === 0) return;
   var boxSize = 11;
@@ -112,6 +171,9 @@ function _formaDrawVerticalColorBoxes(layer, leftX, bottomY, regColor, colorItem
 
   for (var i = 0; i < colorItems.length; i++) {
     var boxTopY = bottomY + boxSize + i * (boxSize + gap);
+    var boxCx = leftX + boxSize * 0.5;
+    var boxCy = boxTopY - boxSize * 0.5;
+
     var rect = target.pathItems.rectangle(boxTopY, leftX, boxSize, boxSize);
     rect.filled = true;
     rect.fillColor = _makeCmyk(colorItems[i].c, colorItems[i].m, colorItems[i].y, colorItems[i].k);
@@ -123,14 +185,23 @@ function _formaDrawVerticalColorBoxes(layer, leftX, bottomY, regColor, colorItem
     tf.contents = colorItems[i].label;
     _formaApplySafeTextStyle(tf, 8.5, white, true);
     tf.rotate(90);
-    tf.position = [
-      leftX + (boxSize - tf.width) / 2 - 0.5,
-      boxTopY - (boxSize - tf.height) / 2
-    ];
+    // Convert immediately to vector outlines so bold C/M/Y/K letters NEVER depend on fonts
+    var outlined = _formaOutlineTextFrame(tf, "BoxChar_" + colorItems[i].label);
+    if (outlined) {
+      var ob = outlined.geometricBounds;
+      var ocx = (ob[0] + ob[2]) * 0.5;
+      var ocy = (ob[1] + ob[3]) * 0.5;
+      outlined.translate(boxCx - ocx, boxCy - ocy);
+    } else {
+      tf.position = [
+        leftX + (boxSize - tf.width) * 0.5 - 0.4,
+        boxTopY - (boxSize - tf.height) * 0.5
+      ];
+    }
   }
 }
 
-function _formaDrawColorBoxesForSheet(layer, groupName, sheetBox, pos, regColor, colorItems) {
+function _formaDrawColorBoxesForSheet(layer, groupName, sheetBox, pos, markOffsetPt, regColor, colorItems) {
   try {
     var oldGrp = layer.groupItems.getByName(groupName);
     if (oldGrp) oldGrp.remove();
@@ -139,27 +210,30 @@ function _formaDrawColorBoxesForSheet(layer, groupName, sheetBox, pos, regColor,
   var grp = layer.groupItems.add();
   grp.name = groupName;
 
+  var boxSize = 11;
+  var d = (typeof markOffsetPt === "number" && markOffsetPt >= 2) ? markOffsetPt : 11.34;
   var startX = sheetBox.x;
   var startY = sheetBox.y;
   var endX = startX + sheetBox.w;
   var endY = startY - sheetBox.h;
-  var stackH = colorItems.length * 11 + Math.max(0, colorItems.length - 1) * 1.5;
-  var leftBarX = startX - 18;
-  var rightBarX = endX + 7;
-  var p = pos || "bottom_left";
+  var stackH = colorItems.length * boxSize + Math.max(0, colorItems.length - 1) * 1.5;
 
-  if (p === "bottom_left" || p === "4corners") {
-    _formaDrawVerticalColorBoxes(layer, leftBarX, endY + 8, regColor, colorItems, grp);
+  // Exact symmetric Mark Distance (d) outward from left & right page edges
+  var leftBarX = startX - d - boxSize;
+  var rightBarX = endX + d;
+  var p = pos || "4corners";
+
+  if (p === "4corners" || p === "bottom_lr" || p === "bottom_left") {
+    _formaDrawVerticalColorBoxes(layer, leftBarX, endY + 4, regColor, colorItems, grp);
   }
-  if (p === "top_left" || p === "4corners") {
-    _formaDrawVerticalColorBoxes(layer, leftBarX, startY - stackH - 8, regColor, colorItems, grp);
+  if (p === "4corners" || p === "top_left") {
+    _formaDrawVerticalColorBoxes(layer, leftBarX, startY - stackH - 4, regColor, colorItems, grp);
+  }
+  if (p === "4corners" || p === "bottom_lr" || p === "bottom_right") {
+    _formaDrawVerticalColorBoxes(layer, rightBarX, endY + 4, regColor, colorItems, grp);
   }
   if (p === "4corners") {
-    _formaDrawVerticalColorBoxes(layer, rightBarX, endY + 8, regColor, colorItems, grp);
-    _formaDrawVerticalColorBoxes(layer, rightBarX, startY - stackH - 8, regColor, colorItems, grp);
-  }
-  if (p === "bottom_right") {
-    _formaDrawVerticalColorBoxes(layer, rightBarX, endY + 8, regColor, colorItems, grp);
+    _formaDrawVerticalColorBoxes(layer, rightBarX, startY - stackH - 4, regColor, colorItems, grp);
   }
 }
 
@@ -183,6 +257,33 @@ function _formaBuildSelectedColorItems(colorMode, channels) {
   ];
 }
 
+function _formaPlaceBottomNoteText(layer, itemName, textStr, startX, sheetW, stripTopY, regColor) {
+  if (!textStr) return null;
+  var tf = layer.textFrames.add();
+  tf.name = itemName;
+  tf.contents = textStr;
+  var maxW = Math.max(40, (sheetW * 0.5) - 24);
+  var sz = 7.5;
+  _formaApplySafeTextStyle(tf, sz, regColor, false);
+  while (tf.width > maxW && sz > 5.0) {
+    sz = Math.round((sz - 0.5) * 10) / 10;
+    _formaApplySafeTextStyle(tf, sz, regColor, false);
+  }
+  tf.left = startX;
+  tf.top = stripTopY - Math.max(0, (10 - tf.height) * 0.5);
+  return tf;
+}
+
+function _formaPlaceBottomFormaLabel(layer, itemName, textStr, endX, stripTopY, regColor) {
+  var tf = layer.textFrames.add();
+  tf.name = itemName;
+  tf.contents = textStr;
+  _formaApplySafeTextStyle(tf, 8.5, regColor, true);
+  tf.left = endX - tf.width;
+  tf.top = stripTopY - Math.max(0, (10 - tf.height) * 0.5);
+  return tf;
+}
+
 function _formaDrawSheetMarks(doc, layer, sheetBox, sideTag, formaLabel, labelItemName, infoItemName, infoLine, markOpts, colorItems, regColor) {
   var startX = sheetBox.x;
   var startY = sheetBox.y;
@@ -192,68 +293,594 @@ function _formaDrawSheetMarks(doc, layer, sheetBox, sideTag, formaLabel, labelIt
   var endY = startY - sheetH;
   var midX = startX + (sheetW * 0.5);
   var midY = startY - (sheetH * 0.5);
-  var offset = 4;
-  var markLen = 11;
 
-  // 1. Center (+) middle mark at exact sheet junction
+  // Unified Mark Distance (applies uniformly to Left, Right, Top & Bottom marks/text — NOT Center +)
+  var d = (typeof markOpts.markOffsetPt === "number" && markOpts.markOffsetPt >= 2) ? markOpts.markOffsetPt : 11.34;
+  var stripTopY = endY - d;
+  var stripMidY = stripTopY - 5.2;
+
+  // 1. Interior Center (+) mark — always locked at exact sheet center
   if (markOpts.centerPlus !== false) {
     _formaDrawPlusMark(layer, midX, midY, regColor, 6.5, 1.0);
   }
 
-  // 2. Bottom-Middle cutting line + (+) mark
-  var labelTopY = endY - offset - 4;
+  // 2. Minimal Single-Row Bottom-Center Gripper / Middle Mark (short cut tick + inline +)
   if (markOpts.bottomMid !== false) {
-    _formaDrawLine(layer, midX, endY - offset, midX, endY - offset - markLen, regColor, 0.5);
-    var plusY = endY - offset - markLen - 7;
-    _formaDrawPlusMark(layer, midX, plusY, regColor, 6.5, 1.0);
-    labelTopY = plusY - 8;
-  }
-
-  // 3. Optional Top-Middle & Left/Right Middle marks
-  if (markOpts.topSideMid) {
-    _formaDrawLine(layer, midX, startY + offset, midX, startY + offset + markLen, regColor, 0.5);
-    _formaDrawPlusMark(layer, midX, startY + offset + markLen + 7, regColor, 5.5, 0.8);
-    _formaDrawLine(layer, startX - offset, midY, startX - offset - markLen, midY, regColor, 0.5);
-    _formaDrawLine(layer, endX + offset, midY, endX + offset + markLen, midY, regColor, 0.5);
-  }
-
-  // 4. Optional Outer L-Bracket corner cut marks
-  if (markOpts.outerCuts) {
-    var gap = 5;
-    var len = 10;
-    _regCornerBracket(layer, startX - gap, startY + gap, -1, 1, len, regColor, 0.35);
-    _regCornerBracket(layer, endX + gap, startY + gap, 1, 1, len, regColor, 0.35);
-    _regCornerBracket(layer, startX - gap, endY - gap, -1, -1, len, regColor, 0.35);
-    _regCornerBracket(layer, endX + gap, endY - gap, 1, -1, len, regColor, 0.35);
-  }
-
-  // 5. Horizontal Forma Label (Forma 1-A / Forma 1-B) + Optional Press Info Line
-  if (markOpts.formaLabel !== false) {
-    var lbl = layer.textFrames.add();
-    lbl.name = labelItemName;
-    lbl.contents = formaLabel;
-    _formaApplySafeTextStyle(lbl, 9, regColor, false);
-    lbl.left = midX - (lbl.width * 0.5);
-    lbl.top = labelTopY;
-
-    if (infoLine) {
-      var infoTf = layer.textFrames.add();
-      infoTf.name = infoItemName;
-      infoTf.contents = infoLine;
-      _formaApplySafeTextStyle(infoTf, 7, regColor, false);
-      infoTf.left = midX - (infoTf.width * 0.5);
-      infoTf.top = labelTopY - 12;
+    var tickTop = Math.min(endY - 1.5, stripTopY + 3.5);
+    if (tickTop > stripTopY) {
+      _formaDrawLine(layer, midX, tickTop, midX, stripTopY, regColor, 0.5);
     }
+    _formaDrawPlusMark(layer, midX, stripMidY, regColor, 4.8, 0.85);
   }
 
-  // 6. Vertical Color Boxes (C, M, Y, K bottom-to-top, 90° rotated bold white letters)
+  // 3. Minimal Single-Row Bottom-Left Press Notes (exact Mark Distance below artwork)
+  if (infoLine) {
+    _formaPlaceBottomNoteText(layer, infoItemName, infoLine, startX, sheetW, stripTopY, regColor);
+  }
+
+  // 4. Minimal Single-Row Bottom-Right Bold Forma Number (Forma 1A / Forma 1B)
+  if (markOpts.formaLabel !== false) {
+    _formaPlaceBottomFormaLabel(layer, labelItemName, formaLabel, endX, stripTopY, regColor);
+  }
+
+  // 5. Optional Top & Left/Right Middle marks (exact Mark Distance outward)
+  if (markOpts.topSideMid) {
+    var mLen = 9;
+    _formaDrawLine(layer, midX, startY + d, midX, startY + d + mLen, regColor, 0.5);
+    _formaDrawPlusMark(layer, midX, startY + d + mLen + 5, regColor, 4.5, 0.8);
+    _formaDrawLine(layer, startX - d, midY, startX - d - mLen, midY, regColor, 0.5);
+    _formaDrawLine(layer, endX + d, midY, endX + d + mLen, midY, regColor, 0.5);
+  }
+
+  // 6. Optional Outer L-Bracket corner cuts (exact Mark Distance outward)
+  if (markOpts.outerCuts) {
+    var len = 9;
+    _regCornerBracket(layer, startX - d, startY + d, -1, 1, len, regColor, 0.35);
+    _regCornerBracket(layer, endX + d, startY + d, 1, 1, len, regColor, 0.35);
+    _regCornerBracket(layer, startX - d, endY - d, -1, -1, len, regColor, 0.35);
+    _regCornerBracket(layer, endX + d, endY - d, 1, -1, len, regColor, 0.35);
+  }
+
+  // 7. Vertical Bold Outlined Color Boxes (4 Corners default, exact Mark Distance outward)
   if (markOpts.colorBoxes !== false && colorItems && colorItems.length > 0) {
-    _formaDrawColorBoxesForSheet(layer, "ColorBoxes_" + sideTag, sheetBox, markOpts.colorPos || "bottom_left", regColor, colorItems);
+    _formaDrawColorBoxesForSheet(layer, "ColorBoxes_" + sideTag, sheetBox, markOpts.colorPos || "4corners", d, regColor, colorItems);
   }
 }
 
 /* ----------------------------------------------------------------------------
- * 2. 1-COLOR K-ONLY GRAYSCALE CONVERSION (NON-DESTRUCTIVE ON IMPOSED COPY)
+ * 2. PRE-PLATE CHECK ENGINE (Missing Links, Multi-Color Text, White Overprint,
+ *    RGB Images/Vectors, >300% TAC, <300 PPI, Hairlines, Mixed Artboards)
+ * -------------------------------------------------------------------------- */
+
+function _formaIsWhiteColor(col) {
+  if (!col) return false;
+  var t = col.typename;
+  if (t === "CMYKColor") {
+    return (col.cyan <= 0.1 && col.magenta <= 0.1 && col.yellow <= 0.1 && col.black <= 0.1);
+  }
+  if (t === "RGBColor") {
+    return (col.red >= 254 && col.green >= 254 && col.blue >= 254);
+  }
+  if (t === "GrayColor") {
+    return (col.gray <= 0.1);
+  }
+  return false;
+}
+
+function _formaCountActiveInks(col) {
+  if (!col || col.typename === "NoColor") return 0;
+  var t = col.typename;
+  if (t === "CMYKColor") {
+    var n = 0;
+    if (col.cyan > 1) n++;
+    if (col.magenta > 1) n++;
+    if (col.yellow > 1) n++;
+    if (col.black > 1) n++;
+    return n;
+  }
+  if (t === "RGBColor") {
+    // Any non-white RGB color converts to multi-plate CMYK unless explicitly mapped to K
+    if (col.red >= 254 && col.green >= 254 && col.blue >= 254) return 0;
+    return 4;
+  }
+  if (t === "GrayColor") return (col.gray > 0.5) ? 1 : 0;
+  if (t === "SpotColor") return 1;
+  return 0;
+}
+
+function _formaColorTac(col) {
+  if (!col) return 0;
+  if (col.typename === "CMYKColor") {
+    return col.cyan + col.magenta + col.yellow + col.black;
+  }
+  return 0;
+}
+
+function _formaIsDarkNeutral(col) {
+  if (!col) return false;
+  var t = col.typename;
+  if (t === "RGBColor") {
+    return (col.red <= 30 && col.green <= 30 && col.blue <= 30 &&
+            Math.abs(col.red - col.green) <= 10 && Math.abs(col.green - col.blue) <= 10);
+  }
+  if (t === "CMYKColor") {
+    if (col.black >= 60 && (col.cyan > 1 || col.magenta > 1 || col.yellow > 1)) return true;
+    var r = (1 - col.cyan / 100) * (1 - col.black / 100);
+    var g = (1 - col.magenta / 100) * (1 - col.black / 100);
+    var b = (1 - col.yellow / 100) * (1 - col.black / 100);
+    var lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    var maxCh = Math.max(r, Math.max(g, b));
+    var minCh = Math.min(r, Math.min(g, b));
+    return (lum <= 0.18 && (maxCh - minCh) <= 0.08);
+  }
+  return false;
+}
+
+function _formaScanPreplateContainer(container, buckets) {
+  if (!container) return;
+  if (container.typename === "Layer") {
+    if (!container.visible || container.template) return;
+    if (container.name === "ARTIS_MARGINS" || container.name === "ARTIS_MARKS" || container.name === "ARTIS_PROOF") return;
+  }
+
+  var items = container.pageItems;
+  for (var i = 0; i < items.length; i++) {
+    var it = items[i];
+    if (!it || it.hidden) continue;
+    var t = it.typename;
+
+    if (t === "GroupItem") {
+      _formaScanPreplateContainer(it, buckets);
+    } else if (t === "CompoundPathItem") {
+      for (var cp = 0; cp < it.pathItems.length; cp++) {
+        _formaScanPreplatePath(it.pathItems[cp], buckets);
+      }
+    } else if (t === "PathItem") {
+      _formaScanPreplatePath(it, buckets);
+    } else if (t === "TextFrame") {
+      _formaScanPreplateText(it, buckets);
+    } else if (t === "PlacedItem") {
+      try {
+        var f = null;
+        try { f = it.file; } catch (ef) { f = null; }
+        if (!f || !f.exists) {
+          buckets.missingLinks.push(it);
+          var mn = (f && f.name) ? f.name : (it.name || "Unnamed Link");
+          if (!buckets.missingNameMap[mn]) {
+            buckets.missingNameMap[mn] = true;
+            buckets.missingNames.push(mn);
+          }
+        } else {
+          // Check Low PPI on linked raster images
+          if (!/\.(pdf|ai|eps|svg)$/i.test(f.name)) {
+            try {
+              var ppiP = _getRasterItemPPI(buckets.doc, it);
+              if (ppiP > 0 && ppiP < 280) buckets.lowPpi.push(it);
+            } catch (ePpiP) {}
+            if (/\.(jpe?g|png|webp|bmp|gif|tif|tiff|psd)$/i.test(f.name)) {
+              buckets.linkedImagePaths.push({ item: it, path: f.fsName, name: f.name });
+            }
+          }
+        }
+      } catch (ePl) {}
+    } else if (t === "RasterItem") {
+      try {
+        var rcs = _artisGetRasterColorSpace(it);
+        if (rcs === "rgb") {
+          buckets.rgbImages.push(it);
+          var rn = it.name || "Embedded RGB Image";
+          if (buckets.rgbImageNames.length < 8) buckets.rgbImageNames.push(rn);
+        }
+        var ppiR = _getRasterItemPPI ? _getRasterItemPPI(buckets.doc, it) : 0;
+        if (ppiR > 0 && ppiR < 280) buckets.lowPpi.push(it);
+      } catch (eRas) {}
+    }
+  }
+
+  // Recurse into sublayers!
+  if (container.layers && container.layers.length > 0) {
+    for (var sl = 0; sl < container.layers.length; sl++) {
+      _formaScanPreplateContainer(container.layers[sl], buckets);
+    }
+  }
+}
+
+function _formaScanPreplatePath(p, buckets) {
+  if (!p || p.guides || p.clipping || p.hidden) return;
+  try {
+    if (p.filled && p.fillColor) {
+      var fc = p.fillColor;
+      if (_formaIsWhiteColor(fc) && p.fillOverprint) {
+        buckets.whiteOverprint.push(p);
+      }
+      if (fc.typename === "RGBColor") {
+        buckets.rgbVectors.push(p);
+      } else if (fc.typename === "GradientColor" && fc.gradient) {
+        var stops = fc.gradient.gradientStops;
+        for (var gs = 0; gs < stops.length; gs++) {
+          if (stops[gs].color && stops[gs].color.typename === "RGBColor") {
+            buckets.rgbVectors.push(p);
+            break;
+          }
+          if (_formaColorTac(stops[gs].color) > 300) {
+            buckets.highTac.push(p);
+            break;
+          }
+        }
+      } else if (_formaColorTac(fc) > 300) {
+        buckets.highTac.push(p);
+      }
+    }
+    if (p.stroked && p.strokeColor) {
+      var sc = p.strokeColor;
+      if (_formaIsWhiteColor(sc) && p.strokeOverprint) {
+        buckets.whiteOverprint.push(p);
+      }
+      if (sc.typename === "RGBColor") {
+        buckets.rgbVectors.push(p);
+      } else if (_formaColorTac(sc) > 300) {
+        buckets.highTac.push(p);
+      }
+      if (p.strokeWidth > 0 && p.strokeWidth < 0.24) {
+        buckets.hairlines.push(p);
+      }
+    }
+  } catch (e) {}
+}
+
+function _formaScanPreplateText(tf, buckets) {
+  if (!tf || tf.hidden) return;
+  try {
+    var ranges = tf.textRanges;
+    if (!ranges || ranges.length === 0) return;
+    var flaggedMulti = false;
+    var flaggedRgb = false;
+    var flaggedWhiteOp = false;
+    var flaggedTac = false;
+
+    // Sample up to 60 text ranges per frame for speed on heavy book pages
+    var step = Math.max(1, Math.floor(ranges.length / 60));
+    for (var i = 0; i < ranges.length; i += step) {
+      var ca = ranges[i].characterAttributes;
+      if (!ca) continue;
+      var sz = ca.size || 12;
+      var fc = ca.fillColor;
+      if (fc && fc.typename !== "NoColor") {
+        if (!flaggedWhiteOp && _formaIsWhiteColor(fc) && ca.overprintFill) {
+          flaggedWhiteOp = true;
+          buckets.whiteOverprint.push(tf);
+        }
+        if (!flaggedRgb && fc.typename === "RGBColor") {
+          flaggedRgb = true;
+          buckets.rgbVectors.push(tf);
+        }
+        var inks = _formaCountActiveInks(fc);
+        // Flag multi-color / rich-black small text (<= 14 pt using 2+ plates) OR >280% TAC rich text of any size
+        if (!flaggedMulti && ((sz <= 14.5 && inks >= 2) || (_formaColorTac(fc) > 280))) {
+          flaggedMulti = true;
+          buckets.multiColorText.push(tf);
+        }
+        if (!flaggedTac && _formaColorTac(fc) > 300) {
+          flaggedTac = true;
+          buckets.highTac.push(tf);
+        }
+      }
+    }
+  } catch (e) {}
+}
+
+function Artis_Forma_preplateCheck(docName, linkedColorMap) {
+  try {
+    var doc = docName ? _formaFindDocByName(docName) : _requireDoc();
+    if (!doc) return _err("Open an .ai document first.");
+    if (_formaIsTemplateDoc(doc)) {
+      return _ok("Setup template active — pick a source .ai document to run Pre-Plate Check.", [], {
+        isTemplate: true, issues: [], totalIssues: 0
+      });
+    }
+
+    var buckets = {
+      doc: doc,
+      missingLinks: [],
+      missingNames: [],
+      missingNameMap: {},
+      multiColorText: [],
+      whiteOverprint: [],
+      rgbImages: [],
+      rgbImageNames: [],
+      rgbVectors: [],
+      highTac: [],
+      lowPpi: [],
+      hairlines: [],
+      linkedImagePaths: []
+    };
+
+    for (var l = 0; l < doc.layers.length; l++) {
+      _formaScanPreplateContainer(doc.layers[l], buckets);
+    }
+
+    // Match linked image color spaces passed from fast Node.js binary header inspector
+    var lMap = linkedColorMap || {};
+    for (var li = 0; li < buckets.linkedImagePaths.length; li++) {
+      var rec = buckets.linkedImagePaths[li];
+      var key = String(rec.path || "").replace(/\\/g, "/").toLowerCase();
+      var info = lMap[key];
+      if (info && info.colorSpace === "rgb") {
+        buckets.rgbImages.push(rec.item);
+        if (buckets.rgbImageNames.length < 8) buckets.rgbImageNames.push(rec.name);
+      }
+    }
+
+    // Check mixed artboard sizes
+    var mixedCount = 0;
+    if (doc.artboards.length > 1) {
+      var ab0 = doc.artboards[0].artboardRect;
+      var w0 = Math.abs(ab0[2] - ab0[0]);
+      var h0 = Math.abs(ab0[1] - ab0[3]);
+      for (var a = 1; a < doc.artboards.length; a++) {
+        var r = doc.artboards[a].artboardRect;
+        if (Math.abs(Math.abs(r[2] - r[0]) - w0) > 2 || Math.abs(Math.abs(r[1] - r[3]) - h0) > 2) {
+          mixedCount++;
+        }
+      }
+    }
+
+    var isRgbDoc = (doc.documentColorSpace !== DocumentColorSpace.CMYK);
+
+    // Cache live references for click-to-select & Fix Safe
+    _artisFormaCheckCache[doc.name] = buckets;
+
+    var issues = [];
+    if (buckets.missingLinks.length > 0) {
+      issues.push({
+        key: "missingLinks", severity: "err",
+        label: buckets.missingLinks.length + " Missing Link" + (buckets.missingLinks.length === 1 ? "" : "s"),
+        detail: "Missing original file(s): " + buckets.missingNames.slice(0, 6).join(", ") + (buckets.missingNames.length > 6 ? "…" : ""),
+        canSelect: true, canFix: false
+      });
+    }
+    if (buckets.whiteOverprint.length > 0) {
+      issues.push({
+        key: "whiteOverprint", severity: "err",
+        label: buckets.whiteOverprint.length + " White Overprint",
+        detail: "White artwork with Overprint ON will disappear on CTP plates!",
+        canSelect: true, canFix: true
+      });
+    }
+    if (buckets.multiColorText.length > 0) {
+      issues.push({
+        key: "multiColorText", severity: "warn",
+        label: buckets.multiColorText.length + " Multi-Color Text",
+        detail: "Small/body text using 2+ ink channels (registration blur risk on press).",
+        canSelect: true, canFix: true
+      });
+    }
+    if (isRgbDoc) {
+      issues.push({
+        key: "rgbMode", severity: "warn",
+        label: "RGB Doc Mode",
+        detail: "Document color mode is RGB instead of CMYK.",
+        canSelect: false, canFix: true
+      });
+    }
+    if (buckets.rgbImages.length > 0) {
+      issues.push({
+        key: "rgbImages", severity: "warn",
+        label: buckets.rgbImages.length + " RGB Image" + (buckets.rgbImages.length === 1 ? "" : "s"),
+        detail: "RGB image(s): " + buckets.rgbImageNames.join(", "),
+        canSelect: true, canFix: false
+      });
+    }
+    if (buckets.rgbVectors.length > 0) {
+      issues.push({
+        key: "rgbVectors", severity: "warn",
+        label: buckets.rgbVectors.length + " RGB Vector" + (buckets.rgbVectors.length === 1 ? "" : "s"),
+        detail: "Vector shapes or text filled/stroked in RGB color.",
+        canSelect: true, canFix: true
+      });
+    }
+    if (buckets.highTac.length > 0) {
+      issues.push({
+        key: "highTac", severity: "warn",
+        label: buckets.highTac.length + " >300% Ink (TAC)",
+        detail: "Heavy 4-color ink >300% can smudge / cause set-off on press.",
+        canSelect: true, canFix: false
+      });
+    }
+    if (buckets.lowPpi.length > 0) {
+      issues.push({
+        key: "lowPpi", severity: "warn",
+        label: buckets.lowPpi.length + " Low PPI (<280)",
+        detail: "Low-resolution images may print soft/pixelated.",
+        canSelect: true, canFix: false
+      });
+    }
+    if (buckets.hairlines.length > 0) {
+      issues.push({
+        key: "hairlines", severity: "warn",
+        label: buckets.hairlines.length + " Hairline (<0.25pt)",
+        detail: "Strokes thinner than 0.25 pt can drop off aluminum CTP plates.",
+        canSelect: true, canFix: true
+      });
+    }
+    if (mixedCount > 0) {
+      issues.push({
+        key: "mixedArtboards", severity: "warn",
+        label: mixedCount + " Mixed Page Size" + (mixedCount === 1 ? "" : "s"),
+        detail: "Artboard dimensions differ from Page 1.",
+        canSelect: false, canFix: false
+      });
+    }
+
+    var fixableCount = 0;
+    for (var fi = 0; fi < issues.length; fi++) {
+      if (issues[fi].canFix) fixableCount++;
+    }
+
+    var linkedPaths = [];
+    var seenP = {};
+    for (var lp = 0; lp < buckets.linkedImagePaths.length; lp++) {
+      var fp = buckets.linkedImagePaths[lp].path;
+      if (!seenP[fp]) { seenP[fp] = true; linkedPaths.push(fp); }
+    }
+
+    return _ok(
+      issues.length === 0 ? "Pre-Plate Check: Clean (0 issues)." : ("Found " + issues.length + " pre-plate warning(s)."),
+      [],
+      {
+        docName: doc.name,
+        issues: issues,
+        totalIssues: issues.length,
+        fixableCount: fixableCount,
+        missingNames: buckets.missingNames,
+        linkedPaths: linkedPaths
+      }
+    );
+  } catch (e) {
+    return _err("Pre-Plate Check failed: " + e.message);
+  }
+}
+
+function Artis_Forma_selectCheckIssue(docName, issueKey) {
+  try {
+    var doc = docName ? _formaFindDocByName(docName) : _requireDoc();
+    if (!doc) return _err("Source document is no longer open.");
+    var buckets = _artisFormaCheckCache[doc.name];
+    if (!buckets || !buckets[issueKey] || buckets[issueKey].length === 0) {
+      return _err("No items cached for that warning — click Check again.");
+    }
+    app.activeDocument = doc;
+    doc.selection = null;
+    var list = buckets[issueKey];
+    var selCount = 0;
+    for (var i = 0; i < list.length; i++) {
+      try {
+        if (list[i] && list[i].typename) {
+          if (list[i].locked) list[i].locked = false;
+          list[i].selected = true;
+          selCount++;
+        }
+      } catch (eS) {}
+    }
+    if (selCount > 0 && typeof _artisCenterViewOnSelection === "function") {
+      try { _artisCenterViewOnSelection(doc); } catch (eZ) {}
+    }
+    _refocusDoc(doc);
+    return _ok("Selected " + selCount + " item(s) in " + doc.name + ".");
+  } catch (e) {
+    return _err("Could not locate items: " + e.message);
+  }
+}
+
+function _formaConvertRgbColorSmart(col) {
+  if (!col || col.typename !== "RGBColor") return null;
+  // Pure dark neutral RGB black -> clean K100 (never 4-plate muddy rich black!)
+  if (_formaIsDarkNeutral(col)) {
+    return _makeCmyk(0, 0, 0, 100);
+  }
+  return _toCmykColor(col);
+}
+
+function Artis_Forma_fixCheckSafe(docName) {
+  try {
+    var doc = docName ? _formaFindDocByName(docName) : _requireDoc();
+    if (!doc) return _err("Source document is no longer open.");
+    app.activeDocument = doc;
+    var buckets = _artisFormaCheckCache[doc.name];
+    if (!buckets) return _err("Run Pre-Plate Check first.");
+
+    var fixed = 0;
+    // 1. Switch RGB doc to CMYK
+    if (doc.documentColorSpace !== DocumentColorSpace.CMYK) {
+      try { app.executeMenuCommand("doc-color-cmyk"); fixed++; } catch (eM) {}
+    }
+
+    // 2. Turn OFF White Overprint traps
+    for (var w = 0; w < buckets.whiteOverprint.length; w++) {
+      var wi = buckets.whiteOverprint[w];
+      try {
+        if (wi.typename === "PathItem") {
+          if (wi.filled && _formaIsWhiteColor(wi.fillColor) && wi.fillOverprint) { wi.fillOverprint = false; fixed++; }
+          if (wi.stroked && _formaIsWhiteColor(wi.strokeColor) && wi.strokeOverprint) { wi.strokeOverprint = false; fixed++; }
+        } else if (wi.typename === "TextFrame") {
+          var trs = wi.textRanges;
+          for (var wt = 0; wt < trs.length; wt++) {
+            if (_formaIsWhiteColor(trs[wt].characterAttributes.fillColor) && trs[wt].characterAttributes.overprintFill) {
+              trs[wt].characterAttributes.overprintFill = false;
+              fixed++;
+            }
+          }
+        }
+      } catch (eW) {}
+    }
+
+    // 3. Fix Multi-Color / Rich-Black Small Text -> Pure K100 Overprint
+    var k100 = _makeCmyk(0, 0, 0, 100);
+    for (var m = 0; m < buckets.multiColorText.length; m++) {
+      var mt = buckets.multiColorText[m];
+      try {
+        if (mt.locked) continue;
+        var mr = mt.textRanges;
+        for (var r = 0; r < mr.length; r++) {
+          var ca = mr[r].characterAttributes;
+          if (!ca || !ca.fillColor || ca.fillColor.typename === "NoColor") continue;
+          if (_formaIsDarkNeutral(ca.fillColor) || _formaColorTac(ca.fillColor) > 280) {
+            ca.fillColor = k100;
+            ca.overprintFill = true;
+            fixed++;
+          } else if (ca.fillColor.typename === "RGBColor") {
+            var cmykT = _formaConvertRgbColorSmart(ca.fillColor);
+            if (cmykT) { ca.fillColor = cmykT; fixed++; }
+          }
+        }
+      } catch (eMt) {}
+    }
+
+    // 4. Convert RGB vectors to CMYK
+    for (var v = 0; v < buckets.rgbVectors.length; v++) {
+      var vi = buckets.rgbVectors[v];
+      try {
+        if (vi.locked) continue;
+        if (vi.typename === "PathItem") {
+          if (vi.filled && vi.fillColor && vi.fillColor.typename === "RGBColor") {
+            var nf = _formaConvertRgbColorSmart(vi.fillColor);
+            if (nf) { vi.fillColor = nf; fixed++; }
+          } else if (vi.filled && vi.fillColor && vi.fillColor.typename === "GradientColor") {
+            var gs = vi.fillColor.gradient.gradientStops;
+            for (var gi = 0; gi < gs.length; gi++) {
+              if (gs[gi].color && gs[gi].color.typename === "RGBColor") {
+                var ng = _formaConvertRgbColorSmart(gs[gi].color);
+                if (ng) { gs[gi].color = ng; fixed++; }
+              }
+            }
+          }
+          if (vi.stroked && vi.strokeColor && vi.strokeColor.typename === "RGBColor") {
+            var ns = _formaConvertRgbColorSmart(vi.strokeColor);
+            if (ns) { vi.strokeColor = ns; fixed++; }
+          }
+        }
+      } catch (eV) {}
+    }
+
+    // 5. Fix Hairlines < 0.25 pt -> 0.25 pt
+    for (var h = 0; h < buckets.hairlines.length; h++) {
+      try {
+        if (buckets.hairlines[h] && !buckets.hairlines[h].locked && buckets.hairlines[h].strokeWidth < 0.25) {
+          buckets.hairlines[h].strokeWidth = 0.25;
+          fixed++;
+        }
+      } catch (eH) {}
+    }
+
+    _refocusDoc(doc);
+    return _ok("Auto-fixed " + fixed + " pre-plate issue(s).", [], { fixed: fixed });
+  } catch (e) {
+    return _err("Fix Safe failed: " + e.message);
+  }
+}
+
+/* ----------------------------------------------------------------------------
+ * 3. COLOR CONVERSION & ZERO-TOLERANCE PRE-SAVE PIPELINE HELPERS
  * -------------------------------------------------------------------------- */
 
 function _formaColorToKOnly(col) {
@@ -285,6 +912,106 @@ function _formaColorToKOnly(col) {
   if (kPct < 0) kPct = 0;
   if (kPct > 100) kPct = 100;
   return _makeCmyk(0, 0, 0, Math.round(kPct * 10) / 10);
+}
+
+function _formaUnlockTree(container) {
+  if (!container) return;
+  try { if (container.locked) container.locked = false; } catch (e0) {}
+  if (container.pageItems) {
+    for (var i = 0; i < container.pageItems.length; i++) {
+      var it = container.pageItems[i];
+      try { if (it.locked) it.locked = false; } catch (e1) {}
+      if (it.typename === "GroupItem") _formaUnlockTree(it);
+    }
+  }
+  if (container.layers) {
+    for (var l = 0; l < container.layers.length; l++) _formaUnlockTree(container.layers[l]);
+  }
+}
+
+function _formaCollectTypeRecursive(container, typeName, outList) {
+  if (!container) return;
+  var items = container.pageItems;
+  if (items) {
+    for (var i = items.length - 1; i >= 0; i--) {
+      var it = items[i];
+      if (!it) continue;
+      if (it.typename === typeName) {
+        outList.push(it);
+      } else if (it.typename === "GroupItem") {
+        _formaCollectTypeRecursive(it, typeName, outList);
+      }
+    }
+  }
+  if (container.layers) {
+    for (var l = 0; l < container.layers.length; l++) {
+      _formaCollectTypeRecursive(container.layers[l], typeName, outList);
+    }
+  }
+}
+
+function _formaEmbedAllInLayer(layer) {
+  _formaUnlockTree(layer);
+  for (var pass = 0; pass < 3; pass++) {
+    var placed = [];
+    _formaCollectTypeRecursive(layer, "PlacedItem", placed);
+    if (placed.length === 0) break;
+    var embeddedAny = false;
+    for (var i = 0; i < placed.length; i++) {
+      try {
+        placed[i].embed();
+        embeddedAny = true;
+      } catch (eEmb) {}
+    }
+    if (!embeddedAny) break;
+  }
+}
+
+function _formaOutlineAllTextInLayer(layer) {
+  _formaUnlockTree(layer);
+  for (var pass = 0; pass < 3; pass++) {
+    var frames = [];
+    _formaCollectTypeRecursive(layer, "TextFrame", frames);
+    if (frames.length === 0) break;
+    var outlinedAny = false;
+    for (var i = 0; i < frames.length; i++) {
+      try {
+        if (frames[i].hidden) frames[i].hidden = false;
+        frames[i].createOutline();
+        outlinedAny = true;
+      } catch (eOut) {}
+    }
+    if (!outlinedAny) break;
+  }
+}
+
+function _formaExpandAppearanceOnLayer(doc, targetLayer) {
+  var lockStates = [];
+  for (var i = 0; i < doc.layers.length; i++) {
+    lockStates.push(doc.layers[i].locked);
+    doc.layers[i].locked = (doc.layers[i] !== targetLayer);
+  }
+  try {
+    // Ensure 300 PPI Document Raster Effects so Drop Shadows / Feathers stay sharp for CTP
+    try {
+      if (doc.rasterEffectSettings && doc.rasterEffectSettings.resolution < 300) {
+        doc.rasterEffectSettings.resolution = 300;
+      }
+    } catch (eRes) {}
+    _formaUnlockTree(targetLayer);
+    doc.selection = null;
+    app.activeDocument = doc;
+    doc.activeLayer = targetLayer;
+    app.executeMenuCommand("selectall");
+    if (doc.selection && doc.selection.length > 0) {
+      app.executeMenuCommand("expandStyle");
+    }
+    doc.selection = null;
+  } catch (eExp) {} finally {
+    for (var j = 0; j < doc.layers.length; j++) {
+      try { doc.layers[j].locked = lockStates[j]; } catch (eR) {}
+    }
+  }
 }
 
 function _formaConvertItemToKOnly(item, rasterList) {
@@ -355,56 +1082,158 @@ function _formaConvertLayerToGrayscale(doc, layer) {
   }
 }
 
+function _formaConvertItemRgbToCmyk(item, rgbRasters) {
+  if (!item || item.hidden) return;
+  var t = item.typename;
+  if (t === "GroupItem") {
+    for (var i = 0; i < item.pageItems.length; i++) _formaConvertItemRgbToCmyk(item.pageItems[i], rgbRasters);
+  } else if (t === "CompoundPathItem") {
+    for (var j = 0; j < item.pathItems.length; j++) _formaConvertItemRgbToCmyk(item.pathItems[j], rgbRasters);
+  } else if (t === "PathItem") {
+    if (item.clipping || item.guides) return;
+    try {
+      if (item.filled && item.fillColor) {
+        if (item.fillColor.typename === "RGBColor") {
+          var isBlk = _formaIsDarkNeutral(item.fillColor);
+          var nf = _formaConvertRgbColorSmart(item.fillColor);
+          if (nf) {
+            item.fillColor = nf;
+            if (isBlk) { try { item.fillOverprint = true; } catch (eOp) {} }
+          }
+        } else if (item.fillColor.typename === "GradientColor" && item.fillColor.gradient) {
+          var gs = item.fillColor.gradient.gradientStops;
+          for (var gi = 0; gi < gs.length; gi++) {
+            if (gs[gi].color && gs[gi].color.typename === "RGBColor") {
+              var ng = _formaConvertRgbColorSmart(gs[gi].color);
+              if (ng) gs[gi].color = ng;
+            }
+          }
+        }
+      }
+      if (item.stroked && item.strokeColor && item.strokeColor.typename === "RGBColor") {
+        var ns = _formaConvertRgbColorSmart(item.strokeColor);
+        if (ns) item.strokeColor = ns;
+      }
+    } catch (ep) {}
+  } else if (t === "TextFrame") {
+    try {
+      var tr = item.textRanges;
+      for (var k = 0; k < tr.length; k++) {
+        var ca = tr[k].characterAttributes;
+        if (ca.fillColor && ca.fillColor.typename === "RGBColor") {
+          var tb = _formaIsDarkNeutral(ca.fillColor);
+          var ntf = _formaConvertRgbColorSmart(ca.fillColor);
+          if (ntf) {
+            ca.fillColor = ntf;
+            if (tb) { try { ca.overprintFill = true; } catch (eOpT) {} }
+          }
+        }
+      }
+    } catch (et) {}
+  } else if (t === "RasterItem") {
+    try {
+      if (_artisGetRasterColorSpace(item) === "rgb" && rgbRasters) {
+        rgbRasters.push(item);
+      }
+    } catch (er) {}
+  }
+}
+
+function _formaConvertLayerRgbToCmyk(doc, layer) {
+  var rgbRasters = [];
+  for (var i = 0; i < layer.pageItems.length; i++) {
+    _formaConvertItemRgbToCmyk(layer.pageItems[i], rgbRasters);
+  }
+  if (rgbRasters.length > 0) {
+    try {
+      doc.selection = null;
+      for (var r = 0; r < rgbRasters.length; r++) {
+        try { rgbRasters[r].selected = true; } catch (eSel) {}
+      }
+      if (doc.selection && doc.selection.length > 0) {
+        app.executeMenuCommand("Colors3");
+      }
+      doc.selection = null;
+    } catch (eCmyk) {}
+  }
+}
+
 /* ----------------------------------------------------------------------------
- * 3. INSPECT ACTIVE DOCUMENT & FOLDER PICKER
+ * 4. INSPECT OPEN .AI DOCUMENTS & FOLDER PICKER
  * -------------------------------------------------------------------------- */
 
-function Artis_Forma_inspectSource() {
+function Artis_Forma_inspectSource(requestedDocName) {
   try {
-    var doc = _requireDoc();
-    if (!doc) return _err("Open a document first (or pick a PDF file).");
+    if (app.documents.length === 0) {
+      return _err("Open a document first (or pick a PDF file).");
+    }
+
+    var openDocs = [];
+    var templateDocName = "";
+    for (var d = 0; d < app.documents.length; d++) {
+      var candidate = app.documents[d];
+      if (_formaIsTemplateDoc(candidate)) {
+        if (!templateDocName) templateDocName = candidate.name;
+      } else {
+        openDocs.push({
+          name: candidate.name,
+          pageCount: candidate.artboards.length,
+          folder: _formaGetDocFolderPath(candidate)
+        });
+      }
+    }
+
+    var doc = null;
+    if (requestedDocName) doc = _formaFindDocByName(requestedDocName);
+    if (!doc && !_formaIsTemplateDoc(app.activeDocument)) doc = app.activeDocument;
+    if (!doc && openDocs.length > 0) doc = _formaFindDocByName(openDocs[0].name);
+
+    if (!doc) {
+      return _ok(
+        "Forma template open (" + templateDocName + "). Open your source .ai file or pick a PDF.",
+        [],
+        {
+          isSetupDoc: true,
+          docName: templateDocName,
+          templateDocName: templateDocName,
+          openDocs: openDocs
+        }
+      );
+    }
 
     var count = doc.artboards.length;
     var ab0 = doc.artboards[0].artboardRect;
     var w0 = ab0[2] - ab0[0];
     var h0 = ab0[1] - ab0[3];
 
-    // Check if active document is already a Book CTP Setup template (4, 8, or 16 artboards with [R...] tags)
-    var isSetupDoc = false;
-    if ((count === 4 || count === 8 || count === 16) && doc.artboards[0].name.indexOf("[R") !== -1) {
-      isSetupDoc = true;
-    }
-
     var samplePlates = { hasC: false, hasM: false, hasY: false, hasK: false, hasRaster: false, spots: [], spotMap: {} };
-    if (!isSetupDoc) {
-      var scanLimit = Math.min(count, 4);
-      try {
-        for (var si = 0; si < scanLimit; si++) {
-          var sRect = doc.artboards[si].artboardRect;
-          for (var sl = 0; sl < doc.layers.length; sl++) {
-            var lyr = doc.layers[sl];
-            if (!lyr || !lyr.visible) continue;
-            if (lyr.name === "ARTIS_MARKS" || lyr.name === "ARTIS_MARGINS" || lyr.name === "ARTIS_PROOF") continue;
-            _regScanLayerPlates(lyr, sRect, samplePlates);
-          }
+    var scanLimit = Math.min(count, 4);
+    try {
+      for (var si = 0; si < scanLimit; si++) {
+        var sRect = doc.artboards[si].artboardRect;
+        for (var sl = 0; sl < doc.layers.length; sl++) {
+          var lyr = doc.layers[sl];
+          if (!lyr || !lyr.visible) continue;
+          if (lyr.name === "ARTIS_MARKS" || lyr.name === "ARTIS_MARGINS" || lyr.name === "ARTIS_PROOF") continue;
+          _regScanLayerPlates(lyr, sRect, samplePlates);
         }
-      } catch (eScan) {}
-    }
+      }
+    } catch (eScan) {}
 
-    var docUnit = _formaDocUnit(doc);
     return _ok(
-      isSetupDoc
-        ? ("Ready Forma Template (" + count + " artboards) — click Place & Save.")
-        : ("Inspected " + doc.name + " (" + count + " artboards)."),
+      "Loaded " + doc.name + " (" + count + " artboards).",
       [],
       {
         docName: doc.name,
-        docUnit: docUnit,
+        docFolder: _formaGetDocFolderPath(doc),
+        docUnit: _formaDocUnit(doc),
         pageCount: count,
-        isSetupDoc: isSetupDoc,
+        isSetupDoc: false,
+        templateDocName: templateDocName,
+        openDocs: openDocs,
         trimWMm: Math.round((w0 * 25.4 / 72) * 100) / 100,
         trimHMm: Math.round((h0 * 25.4 / 72) * 100) / 100,
-        detectedPlates: (!isSetupDoc && (samplePlates.hasC || samplePlates.hasM || samplePlates.hasY || samplePlates.hasK))
+        detectedPlates: (samplePlates.hasC || samplePlates.hasM || samplePlates.hasY || samplePlates.hasK)
           ? { c: !!samplePlates.hasC, m: !!samplePlates.hasM, y: !!samplePlates.hasY, k: !!samplePlates.hasK }
           : null
       }
@@ -425,7 +1254,7 @@ function Artis_Forma_pickFolder() {
 }
 
 /* ----------------------------------------------------------------------------
- * 4. STEP 1: SETUP BOOK CTP ARTBOARDS & MARKS (EXACT Book_CTP_MAKER WORKFLOW)
+ * 5. STEP 1: SETUP BOOK CTP ARTBOARDS & MINIMAL MARKS
  * -------------------------------------------------------------------------- */
 
 function Artis_Forma_setupBookCtp(payload) {
@@ -437,10 +1266,17 @@ function Artis_Forma_setupBookCtp(payload) {
     }
 
     var markOpts = p.marks || {};
+    if (typeof markOpts.markOffsetPt !== "number" && typeof plan.markOffsetPt === "number") {
+      markOpts.markOffsetPt = plan.markOffsetPt;
+    }
     var colorOpts = p.colorOpts || { mode: "cmyk", channels: { c: true, m: true, y: true, k: true } };
     var slots = plan.orderedSlots;
 
     var doc = app.documents.add(DocumentColorSpace.CMYK, plan.abW, plan.abH);
+    try {
+      if (doc.rasterEffectSettings) doc.rasterEffectSettings.resolution = 300;
+    } catch (eDres) {}
+
     var pdfLayer = doc.activeLayer;
     pdfLayer.name = "PDF Content";
 
@@ -452,7 +1288,6 @@ function Artis_Forma_setupBookCtp(payload) {
 
     var cyan = _makeCmyk(100, 0, 0, 0);
 
-    // Create 1 individual artboard per page slot + giant cyan Page Numbers guide
     for (var i = 0; i < slots.length; i++) {
       var sl = slots[i];
       var ab;
@@ -476,16 +1311,18 @@ function Artis_Forma_setupBookCtp(payload) {
       ];
     }
 
-    // Draw Printing & Color Marks on Sheet A (Forma 1-A) and Sheet B (Forma 1-B)
     if (markOpts.enabled !== false) {
       var regColor = _formaResolveMarksColor(doc, colorOpts.mode, markOpts.marksInk || "auto", colorOpts.channels);
       var colorItems = _formaBuildSelectedColorItems(colorOpts.mode, colorOpts.channels);
-      var pressInfo = markOpts.pressInfo ? String(markOpts.pressInfo).replace(/^\s+|\s+$/g, "") : "";
-      var jobPrefix = markOpts.jobName ? (markOpts.jobName + " · ") : "";
-      var infoText = (pressInfo || markOpts.jobName) ? (jobPrefix + (pressInfo || (plan.layout + " (" + plan.pagesPerForma + "p)"))) : "";
+      var pressInfo = _formaTrimStr(markOpts.pressInfo);
+      var jobPrefix = _formaTrimStr(markOpts.jobName);
+      var infoText = "";
+      if (pressInfo && jobPrefix) infoText = jobPrefix + " · " + pressInfo;
+      else if (pressInfo) infoText = pressInfo;
+      else if (jobPrefix) infoText = jobPrefix + " · Pgs 1-" + plan.pagesPerForma;
 
-      _formaDrawSheetMarks(doc, marksLayer, plan.sheetA, "A", "Forma 1-A", "Label_Forma_A", "Info_Forma_A", infoText, markOpts, colorItems, regColor);
-      _formaDrawSheetMarks(doc, marksLayer, plan.sheetB, "B", "Forma 1-B", "Label_Forma_B", "Info_Forma_B", infoText, markOpts, colorItems, regColor);
+      _formaDrawSheetMarks(doc, marksLayer, plan.sheetA, "A", "Forma 1A", "Label_Forma_A", "Info_Forma_A", infoText, markOpts, colorItems, regColor);
+      _formaDrawSheetMarks(doc, marksLayer, plan.sheetB, "B", "Forma 1B", "Label_Forma_B", "Info_Forma_B", infoText, markOpts, colorItems, regColor);
     }
 
     doc.activeLayer = pdfLayer;
@@ -503,39 +1340,8 @@ function Artis_Forma_setupBookCtp(payload) {
 }
 
 /* ----------------------------------------------------------------------------
- * 5. STEP 2: PLACE PDF / ACTIVE .AI ONTO OPEN TEMPLATE, EMBED/GRAYSCALE & SAVE
+ * 6. STEP 2: BULLETPROOF ACTIVE .AI / PDF PLACEMENT + ZERO-TOLERANCE PRE-SAVE
  * -------------------------------------------------------------------------- */
-
-function _formaFindDocByName(name) {
-  for (var i = 0; i < app.documents.length; i++) {
-    if (app.documents[i].name === name) return app.documents[i];
-  }
-  return null;
-}
-
-function _formaUpdateHorizontalLabel(tf, newText, regColor) {
-  if (!tf) return;
-  try {
-    var centerX = tf.left + (tf.width * 0.5);
-    var topY = tf.top;
-    tf.contents = newText;
-    _formaApplySafeTextStyle(tf, 9, regColor, false);
-    tf.left = centerX - (tf.width * 0.5);
-    tf.top = topY;
-  } catch (e) {}
-}
-
-function _formaUpdateInfoLabel(tf, newText, regColor) {
-  if (!tf) return;
-  try {
-    var centerX = tf.left + (tf.width * 0.5);
-    var topY = tf.top;
-    tf.contents = newText;
-    _formaApplySafeTextStyle(tf, 7, regColor, false);
-    tf.left = centerX - (tf.width * 0.5);
-    tf.top = topY;
-  } catch (e) {}
-}
 
 function _formaClearLayer(layer) {
   for (var i = layer.pageItems.length - 1; i >= 0; i--) {
@@ -543,67 +1349,216 @@ function _formaClearLayer(layer) {
   }
 }
 
-function _formaCopyAiArtboardToSlot(srcDoc, pageNum, targetLayer, abRect, rotAngle) {
+function _formaRemoveNamedItem(layer, name) {
+  try {
+    var it = layer.pageItems.getByName(name);
+    if (it) it.remove();
+  } catch (e) {}
+}
+
+function _formaRefreshSheetTextLabels(doc, ctx, formaNum, fFirst, fLast, regColor) {
+  var marksLyr = null;
+  try { marksLyr = doc.layers.getByName("Printing & Color Marks"); } catch (eM) { return; }
+  var wasLocked = marksLyr.locked;
+  marksLyr.locked = false;
+
+  try {
+    var d = ctx.markOffsetPt || 11.34;
+    var infoText = "";
+    var cleanJob = _formaTrimStr(ctx.jobName);
+    var cleanInfo = _formaTrimStr(ctx.pressInfo);
+    if (cleanJob && cleanInfo) infoText = cleanJob + " · Pgs " + fFirst + "-" + fLast + " · " + cleanInfo;
+    else if (cleanInfo) infoText = "Pgs " + fFirst + "-" + fLast + " · " + cleanInfo;
+    else if (cleanJob) infoText = cleanJob + " · Pgs " + fFirst + "-" + fLast;
+
+    var sides = [
+      { tag: "A", box: ctx.sheetA, lbl: "Label_Forma_A", info: "Info_Forma_A", txt: "Forma " + formaNum + "A" },
+      { tag: "B", box: ctx.sheetB, lbl: "Label_Forma_B", info: "Info_Forma_B", txt: "Forma " + formaNum + "B" }
+    ];
+
+    for (var s = 0; s < sides.length; s++) {
+      var sd = sides[s];
+      // Remove any previous live OR outlined label/info from Forma N-1
+      _formaRemoveNamedItem(marksLyr, sd.lbl);
+      _formaRemoveNamedItem(marksLyr, sd.lbl + "_OUT");
+      _formaRemoveNamedItem(marksLyr, sd.info);
+      _formaRemoveNamedItem(marksLyr, sd.info + "_OUT");
+
+      if (!sd.box) continue;
+      var stripTopY = (sd.box.y - sd.box.h) - d;
+      if (ctx.formaLabel !== false) {
+        _formaPlaceBottomFormaLabel(marksLyr, sd.lbl, sd.txt, sd.box.x + sd.box.w, stripTopY, regColor);
+      }
+      if (infoText) {
+        _formaPlaceBottomNoteText(marksLyr, sd.info, infoText, sd.box.x, sd.box.w, stripTopY, regColor);
+      }
+    }
+  } finally {
+    marksLyr.locked = wasLocked;
+  }
+}
+
+function _formaOutlineSheetTextLabels(doc) {
+  var marksLyr = null;
+  try { marksLyr = doc.layers.getByName("Printing & Color Marks"); } catch (eM) { return; }
+  var wasLocked = marksLyr.locked;
+  marksLyr.locked = false;
+  try {
+    var pairs = [
+      ["Label_Forma_A", "Label_Forma_A_OUT"],
+      ["Label_Forma_B", "Label_Forma_B_OUT"],
+      ["Info_Forma_A", "Info_Forma_A_OUT"],
+      ["Info_Forma_B", "Info_Forma_B_OUT"]
+    ];
+    for (var i = 0; i < pairs.length; i++) {
+      try {
+        var tf = marksLyr.textFrames.getByName(pairs[i][0]);
+        if (tf) _formaOutlineTextFrame(tf, pairs[i][1]);
+      } catch (e1) {}
+    }
+    // Catch any stray remaining text frame on Marks layer
+    _formaOutlineAllTextInLayer(marksLyr);
+  } finally {
+    marksLyr.locked = wasLocked;
+  }
+}
+
+/* Recursively collect items intersecting srcAb across all visible layers AND nested sublayers!
+ * Uses strict 0.5 pt interior margin so touching artboards never bleed onto neighbor pages.
+ * Temporarily unlocks locked layers/items and records them so source doc is left 100% unchanged. */
+function _formaCollectAiLayerRecursive(lyr, srcAb, outItems, restoreLocks) {
+  if (!lyr || !lyr.visible || lyr.template) return;
+  if (lyr.name === "ARTIS_MARGINS" || lyr.name === "ARTIS_MARKS" || lyr.name === "ARTIS_PROOF" || lyr.name === "Page Numbers") return;
+
+  if (lyr.locked) {
+    try {
+      lyr.locked = false;
+      restoreLocks.push(lyr);
+    } catch (eUL) {}
+  }
+
+  // Bottom-to-top stacking order: direct pageItems (bottom->top), then sublayers (bottom->top, sitting above)
+  for (var p = lyr.pageItems.length - 1; p >= 0; p--) {
+    var it = lyr.pageItems[p];
+    try {
+      if (!it || it.guides || it.hidden) continue;
+      var b = it.geometricBounds;
+      if (b[2] > srcAb[0] + 0.5 && b[0] < srcAb[2] - 0.5 && b[1] > srcAb[3] + 0.5 && b[3] < srcAb[1] - 0.5) {
+        if (it.locked) {
+          it.locked = false;
+          restoreLocks.push(it);
+        }
+        outItems.push(it);
+      }
+    } catch (eChk) {}
+  }
+
+  if (lyr.layers && lyr.layers.length > 0) {
+    for (var sl = lyr.layers.length - 1; sl >= 0; sl--) {
+      _formaCollectAiLayerRecursive(lyr.layers[sl], srcAb, outItems, restoreLocks);
+    }
+  }
+}
+
+function _formaCopyAiArtboardToSlot(srcDoc, pageNum, targetDoc, targetLayer, abRect, rotAngle) {
   var srcIdx = pageNum - 1;
   if (srcIdx < 0 || srcIdx >= srcDoc.artboards.length) return false;
   var srcAb = srcDoc.artboards[srcIdx].artboardRect;
-  var grp = targetLayer.groupItems.add();
-  var copied = 0;
+  var restoreLocks = [];
+  var itemsToCopy = [];
 
-  for (var l = srcDoc.layers.length - 1; l >= 0; l--) {
-    var lyr = srcDoc.layers[l];
-    if (!lyr || !lyr.visible || lyr.locked) continue;
-    if (lyr.name === "ARTIS_MARGINS" || lyr.name === "ARTIS_MARKS" || lyr.name === "ARTIS_PROOF") continue;
-    for (var p = lyr.pageItems.length - 1; p >= 0; p--) {
-      var it = lyr.pageItems[p];
+  try {
+    for (var l = srcDoc.layers.length - 1; l >= 0; l--) {
+      _formaCollectAiLayerRecursive(srcDoc.layers[l], srcAb, itemsToCopy, restoreLocks);
+    }
+    if (itemsToCopy.length === 0) return false;
+
+    app.activeDocument = targetDoc;
+    targetDoc.activeLayer = targetLayer;
+    var grp = targetLayer.groupItems.add();
+    var copied = 0;
+    var shiftMeasured = false;
+    var shiftX = 0;
+    var shiftY = 0;
+
+    // Duplicate onto targetLayer FIRST (Illustrator throws 'MRAP' if duplicating directly into a GroupItem across docs!),
+    // measure exact Illustrator cross-document canvas offset (shiftX, shiftY) from first duplicated item,
+    // then move into grp in exact bottom-to-top visual stacking order!
+    for (var i = 0; i < itemsToCopy.length; i++) {
       try {
-        if (it.guides || it.hidden || it.locked) continue;
-        var b = it.geometricBounds;
-        if (b[2] >= srcAb[0] && b[0] <= srcAb[2] && b[1] >= srcAb[3] && b[3] <= srcAb[1]) {
-          it.duplicate(grp, ElementPlacement.PLACEATBEGINNING);
-          copied++;
+        var srcBounds = !shiftMeasured ? itemsToCopy[i].geometricBounds : null;
+        var dup = itemsToCopy[i].duplicate(targetLayer, ElementPlacement.PLACEATBEGINNING);
+        if (!shiftMeasured && srcBounds) {
+          var dupBounds = dup.geometricBounds;
+          shiftX = dupBounds[0] - srcBounds[0];
+          shiftY = dupBounds[1] - srcBounds[1];
+          shiftMeasured = true;
         }
+        dup.move(grp, ElementPlacement.PLACEATBEGINNING);
+        copied++;
       } catch (eDup) {}
     }
-  }
-  if (copied === 0) {
-    grp.remove();
-    return false;
-  }
 
-  var clipRect = grp.pathItems.rectangle(srcAb[1], srcAb[0], srcAb[2] - srcAb[0], srcAb[1] - srcAb[3]);
-  clipRect.filled = false;
-  clipRect.stroked = false;
-  clipRect.clipping = true;
-  clipRect.move(grp, ElementPlacement.PLACEATBEGINNING);
-  grp.clipped = true;
+    if (copied === 0) {
+      grp.remove();
+      return false;
+    }
 
-  if (rotAngle !== 0) {
-    grp.rotate(rotAngle, true, true, true, true, Transformation.CENTER);
+    // Place trim clipping path at exact shifted srcAb coordinates so 0.00 pt offset ever occurs!
+    var clipRect = grp.pathItems.rectangle(
+      srcAb[1] + shiftY,
+      srcAb[0] + shiftX,
+      srcAb[2] - srcAb[0],
+      srcAb[1] - srcAb[3]
+    );
+    clipRect.filled = false;
+    clipRect.stroked = false;
+    clipRect.clipping = true;
+    clipRect.move(grp, ElementPlacement.PLACEATBEGINNING);
+    grp.clipped = true;
+
+    if (rotAngle !== 0) {
+      grp.rotate(rotAngle, true, true, true, true, Transformation.CENTER);
+    }
+    // Always position from clipRect.geometricBounds center -> abRect center (zero bleed/overflow drift!)
+    var cb = clipRect.geometricBounds;
+    var abCx = (abRect[0] + abRect[2]) * 0.5;
+    var abCy = (abRect[1] + abRect[3]) * 0.5;
+    var cbCx = (cb[0] + cb[2]) * 0.5;
+    var cbCy = (cb[1] + cb[3]) * 0.5;
+    grp.translate(abCx - cbCx, abCy - cbCy);
+    return true;
+  } finally {
+    // Always restore every source document lock so master .ai is 100% untouched!
+    for (var r = restoreLocks.length - 1; r >= 0; r--) {
+      try { restoreLocks[r].locked = true; } catch (eRelock) {}
+    }
   }
-  var cb = clipRect.geometricBounds;
-  var abCx = (abRect[0] + abRect[2]) * 0.5;
-  var abCy = (abRect[1] + abRect[3]) * 0.5;
-  var cbCx = (cb[0] + cb[2]) * 0.5;
-  var cbCy = (cb[1] + cb[3]) * 0.5;
-  grp.translate(abCx - cbCx, abCy - cbCy);
-  return true;
 }
 
 function Artis_Forma_preparePlacement(opts) {
   try {
     var o = opts || {};
-    var templateDoc = o.templateDocName ? _formaFindDocByName(o.templateDocName) : _requireDoc();
-    if (!templateDoc) return _err("No Forma Setup document is open. Click '1. Create Artboards' first.");
-
-    var abCount = templateDoc.artboards.length;
-    if (abCount !== 4 && abCount !== 8 && abCount !== 16) {
-      return _err("Active document has " + abCount + " artboard(s). Step 2 requires a 4, 8 (2x2), or 16 (2x4) Forma Setup document.");
+    var templateDoc = o.templateDocName ? _formaFindDocByName(o.templateDocName) : null;
+    if (!templateDoc && app.documents.length > 0 && _formaIsTemplateDoc(app.activeDocument)) {
+      templateDoc = app.activeDocument;
+    }
+    if (!templateDoc) {
+      // Search all open docs for a valid Forma Setup template
+      for (var d = 0; d < app.documents.length; d++) {
+        if (_formaIsTemplateDoc(app.documents[d])) {
+          templateDoc = app.documents[d];
+          break;
+        }
+      }
+    }
+    if (!templateDoc || !_formaIsTemplateDoc(templateDoc)) {
+      return _err("No Forma Setup template is open. Click '1. Setup Artboards' first (your source .ai file was safely protected).");
     }
 
+    var abCount = templateDoc.artboards.length;
     app.activeDocument = templateDoc;
 
-    // Remove Page Numbers guide layer cleanly if requested
     if (o.removePageNumbers !== false) {
       try {
         var guideLyr = templateDoc.layers.getByName("Page Numbers");
@@ -625,7 +1580,6 @@ function Artis_Forma_preparePlacement(opts) {
     pdfLayer.locked = false;
     templateDoc.activeLayer = pdfLayer;
 
-    // Ensure output folder exists when saving files
     var saveFormat = o.saveFormat || "ai";
     var saveDirPath = o.saveFolder || "";
     if (saveFormat !== "open") {
@@ -646,17 +1600,23 @@ function Artis_Forma_preparePlacement(opts) {
       jobName: o.jobName || "Forma",
       layoutTag: (abCount === 8) ? "2x2" : ((abCount === 4) ? "1x2" : "2x4"),
       pagesPerForma: abCount,
-      embedPdf: (o.embedPdf !== false),
+      unlinkAssets: (o.unlinkAssets !== false),
+      outlineFonts: (o.outlineFonts !== false),
+      expandAppearance: (o.expandAppearance !== false),
+      rgbMode: o.rgbMode || "output_only",
       colorMode: (o.colorOpts && o.colorOpts.mode) ? o.colorOpts.mode : "cmyk",
       marksInk: (o.marks && o.marks.marksInk) ? o.marks.marksInk : "auto",
+      formaLabel: (o.marks && o.marks.formaLabel !== false),
       colorBoxes: (o.marks && o.marks.colorBoxes !== false),
-      colorPos: (o.marks && o.marks.colorPos) ? o.marks.colorPos : "bottom_left",
+      colorPos: (o.marks && o.marks.colorPos) ? o.marks.colorPos : "4corners",
+      markOffsetPt: (o.marks && typeof o.marks.markOffsetPt === "number") ? o.marks.markOffsetPt : 11.34,
       channels: (o.colorOpts && o.colorOpts.channels) ? o.colorOpts.channels : null,
-      pressInfo: (o.marks && o.marks.pressInfo) ? String(o.marks.pressInfo).replace(/^\s+|\s+$/g, "") : "",
+      pressInfo: (o.marks && o.marks.pressInfo) ? _formaTrimStr(o.marks.pressInfo) : "",
       sheetA: (o.plan && o.plan.sheetA) ? o.plan.sheetA : null,
       sheetB: (o.plan && o.plan.sheetB) ? o.plan.sheetB : null,
       totalPlaced: 0,
-      savedFiles: []
+      savedFiles: [],
+      warnings: []
     };
 
     return _ok("Prepared template (" + abCount + " slots).", [], {
@@ -690,36 +1650,13 @@ function Artis_Forma_runSingleForma(opts) {
     doc.activeLayer = pdfLayer;
     _formaClearLayer(pdfLayer);
 
-    // Update Forma X-A / Forma X-B labels + Press Info line
     var regColor = _formaResolveMarksColor(doc, ctx.colorMode, ctx.marksInk, ctx.channels);
     var basePage = startPage - 1 + (formaNum - 1) * ctx.pagesPerForma;
     var fFirst = basePage + 1;
     var fLast = Math.min(endPage, basePage + ctx.pagesPerForma);
 
-    try { _formaUpdateHorizontalLabel(doc.pageItems.getByName("Label_Forma_A"), "Forma " + formaNum + "-A", regColor); } catch (eLA) {}
-    try { _formaUpdateHorizontalLabel(doc.pageItems.getByName("Label_Forma_B"), "Forma " + formaNum + "-B", regColor); } catch (eLB) {}
-
-    var infoLine = ctx.jobName + " · Pgs " + fFirst + "-" + fLast + (ctx.pressInfo ? (" · " + ctx.pressInfo) : "");
-    var ensureInfo = function (infoName, lblName) {
-      try {
-        _formaUpdateInfoLabel(doc.pageItems.getByName(infoName), infoLine, regColor);
-      } catch (eMissing) {
-        if (ctx.pressInfo) {
-          try {
-            var baseLbl = doc.pageItems.getByName(lblName);
-            var mLayer = baseLbl.layer || doc.layers.getByName("Printing & Color Marks");
-            var ntf = mLayer.textFrames.add();
-            ntf.name = infoName;
-            ntf.contents = infoLine;
-            _formaApplySafeTextStyle(ntf, 7, regColor, false);
-            ntf.left = (baseLbl.left + baseLbl.width * 0.5) - (ntf.width * 0.5);
-            ntf.top = baseLbl.top - 12;
-          } catch (eAdd) {}
-        }
-      }
-    };
-    ensureInfo("Info_Forma_A", "Label_Forma_A");
-    ensureInfo("Info_Forma_B", "Label_Forma_B");
+    // Refresh clean editable Forma XA / XB & Press Notes for this Forma
+    _formaRefreshSheetTextLabels(doc, ctx, formaNum, fFirst, fLast, regColor);
 
     app.userInteractionLevel = UserInteractionLevel.DONTDISPLAYALERTS;
     var placedThisForma = 0;
@@ -735,7 +1672,7 @@ function Artis_Forma_runSingleForma(opts) {
         if (abAi.name.indexOf("[R-90]") !== -1) rotAi = -90;
         else if (abAi.name.indexOf("[R90]") !== -1) rotAi = 90;
         else if (abAi.name.indexOf("[R180]") !== -1) rotAi = 180;
-        if (_formaCopyAiArtboardToSlot(srcDoc, targetPgAi, pdfLayer, abAi.artboardRect, rotAi)) {
+        if (_formaCopyAiArtboardToSlot(srcDoc, targetPgAi, doc, pdfLayer, abAi.artboardRect, rotAi)) {
           placedThisForma++;
         }
       }
@@ -781,21 +1718,35 @@ function Artis_Forma_runSingleForma(opts) {
         placedItem.top = abRect[1] - (abH - placedItem.height) * 0.5;
         placedThisForma++;
       }
+    }
 
-      // Embed when checked OR when 1-Color Grayscale is active (required to recolor PDF contents to K-only)
-      if (ctx.embedPdf || ctx.colorMode === "k1") {
-        for (var ei = pdfLayer.placedItems.length - 1; ei >= 0; ei--) {
-          try { pdfLayer.placedItems[ei].embed(); } catch (eEmb) {}
-        }
+    /* ----------------------------------------------------------------------
+     * PRESS-READY PRE-SAVE PIPELINE (Exact Safe Order!)
+     *   1. Unlink / Embed ALL PlacedItems
+     *   2. Expand Appearance (expandStyle at 300 PPI) FIRST (preserves text multi-strokes/warps!)
+     *   3. Outline ALL Live TextFrames SECOND (recursively inside all groups)
+     *   4. Color Pass THIRD (1C Grayscale OR RGB->CMYK w/ K100 Overprint Black Text)
+     *   5. Auto Color Boxes update (when Auto mode)
+     *   6. Outline Forma Labels & Press Notes LAST before saveAs
+     * -------------------------------------------------------------------- */
+    if (placedThisForma > 0) {
+      if (ctx.unlinkAssets || ctx.colorMode === "k1") {
+        _formaEmbedAllInLayer(pdfLayer);
+      }
+      if (ctx.expandAppearance) {
+        _formaExpandAppearanceOnLayer(doc, pdfLayer);
+      }
+      if (ctx.outlineFonts) {
+        _formaOutlineAllTextInLayer(pdfLayer);
+      }
+      if (ctx.colorMode === "k1") {
+        _formaConvertLayerToGrayscale(doc, pdfLayer);
+      } else if (ctx.rgbMode !== "off") {
+        _formaConvertLayerRgbToCmyk(doc, pdfLayer);
       }
     }
 
-    // 1-Color Grayscale Auto-Conversion on this Forma copy (master source untouched!)
-    if (ctx.colorMode === "k1" && placedThisForma > 0) {
-      _formaConvertLayerToGrayscale(doc, pdfLayer);
-    }
-
-    // Auto-Color Mode: detect actual active CMYK plates on this Forma & update ColorBoxes_A/B
+    // Auto Color Plate Boxes update (scans actual CMYK inks on this Forma)
     if (ctx.colorMode === "auto" && ctx.colorBoxes && placedThisForma > 0 && ctx.sheetA && ctx.sheetB) {
       try {
         var scanRect = [
@@ -817,9 +1768,29 @@ function Artis_Forma_runSingleForma(opts) {
           if (!autoItems.length) autoItems = _formaBuildSelectedColorItems("cmyk", null);
         }
         var marksLyr = doc.layers.getByName("Printing & Color Marks");
-        _formaDrawColorBoxesForSheet(marksLyr, "ColorBoxes_A", ctx.sheetA, ctx.colorPos, regColor, autoItems);
-        _formaDrawColorBoxesForSheet(marksLyr, "ColorBoxes_B", ctx.sheetB, ctx.colorPos, regColor, autoItems);
+        _formaDrawColorBoxesForSheet(marksLyr, "ColorBoxes_A", ctx.sheetA, ctx.colorPos, ctx.markOffsetPt, regColor, autoItems);
+        _formaDrawColorBoxesForSheet(marksLyr, "ColorBoxes_B", ctx.sheetB, ctx.colorPos, ctx.markOffsetPt, regColor, autoItems);
       } catch (eAutoCol) {}
+    }
+
+    // Outline Forma XA / XB & Press Notes right before saving so ZERO live text exists anywhere!
+    if (ctx.outlineFonts) {
+      _formaOutlineSheetTextLabels(doc);
+    }
+
+    // Zero-Tolerance Final Verification Gate before saving!
+    var remainingLinks = doc.placedItems.length;
+    var remainingLiveText = doc.textFrames.length;
+    var formaWarnings = [];
+    if (ctx.unlinkAssets && remainingLinks > 0) {
+      var wL = "Forma " + formaNum + ": " + remainingLinks + " link(s) could not be embedded (check missing links!).";
+      formaWarnings.push(wL);
+      ctx.warnings.push(wL);
+    }
+    if (ctx.outlineFonts && remainingLiveText > 0) {
+      var wT = "Forma " + formaNum + ": " + remainingLiveText + " text frame(s) remained live.";
+      formaWarnings.push(wT);
+      ctx.warnings.push(wT);
     }
 
     ctx.totalPlaced += placedThisForma;
@@ -835,6 +1806,8 @@ function Artis_Forma_runSingleForma(opts) {
       var aiFile = new File(ctx.saveFolder + "/" + baseName + ".ai");
       var aiOpts = new IllustratorSaveOptions();
       aiOpts.embedICCProfile = true;
+      aiOpts.pdfCompatible = true;
+      aiOpts.compressed = true;
       doc.saveAs(aiFile, aiOpts);
       savedPath = aiFile.fsName;
       ctx.savedFiles.push(savedPath);
@@ -855,8 +1828,14 @@ function Artis_Forma_runSingleForma(opts) {
 
     return _ok(
       "Forma " + formaNum + "/" + totalFormas + " (" + placedThisForma + " pages).",
-      [],
-      { formaNum: formaNum, placed: placedThisForma, savedPath: savedPath }
+      formaWarnings,
+      {
+        formaNum: formaNum,
+        placed: placedThisForma,
+        savedPath: savedPath,
+        remainingLinks: remainingLinks,
+        remainingLiveText: remainingLiveText
+      }
     );
   } catch (e) {
     return _err("Forma placement error: " + e.message);
@@ -878,6 +1857,7 @@ function Artis_Forma_finishPlacement(token, cancelled) {
     var totalPlaced = ctx.totalPlaced;
     var savedCount = ctx.savedFiles.length;
     var saveFolder = ctx.saveFolder;
+    var warns = ctx.warnings || [];
     delete _artisFormaRun[token];
 
     if (doc) {
@@ -889,12 +1869,13 @@ function Artis_Forma_finishPlacement(token, cancelled) {
     }
 
     if (cancelled) {
-      return _ok("Cancelled after " + totalPlaced + " page(s).", [], { folder: saveFolder });
+      return _ok("Cancelled after " + totalPlaced + " page(s).", warns, { folder: saveFolder });
     }
+    var verifiedTag = (warns.length === 0) ? " — 0 links, 0 live fonts." : "";
     var msg = (ctx.saveFormat === "open")
-      ? ("Placed " + totalPlaced + " page(s) onto Forma template.")
-      : ("Saved " + savedCount + " Forma file(s) (" + totalPlaced + " pages).");
-    return _ok(msg, [], { folder: saveFolder, savedCount: savedCount, totalPlaced: totalPlaced });
+      ? ("Placed " + totalPlaced + " page(s) onto Forma template" + verifiedTag)
+      : ("Saved " + savedCount + " press-ready Forma file(s) (" + totalPlaced + " pages)" + verifiedTag);
+    return _ok(msg, warns, { folder: saveFolder, savedCount: savedCount, totalPlaced: totalPlaced });
   } catch (e) {
     return _ok("Forma session finished.");
   }

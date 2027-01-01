@@ -391,6 +391,15 @@ test("Book CTP Maker layouts (2x2 8p, 2x4 16p, 1x2 4p) LTR/RTL backup pairs & sp
   assert.strictEqual(p8.landscapeSlots, true);
   assert(Math.abs(p8.abW - 8.5 * 72) < 0.2 && Math.abs(p8.abH - 5.5 * 72) < 0.2, "2x2 artboards must be landscape");
   assert.strictEqual(p8.totalFormas, 4);
+
+  // Verify unified markOffsetPt + 4-corner A<->B collision auto-clearance
+  var pWideOff = MathEngine.buildBookCtpPlan({
+    layout: "2x4", trimWMm: 140, trimHMm: 216, totalSourcePages: 16,
+    markOffsetMm: 18, colorPos: "4corners", sheetGapMm: 20
+  });
+  assert(pWideOff.markOffsetPt > 50, "markOffsetPt should reflect 18mm");
+  assert.strictEqual(pWideOff.sheetGapAutoExpanded, true, "Tight A<->B gap must auto-expand for 4-corner marks");
+  assert(pWideOff.sheetGapPt >= 2 * (pWideOff.markOffsetPt + 11) + 18 - 0.2, "Sheet A right marks must not touch Sheet B left marks");
 });
 
 console.log("\nALL " + passed + " FORMA MATH TESTS PASSED.");

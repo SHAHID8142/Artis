@@ -598,10 +598,15 @@ function _caConvertInPhotoshop(payload) {
  * PUBLIC API (Artis_CmykAssets_*)
  * ========================================================================== */
 
-function Artis_CmykAssets_listPaths() {
+function Artis_CmykAssets_listPaths(docName) {
   try {
     if (app.documents.length === 0) return _err("Open a document first.");
     var doc = app.activeDocument;
+    if (docName) {
+      for (var d = 0; d < app.documents.length; d++) {
+        if (app.documents[d].name === docName) { doc = app.documents[d]; break; }
+      }
+    }
     var paths = [];
     var seen = {};
     var placed = doc.placedItems;
@@ -623,10 +628,23 @@ function Artis_CmykAssets_listPaths() {
   }
 }
 
-function Artis_CmykAssets_prepare(preScanned) {
+function Artis_CmykAssets_prepare(preScanned, opts) {
   try {
     if (app.documents.length === 0) return _err("Open a document first.");
+    var o = opts || {};
     var doc = app.activeDocument;
+    if (o.docName) {
+      var foundDoc = null;
+      for (var di = 0; di < app.documents.length; di++) {
+        if (app.documents[di].name === o.docName) { foundDoc = app.documents[di]; break; }
+      }
+      if (foundDoc) {
+        doc = foundDoc;
+        app.activeDocument = doc;
+      }
+    }
+    var skipRgbBackup = !!o.skipRgbBackup;
+    var skipEmbeddedCmykPrompt = !!o.skipEmbeddedCmykPrompt;
     var preMap = preScanned || {};
 
     var state = {
@@ -675,7 +693,7 @@ function Artis_CmykAssets_prepare(preScanned) {
     var needsPhotoshop = (state.queue.length > 0);
 
     // If 0 RGB images remain, offer to extract & link already-CMYK embedded images cleanly!
-    if (state.queue.length === 0 && state.embeddedCmykQueue.length > 0) {
+    if (state.queue.length === 0 && state.embeddedCmykQueue.length > 0 && !skipEmbeddedCmykPrompt) {
       if (_caConfirmExtractEmbeddedCmyk(state.embeddedCmykQueue.length)) {
         state.queue = state.embeddedCmykQueue;
         state.stats.alreadyCmyk = Math.max(0, state.stats.alreadyCmyk - state.embeddedCmykQueue.length);
@@ -728,7 +746,7 @@ function Artis_CmykAssets_prepare(preScanned) {
         return _err("Could not create folder: " + outFolder.fsName);
       }
     }
-    rgbFolder = new Folder(baseFolder.fsName + "/RGB Assets");
+    rgbFolder = skipRgbBackup ? null : new Folder(baseFolder.fsName + "/RGB Assets");
 
     // Capture source RGB profile BEFORE switching document mode to CMYK
     var targetRgbProfile = _caGetWorkingProfile(doc, DocumentColorSpace.RGB);
@@ -762,6 +780,7 @@ function Artis_CmykAssets_prepare(preScanned) {
       doc: doc,
       outFolder: outFolder,
       rgbFolder: rgbFolder,
+      skipRgbBackup: skipRgbBackup,
       targetRgbProfile: targetRgbProfile,
       targetCmykProfile: targetCmykProfile,
       queue: state.queue,
@@ -867,14 +886,15 @@ function Artis_CmykAssets_processOne(index) {
       var rItem = task.item;
       var effectivePPI = _getRasterItemPPI(job.doc, rItem);
       paths = _caReserveUniquePaths(job.outFolder, task.baseName, job.usedOutNames, false);
-      if (job.rgbFolder && !job.rgbFolder.exists) {
-        try { job.rgbFolder.create(); } catch (eRgbMk) {}
+      var rgbDir = (job.skipRgbBackup || !job.rgbFolder) ? Folder.temp : job.rgbFolder;
+      if (rgbDir && !rgbDir.exists) {
+        try { rgbDir.create(); } catch (eRgbMk) {}
       }
       var rgbStem = paths.base.replace(/_CMYK(_\d+)?$/i, "$1");
-      var rgbPng = new File(job.rgbFolder.fsName + "/" + rgbStem + ".png");
+      var rgbPng = new File(rgbDir.fsName + "/" + rgbStem + ".png");
       var nRgb = 2;
       while (rgbPng.exists || job.usedRgbNames[rgbPng.name.toLowerCase()]) {
-        rgbPng = new File(job.rgbFolder.fsName + "/" + rgbStem + "_" + nRgb + ".png");
+        rgbPng = new File(rgbDir.fsName + "/" + rgbStem + "_" + nRgb + ".png");
         nRgb++;
       }
       job.usedRgbNames[rgbPng.name.toLowerCase()] = true;
@@ -960,10 +980,12 @@ function Artis_CmykAssets_processOne(index) {
     }
 
     if (task.kind === "linked") {
-      var backupStem = paths.base.replace(/_CMYK(_\d+)?$/i, "$1");
-      var savedBackup = _caBackupRawFile(new File(task.srcPath), job.rgbFolder, backupStem, job.usedRgbNames);
-      if (savedBackup) job.stats.rgbBackedUp++;
-      else job.warnings.push("Could not back up raw RGB copy for: " + task.label);
+      if (!job.skipRgbBackup && job.rgbFolder) {
+        var backupStem = paths.base.replace(/_CMYK(_\d+)?$/i, "$1");
+        var savedBackup = _caBackupRawFile(new File(task.srcPath), job.rgbFolder, backupStem, job.usedRgbNames);
+        if (savedBackup) job.stats.rgbBackedUp++;
+        else job.warnings.push("Could not back up raw RGB copy for: " + task.label);
+      }
 
       for (var r = 0; r < task.refs.length; r++) {
         var pItem = task.refs[r];
@@ -997,9 +1019,11 @@ function Artis_CmykAssets_processOne(index) {
         try { parent.clipped = true; } catch (ecl) {}
       }
       oldItem.remove();
-      // Keep embedded raw RGB backup permanently in RGB Assets!
-      if (tmpPng && tmpPng.exists) job.stats.rgbBackedUp++;
-      tmpPng = null;
+      // Keep embedded raw RGB backup permanently in RGB Assets when backup is enabled!
+      if (!job.skipRgbBackup && tmpPng && tmpPng.exists) {
+        job.stats.rgbBackedUp++;
+        tmpPng = null;
+      }
       job.stats.embeddedConverted++;
     }
 

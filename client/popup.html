@@ -842,10 +842,19 @@
         </div>
       </section>
 
-      <!-- 5. FORMA SETTING (BOOK CTP MAKER — CLEAN 2-STEP WORKFLOW) -->
+      <!-- 5. FORMA SETTING (PRO BOOK CTP MAKER — PRE-PLATE CHECK + PRESS-READY OUTPUT) -->
       <section class="tab-panel" id="panel-forma" role="tabpanel" aria-labelledby="tab-forma" data-feature="formaImposition" hidden>
+        <!-- TOP COMPACT PRE-PLATE CHECK BAR -->
+        <div class="tool-group forma-check-bar" data-group-label="Pre-Plate Check">
+          <button type="button" class="btn btn-outline btn-tabs-mini" id="btn-forma-check" data-tip="Scan open .ai file for missing links, multi-color text, white overprint, RGB, >300% ink &amp; low PPI">Check</button>
+          <div class="forma-check-chips" id="forma-check-chips">
+            <span class="swatch-tag">Switch to Active .ai or pick PDF to check</span>
+          </div>
+          <button type="button" class="btn btn-outline btn-tabs-mini" id="btn-forma-fix-safe" hidden data-tip="Auto-fix safe issues (Multi-Color Text → K100 Overprint, White Overprint Off, RGB Vectors → CMYK, Hairlines)">Fix Safe</button>
+        </div>
+
         <div class="forma-ctp-grid">
-          <!-- LEFT COLUMN: Clean Setup & Marks Controls -->
+          <!-- LEFT COLUMN: Clean Setup, Spacing & Mark Controls -->
           <div class="forma-left-col">
             <div class="tool-group forma-sec-grid" data-group-label="Layout &amp; Source">
               <div class="forma-row">
@@ -859,24 +868,27 @@
                   <button type="button" class="btn tabs-align-btn crn-scale-btn" data-ctp-dir="rtl" aria-pressed="false" data-tip="Right-to-Left (Arabic / Urdu)">RTL</button>
                 </div>
               </div>
-              <div class="forma-row">
+              <div class="forma-row forma-src-row">
                 <div class="tabs-align-seg" role="group" aria-label="Source type">
-                  <button type="button" class="btn tabs-align-btn crn-scale-btn" data-ctp-src="pdf" aria-pressed="true">PDF File</button>
-                  <button type="button" class="btn tabs-align-btn crn-scale-btn" data-ctp-src="ai" aria-pressed="false">Active .ai</button>
+                  <button type="button" class="btn tabs-align-btn crn-scale-btn" data-ctp-src="ai" aria-pressed="true">Active .ai</button>
+                  <button type="button" class="btn tabs-align-btn crn-scale-btn" data-ctp-src="pdf" aria-pressed="false">PDF File</button>
                 </div>
+                <select class="select forma-ai-select" id="forma-ai-doc" aria-label="Open .ai document" data-tip="Choose which open Illustrator document to impose"><option value="">Open .ai…</option></select>
                 <input type="file" id="forma-pdf-file" accept=".pdf,.eps" hidden />
-                <button type="button" class="btn btn-outline" id="btn-forma-inspect" data-tip="Pick PDF or read page size &amp; count from active document">Pick PDF</button>
-                <span class="swatch-tag forma-src-badge" id="forma-src-badge">Pick PDF or read active .ai</span>
+                <button type="button" class="btn btn-outline" id="btn-forma-inspect" data-tip="Refresh open .ai documents or pick a PDF file">Read Doc</button>
+              </div>
+              <div class="forma-row">
+                <span class="swatch-tag forma-src-badge" id="forma-src-badge">Click Read Doc to load open .ai or switch to PDF</span>
               </div>
             </div>
 
             <div class="tool-group forma-sec-grid" data-group-label="Page Size &amp; Range">
               <div class="forma-row">
-                <label class="num-field-inline is-wide" data-tip="Single page width (auto-adopted from PDF/.ai)">
+                <label class="num-field-inline is-wide" data-tip="Single page width (auto-adopted from .ai / PDF)">
                   <span class="num-field-inline-label">W</span>
                   <input class="input input-num-xs" id="forma-trim-w" type="number" value="5.5" min="0.5" step="any" aria-label="Page Width" />
                 </label>
-                <label class="num-field-inline is-wide" data-tip="Single page height (auto-adopted from PDF/.ai)">
+                <label class="num-field-inline is-wide" data-tip="Single page height (auto-adopted from .ai / PDF)">
                   <span class="num-field-inline-label">H</span>
                   <input class="input input-num-xs" id="forma-trim-h" type="number" value="8.5" min="0.5" step="any" aria-label="Page Height" />
                 </label>
@@ -884,7 +896,7 @@
                   <option value="in" selected>in</option>
                   <option value="mm">mm</option>
                 </select>
-                <label class="num-field-inline" data-tip="Total pages (auto-adopted from PDF/.ai)">
+                <label class="num-field-inline" data-tip="Total pages (auto-adopted from .ai / PDF)">
                   <span class="num-field-inline-label">Pgs</span>
                   <input class="input input-num-xs" id="forma-page-count" type="number" value="16" min="1" step="1" aria-label="Total Pages" />
                 </label>
@@ -898,16 +910,16 @@
                   <span class="num-field-inline-label">To</span>
                   <input class="input input-num-xs" id="forma-end-page" type="number" value="16" min="1" step="1" aria-label="End Page" />
                 </label>
-                <label class="num-field-inline forma-job-wrap" data-tip="Output filename prefix (e.g. Inner -> Inner_Forma_1_2x4.ai)">
+                <label class="num-field-inline forma-job-wrap" data-tip="Output filename prefix (e.g. Book -> Book_Forma_1_2x4.ai)">
                   <span class="num-field-inline-label">Job</span>
                   <input class="input input-xs forma-job-input" id="forma-job-name" type="text" placeholder="Forma" aria-label="Job name prefix" />
                 </label>
               </div>
             </div>
 
-            <div class="tool-group forma-sec-grid" data-group-label="Spacing (0 = Flush Artboards)">
-              <div class="forma-space-4">
-                <label class="num-field-inline" data-tip="Gap between facing spine artboards">
+            <div class="tool-group forma-sec-grid" data-group-label="Spacing &amp; Mark Distance">
+              <div class="forma-space-3">
+                <label class="num-field-inline" data-tip="Gap between facing spine artboards (0 = flush)">
                   <span class="num-field-inline-label">Spine</span>
                   <input class="input input-num-xs" id="forma-gap-spine" type="number" value="0" min="0" step="any" aria-label="Spine Gap" />
                 </label>
@@ -919,8 +931,14 @@
                   <span class="num-field-inline-label">Row</span>
                   <input class="input input-num-xs" id="forma-gap-row" type="number" value="0" min="0" step="any" aria-label="Row Gap" />
                 </label>
-                <label class="num-field-inline" data-tip="Gap between Forma A &amp; Forma B sheets (default 1.32 in / 95 pt)">
-                  <span class="num-field-inline-label">A↔B</span>
+              </div>
+              <div class="forma-space-2">
+                <label class="num-field-inline" data-tip="Distance from artwork edge to ALL marks, color boxes &amp; bottom text (except Center +)">
+                  <span class="num-field-inline-label">Mark Dist</span>
+                  <input class="input input-num-xs" id="forma-mark-dist" type="number" value="0.16" min="0.03" step="any" aria-label="Mark Distance" />
+                </label>
+                <label class="num-field-inline" data-tip="Gap between Forma A &amp; Forma B sheets (auto-expands if Mark Dist is wide)">
+                  <span class="num-field-inline-label">A↔B Gap</span>
                   <input class="input input-num-xs" id="forma-gap-sheet" type="number" value="1.32" min="0.2" step="any" aria-label="Sheet A-B Gap" />
                 </label>
               </div>
@@ -930,8 +948,8 @@
               <div class="forma-row">
                 <div class="tabs-align-seg" role="group" aria-label="Color plates">
                   <button type="button" class="btn tabs-align-btn crn-scale-btn" data-ctp-color="auto" aria-pressed="false" data-tip="Auto-adopt active CMYK plates per Forma">Auto</button>
-                  <button type="button" class="btn tabs-align-btn crn-scale-btn" data-ctp-color="cmyk" aria-pressed="true" data-tip="Full 4-Color C M Y K boxes">4-Color</button>
-                  <button type="button" class="btn tabs-align-btn crn-scale-btn" data-ctp-color="k1" aria-pressed="false" data-tip="1-Color K: auto-converts placed artwork &amp; images to Grayscale (source untouched)">1C Gray</button>
+                  <button type="button" class="btn tabs-align-btn crn-scale-btn" data-ctp-color="cmyk" aria-pressed="true" data-tip="Full 4-Color bold outlined C M Y K boxes">4-Color</button>
+                  <button type="button" class="btn tabs-align-btn crn-scale-btn" data-ctp-color="k1" aria-pressed="false" data-tip="1-Color K: converts output artwork &amp; images to pure Grayscale (source untouched)">1C Gray</button>
                   <button type="button" class="btn tabs-align-btn crn-scale-btn" data-ctp-color="custom" aria-pressed="false" data-tip="Pick specific C/M/Y/K plates">Custom</button>
                 </div>
               </div>
@@ -942,9 +960,10 @@
                 <label class="cmyk-pill"><input type="checkbox" id="forma-ink-k" checked /><span class="cmyk-dot cmyk-k"></span><span>K</span></label>
               </div>
               <div class="forma-row">
-                <select class="select" id="forma-color-pos" aria-label="Color boxes position" data-tip="Color boxes placement">
-                  <option value="bottom_left" selected>Box: Bot-Left</option>
-                  <option value="4corners">Box: 4 Corners</option>
+                <select class="select" id="forma-color-pos" aria-label="Color boxes position" data-tip="Where bold outlined C M Y K boxes are placed">
+                  <option value="4corners" selected>Box: 4 Corners</option>
+                  <option value="bottom_lr">Box: Bottom L+R</option>
+                  <option value="bottom_left">Box: Bot-Left</option>
                   <option value="top_left">Box: Top-Left</option>
                   <option value="bottom_right">Box: Bot-Right</option>
                 </select>
@@ -955,23 +974,23 @@
                 </select>
               </div>
               <div class="forma-marks-grid">
-                <label class="checkbox-inline" data-tip="Center (+) junction mark"><input type="checkbox" id="forma-mk-center" checked /><span>Center +</span></label>
-                <label class="checkbox-inline" data-tip="Bottom-middle cut line + (+) mark"><input type="checkbox" id="forma-mk-botmid" checked /><span>Bot-Mid +</span></label>
-                <label class="checkbox-inline" data-tip="Forma X-A / Forma X-B horizontal labels"><input type="checkbox" id="forma-mk-label" checked /><span>Forma A/B</span></label>
-                <label class="checkbox-inline" data-tip="Vertical CMYK color boxes"><input type="checkbox" id="forma-mk-color" checked /><span>Color Box</span></label>
+                <label class="checkbox-inline" data-tip="Fixed Center (+) junction mark"><input type="checkbox" id="forma-mk-center" checked /><span>Center +</span></label>
+                <label class="checkbox-inline" data-tip="Minimal Bottom-Center cut tick + inline (+)"><input type="checkbox" id="forma-mk-botmid" checked /><span>Gripper +</span></label>
+                <label class="checkbox-inline" data-tip="Bold outlined Forma 1A / Forma 1B at Bottom-Right"><input type="checkbox" id="forma-mk-label" checked /><span>Forma A/B</span></label>
+                <label class="checkbox-inline" data-tip="Bold outlined vertical C M Y K color boxes"><input type="checkbox" id="forma-mk-color" checked /><span>Color Box</span></label>
                 <label class="checkbox-inline" data-tip="Extra Top &amp; Left/Right middle ticks"><input type="checkbox" id="forma-mk-topside" /><span>Top/Side</span></label>
                 <label class="checkbox-inline" data-tip="Outer L-Bracket corner cut marks"><input type="checkbox" id="forma-mk-outer" /><span>Outer Cut</span></label>
               </div>
               <div class="forma-row">
-                <label class="num-field-inline forma-notes-wrap" data-tip="Press info printed below Forma X-A / Forma X-B">
-                  <span class="num-field-inline-label">Info</span>
-                  <input class="input input-xs forma-notes-input" id="forma-press-notes" type="text" placeholder="Press info / notes (e.g. 80gsm Offset · 5000 pcs)" aria-label="Press instructions" />
+                <label class="num-field-inline forma-notes-wrap" data-tip="Minimal Press Note placed at Bottom-Left of each sheet (outlined before save)">
+                  <span class="num-field-inline-label">Note</span>
+                  <input class="input input-xs forma-notes-input" id="forma-press-notes" type="text" placeholder="Press note at bottom-left (e.g. 80gsm Offset · 5000 pcs)" aria-label="Press instructions" />
                 </label>
               </div>
             </div>
           </div>
 
-          <!-- RIGHT COLUMN: Live Forma A | B Preview + Output + 2-Step / All-in-One Actions -->
+          <!-- RIGHT COLUMN: Live Forma A | B Preview + Press-Ready Output + Actions -->
           <div class="forma-right-col">
             <div class="tool-group forma-sec-grid forma-preview-card" data-group-label="Live Forma A | B Preview">
               <div class="forma-row forma-preview-toolbar">
@@ -981,7 +1000,22 @@
               <div class="forma-preview-box forma-preview-ctp" id="forma-preview-box"></div>
             </div>
 
-            <div class="tool-group forma-sec-grid" data-group-label="Save &amp; Run">
+            <div class="tool-group forma-sec-grid" data-group-label="Press-Ready Output &amp; Save">
+              <div class="forma-row forma-press-checks">
+                <label class="checkbox-inline" data-tip="Unlink &amp; embed ALL placed assets before saving (0 links guaranteed)"><input type="checkbox" id="forma-unlink-assets" checked /><span>Unlink All</span></label>
+                <label class="checkbox-inline" data-tip="Convert ALL fonts &amp; marks text to vector outlines before saving (0 live fonts)"><input type="checkbox" id="forma-outline-fonts" checked /><span>Outline</span></label>
+                <label class="checkbox-inline" data-tip="Expand Appearance &amp; Drop Shadows at 300 PPI before outlining"><input type="checkbox" id="forma-expand-app" checked /><span>Expand</span></label>
+                <label class="checkbox-inline" data-tip="Remove cyan Page Numbers layer when placing"><input type="checkbox" id="forma-remove-guides" checked /><span>Del #s</span></label>
+              </div>
+              <div class="forma-row forma-rgb-row">
+                <span class="num-field-inline-label">RGB→CMYK</span>
+                <select class="select forma-rgb-select" id="forma-rgb-mode" aria-label="RGB to CMYK policy" data-tip="Control whether RGB->CMYK converts output only or also updates master linked files">
+                  <option value="output_only" selected>Output Only (Originals Safe)</option>
+                  <option value="master_backup">Update Master + RGB Backup</option>
+                  <option value="master_nobackup">Update Master (No Backup ⚠)</option>
+                  <option value="off">Off</option>
+                </select>
+              </div>
               <div class="forma-row forma-folder-row">
                 <input class="input input-xs forma-folder-input" id="forma-save-folder" type="text" placeholder="Save folder (auto-asks if empty)" aria-label="Output folder" />
                 <button type="button" class="btn btn-outline" id="btn-forma-browse" data-tip="Choose folder to save Forma files">Browse</button>
@@ -993,15 +1027,14 @@
                   <option value="both">Save .ai + .pdf</option>
                   <option value="open">Keep Open (Preview)</option>
                 </select>
-                <label class="checkbox-inline" data-tip="Embed placed PDF pages (required for 1C Grayscale)"><input type="checkbox" id="forma-embed-pdf" checked /><span>Embed</span></label>
-                <label class="checkbox-inline" data-tip="Remove cyan Page Numbers layer when placing"><input type="checkbox" id="forma-remove-guides" checked /><span>Del #s</span></label>
+                <span class="swatch-tag forma-warn-note" id="forma-rgb-warn" hidden>⚠ Modifies source links without RGB backup</span>
               </div>
               <div class="forma-ctp-actions">
                 <button type="button" class="btn btn-outline" id="btn-forma-step1" data-tip="Step 1: Create individual page artboards + cyan Page Numbers + Marks">1. Setup Artboards</button>
-                <button type="button" class="btn btn-outline" id="btn-forma-step2" data-tip="Step 2: Place PDF/.ai onto the open Forma Setup document &amp; save all Formas">2. Place &amp; Save</button>
+                <button type="button" class="btn btn-outline" id="btn-forma-step2" data-tip="Step 2: Place .ai/PDF onto open template, verify 0 links/0 fonts &amp; save">2. Place &amp; Save</button>
               </div>
               <div class="forma-row forma-run-row">
-                <button type="button" class="btn btn-outline btn-accent forma-btn-all" id="btn-forma-all" data-tip="Run Step 1 (Setup) + Step 2 (Place &amp; Save all Formas) in one click">All-in-One (Setup + Save)</button>
+                <button type="button" class="btn btn-outline btn-accent forma-btn-all" id="btn-forma-all" data-tip="Run Step 1 (Setup) + Step 2 (Place, Unlink, Outline, Expand &amp; Save) in one click">All-in-One (Setup + Save)</button>
                 <button type="button" class="btn btn-outline" id="btn-forma-cancel" data-allow-busy="true" disabled>Cancel</button>
               </div>
               <span class="swatch-tag forma-progress-line" id="forma-progress"></span>
@@ -1132,6 +1165,7 @@
   <script src="margins-tools.js"></script>
   <script src="print-tools.js"></script>
   <script src="registrations-tools.js"></script>
+  <script src="image-inspector.js"></script>
   <script src="forma-math.js"></script>
   <script src="forma-file-inspector.js"></script>
   <script src="forma-preview.js"></script>

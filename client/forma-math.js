@@ -882,7 +882,23 @@
     var spineGapPt = Math.max(0, mmToPt(o.spineGapMm || 0));
     var midGapHPt  = Math.max(0, mmToPt(o.midGapHMm || 0));
     var rowGapVPt  = Math.max(0, mmToPt(o.rowGapVMm || 0));
-    var sheetGapPt = Math.max(12, mmToPt(o.sheetGapMm != null ? o.sheetGapMm : (95 * 25.4 / 72)));
+    var markOffsetPt = Math.max(2, mmToPt(o.markOffsetMm != null ? o.markOffsetMm : 4));
+    var requestedSheetGapPt = Math.max(12, mmToPt(o.sheetGapMm != null ? o.sheetGapMm : (95 * 25.4 / 72)));
+
+    // Prevent Sheet A right-side color boxes / marks from colliding with Sheet B left-side marks
+    var colorPos = o.colorPos || "4corners";
+    var hasInnerRightA = (colorPos === "4corners" || colorPos === "bottom_lr" || colorPos === "bottom_right");
+    var hasInnerLeftB  = (colorPos === "4corners" || colorPos === "bottom_lr" || colorPos === "bottom_left" || colorPos === "top_left");
+    var boxW = 11;
+    var minSafeSheetGapPt = 18;
+    if (hasInnerRightA) minSafeSheetGapPt += markOffsetPt + boxW;
+    if (hasInnerLeftB)  minSafeSheetGapPt += markOffsetPt + boxW;
+    if (o.outerCuts || o.topSideMid) {
+      var sideExtent = (markOffsetPt + 12) * 2 + 12;
+      if (sideExtent > minSafeSheetGapPt) minSafeSheetGapPt = sideExtent;
+    }
+    var sheetGapPt = Math.max(requestedSheetGapPt, minSafeSheetGapPt);
+    var sheetGapAutoExpanded = (sheetGapPt > requestedSheetGapPt + 0.5);
 
     // Column gaps inside one sheet (A or B)
     var colGaps = [];
@@ -969,7 +985,9 @@
       abH: round2(abH),
       sheetW: round2(sheetW),
       sheetH: round2(sheetH),
+      markOffsetPt: round2(markOffsetPt),
       sheetGapPt: round2(sheetGapPt),
+      sheetGapAutoExpanded: sheetGapAutoExpanded,
       totalW: round2(totalW),
       colGaps: colGaps,
       rowGaps: rowGaps,
