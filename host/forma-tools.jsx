@@ -1001,15 +1001,73 @@ function _formaOutlineAllTextInLayer(layer) {
     var frames = [];
     _formaCollectTypeRecursive(layer, "TextFrame", frames);
     if (frames.length === 0) break;
-    var outlinedAny = false;
+    var actedAny = false;
     for (var i = 0; i < frames.length; i++) {
       try {
+        var rawTxt = "";
+        try { rawTxt = String(frames[i].contents || "").replace(/\s+/g, ""); } catch (eTxt) {}
+        if (rawTxt.length === 0) {
+          frames[i].remove();
+          actedAny = true;
+          continue;
+        }
         if (frames[i].hidden) frames[i].hidden = false;
         frames[i].createOutline();
-        outlinedAny = true;
+        actedAny = true;
       } catch (eOut) {}
     }
-    if (!outlinedAny) break;
+    if (!actedAny) break;
+  }
+}
+
+function _formaPurgeUnusedResources(doc) {
+  try {
+    for (var s = doc.symbols.length - 1; s >= 0; s--) {
+      try { doc.symbols[s].remove(); } catch (eSym) {}
+    }
+  } catch (eS0) {}
+  try {
+    for (var sw = doc.swatches.length - 1; sw >= 0; sw--) {
+      var item = doc.swatches[sw];
+      if (!item) continue;
+      var nm = String(item.name || "");
+      if (nm === "[None]" || nm === "[Registration]" || nm === "White" || nm === "Black") continue;
+      try {
+        if (item.color && item.color.typename === "SpotColor" && item.color.spot &&
+            item.color.spot.colorType === ColorModel.REGISTRATION) continue;
+      } catch (eReg) {}
+      try { item.remove(); } catch (eSw) {}
+    }
+  } catch (eSw0) {}
+}
+
+function _formaRecolorMarksItem(item, newColor) {
+  if (!item || item.hidden) return;
+  if (item.name === "ColorBoxes_A" || item.name === "ColorBoxes_B") return;
+  var t = item.typename;
+  if (t === "GroupItem") {
+    for (var i = 0; i < item.pageItems.length; i++) _formaRecolorMarksItem(item.pageItems[i], newColor);
+  } else if (t === "CompoundPathItem") {
+    for (var j = 0; j < item.pathItems.length; j++) _formaRecolorMarksItem(item.pathItems[j], newColor);
+  } else if (t === "PathItem") {
+    try { if (item.stroked) item.strokeColor = newColor; } catch (e1) {}
+    try { if (item.filled) item.fillColor = newColor; } catch (e2) {}
+  } else if (t === "TextFrame") {
+    try { item.textRange.characterAttributes.fillColor = newColor; } catch (e3) {}
+  }
+}
+
+function _formaRecolorSheetMarksInk(doc, newColor) {
+  var marksLyr = null;
+  try { marksLyr = doc.layers.getByName("Printing & Color Marks"); } catch (eM) { return; }
+  var wasLocked = marksLyr.locked;
+  marksLyr.locked = false;
+  try {
+    for (var i = 0; i < marksLyr.pageItems.length; i++) {
+      _formaRecolorMarksItem(marksLyr.pageItems[i], newColor);
+    }
+  } finally {
+    marksLyr.locked = wasLocked;
   }
 }
 
@@ -1086,7 +1144,7 @@ function _formaConvertItemToKOnly(item, rasterList) {
         }
       }
     } catch (et) {}
-  } else if (t === "RasterItem" || t === "PlacedItem") {
+  } else if (t === "RasterItem" || t === "PlacedItem" || t === "MeshItem" || t === "PluginItem") {
     if (rasterList) rasterList.push(item);
   }
 }
@@ -1164,6 +1222,8 @@ function _formaConvertItemRgbToCmyk(item, rgbRasters) {
         rgbRasters.push(item);
       }
     } catch (er) {}
+  } else if (t === "MeshItem" || t === "PluginItem") {
+    if (rgbRasters) rgbRasters.push(item);
   }
 }
 
@@ -1637,16 +1697,79 @@ function _formaCollectAiLayerRecursive(lyr, srcAb, outItems, restoreLocks) {
   }
 }
 
-function _formaCopyAiArtboardToSlot(srcDoc, pageNum, targetDoc, targetLayer, abRect, rotAngle, resizeCfg) {
+/* Build spatial artboard item buckets ONCE per Active .ai session (O(N) instead of O(N * pages)!).
+ * Preserves exact bottom-to-top stacking order across all visible layers & nested sublayers. */
+function _formaWalkIndexLayer(lyr, abRects, buckets) {
+  if (!lyr || !lyr.visible || lyr.template) return;
+  if (lyr.name === "ARTIS_MARGINS" || lyr.name === "ARTIS_MARKS" || lyr.name === "ARTIS_PROOF" || lyr.name === "Page Numbers") return;
+
+  for (var p = lyr.pageItems.length - 1; p >= 0; p--) {
+    var it = lyr.pageItems[p];
+    try {
+      if (!it || it.guides || it.hidden) continue;
+      var b = it.geometricBounds;
+      for (var a = 0; a < abRects.length; a++) {
+        var ab = abRects[a];
+        if (b[2] > ab[0] + 0.5 && b[0] < ab[2] - 0.5 && b[1] > ab[3] + 0.5 && b[3] < ab[1] - 0.5) {
+          buckets[a].push(it);
+        }
+      }
+    } catch (eChk) {}
+  }
+
+  if (lyr.layers && lyr.layers.length > 0) {
+    for (var sl = lyr.layers.length - 1; sl >= 0; sl--) {
+      _formaWalkIndexLayer(lyr.layers[sl], abRects, buckets);
+    }
+  }
+}
+
+function _formaBuildAiPageIndex(srcDoc) {
+  var abRects = [];
+  var buckets = [];
+  for (var a = 0; a < srcDoc.artboards.length; a++) {
+    var rc = srcDoc.artboards[a].artboardRect;
+    abRects.push([rc[0], rc[1], rc[2], rc[3]]);
+    buckets.push([]);
+  }
+  for (var l = srcDoc.layers.length - 1; l >= 0; l--) {
+    _formaWalkIndexLayer(srcDoc.layers[l], abRects, buckets);
+  }
+  return { abRects: abRects, buckets: buckets };
+}
+
+function _formaUnlockAncestorChain(item, restoreLocks, seenMap) {
+  var cur = item;
+  while (cur && cur.typename !== "Document") {
+    try {
+      if (cur.locked) {
+        cur.locked = false;
+        restoreLocks.push(cur);
+      }
+      cur = cur.parent;
+    } catch (eU) { break; }
+  }
+}
+
+function _formaCopyAiArtboardToSlot(srcDoc, pageNum, targetDoc, targetLayer, abRect, rotAngle, resizeCfg, ctx) {
   var srcIdx = pageNum - 1;
   if (srcIdx < 0 || srcIdx >= srcDoc.artboards.length) return false;
-  var srcAb = srcDoc.artboards[srcIdx].artboardRect;
+  var srcAb = (ctx && ctx.aiArtboardRects && ctx.aiArtboardRects[srcIdx])
+    ? ctx.aiArtboardRects[srcIdx]
+    : srcDoc.artboards[srcIdx].artboardRect;
   var restoreLocks = [];
   var itemsToCopy = [];
 
   try {
-    for (var l = srcDoc.layers.length - 1; l >= 0; l--) {
-      _formaCollectAiLayerRecursive(srcDoc.layers[l], srcAb, itemsToCopy, restoreLocks);
+    if (ctx && ctx.aiPageBuckets && ctx.aiPageBuckets[srcIdx]) {
+      itemsToCopy = ctx.aiPageBuckets[srcIdx];
+      for (var u = 0; u < itemsToCopy.length; u++) {
+        _formaUnlockAncestorChain(itemsToCopy[u], restoreLocks, null);
+      }
+    } else {
+      for (var l = srcDoc.layers.length - 1; l >= 0; l--) {
+        _formaCollectAiLayerRecursive(srcDoc.layers[l], srcAb, itemsToCopy, restoreLocks);
+      }
     }
     if (itemsToCopy.length === 0) return false;
 
@@ -1654,13 +1777,12 @@ function _formaCopyAiArtboardToSlot(srcDoc, pageNum, targetDoc, targetLayer, abR
     targetDoc.activeLayer = targetLayer;
     var grp = targetLayer.groupItems.add();
     var copied = 0;
-    var shiftMeasured = false;
-    var shiftX = 0;
-    var shiftY = 0;
+    var shiftMeasured = !!(ctx && ctx.aiShiftMeasured);
+    var shiftX = shiftMeasured ? ctx.aiShiftX : 0;
+    var shiftY = shiftMeasured ? ctx.aiShiftY : 0;
 
     // Duplicate onto targetLayer FIRST (Illustrator throws 'MRAP' if duplicating directly into a GroupItem across docs!),
-    // measure exact Illustrator cross-document canvas offset (shiftX, shiftY) from first duplicated item,
-    // then move into grp in exact bottom-to-top visual stacking order!
+    // measure exact Illustrator cross-document canvas offset ONCE per session, then move into grp in exact z-order!
     for (var i = 0; i < itemsToCopy.length; i++) {
       try {
         var srcBounds = !shiftMeasured ? itemsToCopy[i].geometricBounds : null;
@@ -1670,6 +1792,11 @@ function _formaCopyAiArtboardToSlot(srcDoc, pageNum, targetDoc, targetLayer, abR
           shiftX = dupBounds[0] - srcBounds[0];
           shiftY = dupBounds[1] - srcBounds[1];
           shiftMeasured = true;
+          if (ctx) {
+            ctx.aiShiftMeasured = true;
+            ctx.aiShiftX = shiftX;
+            ctx.aiShiftY = shiftY;
+          }
         }
         dup.move(grp, ElementPlacement.PLACEATBEGINNING);
         copied++;
@@ -1789,6 +1916,18 @@ function Artis_Forma_preparePlacement(opts) {
     // Snapshot all 4/8/16 slot rects & rotations from the live open template BEFORE any 2-Sheet collapse!
     var snap = _formaSnapshotTemplateGeometry(templateDoc, o.plan, markOffPt, colorPos, outerCuts, topSideMid);
 
+    // Pre-index Active .ai artboard items ONCE (O(N) spatial buckets instead of rescanning 16x per Forma!)
+    var aiPageBuckets = null;
+    var aiArtboardRects = null;
+    if ((o.sourceType || "pdf") === "ai" && o.sourceDocName) {
+      var srcPre = _formaFindDocByName(o.sourceDocName);
+      if (srcPre) {
+        var idxData = _formaBuildAiPageIndex(srcPre);
+        aiPageBuckets = idxData.buckets;
+        aiArtboardRects = idxData.abRects;
+      }
+    }
+
     var token = "ctp_" + (new Date().getTime());
     _artisFormaRun[token] = {
       templateDoc: templateDoc,
@@ -1802,6 +1941,12 @@ function Artis_Forma_preparePlacement(opts) {
       layoutTag: (abCount === 8) ? "2x2" : ((abCount === 4) ? "1x2" : "2x4"),
       pagesPerForma: abCount,
       slots: snap.slots,
+      aiPageBuckets: aiPageBuckets,
+      aiArtboardRects: aiArtboardRects,
+      aiShiftMeasured: false,
+      aiShiftX: 0,
+      aiShiftY: 0,
+      startedMs: (new Date().getTime()),
       unlinkAssets: (o.unlinkAssets !== false),
       outlineFonts: (o.outlineFonts !== false),
       expandAppearance: (o.expandAppearance !== false),
@@ -1825,6 +1970,7 @@ function Artis_Forma_preparePlacement(opts) {
       spineCollation: snap.spineCollation,
       totalPlaced: 0,
       savedFiles: [],
+      plateLog: [],
       warnings: []
     };
 
@@ -1859,6 +2005,7 @@ function Artis_Forma_runSingleForma(opts) {
     app.activeDocument = doc;
     doc.activeLayer = pdfLayer;
     _formaClearLayer(pdfLayer);
+    _formaPurgeUnusedResources(doc);
 
     var regColor = _formaResolveMarksColor(doc, ctx.colorMode, ctx.marksInk, ctx.channels);
     var basePage = startPage - 1 + (formaNum - 1) * ctx.pagesPerForma;
@@ -1895,7 +2042,7 @@ function Artis_Forma_runSingleForma(opts) {
           targetW: (ctx.targetPageW > 1) ? ctx.targetPageW : natW,
           targetH: (ctx.targetPageH > 1) ? ctx.targetPageH : natH
         };
-        if (_formaCopyAiArtboardToSlot(srcDoc, targetPgAi, doc, pdfLayer, abRectAi, rotAi, resizeCfgAi)) {
+        if (_formaCopyAiArtboardToSlot(srcDoc, targetPgAi, doc, pdfLayer, abRectAi, rotAi, resizeCfgAi, ctx)) {
           placedThisForma++;
         }
       }
@@ -1971,6 +2118,11 @@ function Artis_Forma_runSingleForma(opts) {
       if (ctx.unlinkAssets || ctx.colorMode === "k1") {
         _formaEmbedAllInLayer(pdfLayer);
         _formaBreakSymbolsInLayer(pdfLayer);
+        try {
+          for (var sClr = doc.symbols.length - 1; sClr >= 0; sClr--) {
+            try { doc.symbols[sClr].remove(); } catch (eSc) {}
+          }
+        } catch (eSc0) {}
       }
       if (ctx.expandAppearance) {
         _formaExpandAppearanceOnLayer(doc, pdfLayer);
@@ -1985,8 +2137,8 @@ function Artis_Forma_runSingleForma(opts) {
       }
     }
 
-    // Auto Color Plate Boxes update (scans actual CMYK + Spot/Pantone inks on this Forma!)
-    if (ctx.colorMode === "auto" && ctx.colorBoxes && placedThisForma > 0 && ctx.sheetA && ctx.sheetB) {
+    // Auto Color Plate Boxes + Smart K-Only Plate-Saving Ink Switch!
+    if (ctx.colorMode === "auto" && placedThisForma > 0 && ctx.sheetA && ctx.sheetB) {
       try {
         var scanRect = [
           ctx.sheetA.x - 10,
@@ -1997,6 +2149,8 @@ function Artis_Forma_runSingleForma(opts) {
         var det = { hasC: false, hasM: false, hasY: false, hasK: false, hasRaster: false, spots: [], spotMap: {} };
         _regScanLayerPlates(pdfLayer, scanRect, det);
         var autoItems = [];
+        var isPureKOnly = (!det.hasRaster && !det.hasC && !det.hasM && !det.hasY && (!det.spots || det.spots.length === 0) && det.hasK);
+
         if (det.hasRaster) {
           autoItems = _formaBuildSelectedColorItems("cmyk", null);
         } else {
@@ -2020,9 +2174,24 @@ function Artis_Forma_runSingleForma(opts) {
           }
         }
         if (!autoItems.length) autoItems = _formaBuildSelectedColorItems("cmyk", null);
-        var marksLyr = doc.layers.getByName("Printing & Color Marks");
-        _formaDrawColorBoxesForSheet(marksLyr, "ColorBoxes_A", ctx.sheetA, ctx.colorPos, ctx.markOffsetPt, regColor, autoItems);
-        _formaDrawColorBoxesForSheet(marksLyr, "ColorBoxes_B", ctx.sheetB, ctx.colorPos, ctx.markOffsetPt, regColor, autoItems);
+
+        // Plate-Saving Smart Ink: if this Forma is pure K-only and marksInk is "auto", switch ALL marks
+        // to pure K100 so CTP burns 1 Black plate instead of wasting 4 plates! Switch back to [Reg] on color Formas.
+        var activeMarksInk = regColor;
+        if (ctx.marksInk === "auto") {
+          activeMarksInk = isPureKOnly ? _makeCmyk(0, 0, 0, 100) : _formaGetRegColor(doc);
+          _formaRecolorSheetMarksInk(doc, activeMarksInk);
+        }
+
+        if (ctx.colorBoxes) {
+          var marksLyr = doc.layers.getByName("Printing & Color Marks");
+          _formaDrawColorBoxesForSheet(marksLyr, "ColorBoxes_A", ctx.sheetA, ctx.colorPos, ctx.markOffsetPt, activeMarksInk, autoItems);
+          _formaDrawColorBoxesForSheet(marksLyr, "ColorBoxes_B", ctx.sheetB, ctx.colorPos, ctx.markOffsetPt, activeMarksInk, autoItems);
+        }
+
+        var tagArr = [];
+        for (var ti = 0; ti < autoItems.length; ti++) tagArr.push(autoItems[ti].label);
+        ctx.plateLog.push("F" + displayFormaNum + ":" + tagArr.join(""));
       } catch (eAutoCol) {}
     }
 
@@ -2118,6 +2287,8 @@ function Artis_Forma_finishPlacement(token, cancelled) {
     var savedCount = ctx.savedFiles.length;
     var saveFolder = ctx.saveFolder;
     var warns = ctx.warnings || [];
+    var plateLog = ctx.plateLog || [];
+    var elapsedSec = ctx.startedMs ? Math.max(0.1, Math.round(((new Date().getTime()) - ctx.startedMs) / 100) / 10) : 0;
     delete _artisFormaRun[token];
 
     if (doc) {
@@ -2131,11 +2302,19 @@ function Artis_Forma_finishPlacement(token, cancelled) {
     if (cancelled) {
       return _ok("Cancelled after " + totalPlaced + " page(s).", warns, { folder: saveFolder });
     }
-    var verifiedTag = (warns.length === 0) ? " — 0 links, 0 live fonts." : "";
+    var verifiedTag = (warns.length === 0) ? " · 0 links, 0 fonts" : "";
+    var timeTag = elapsedSec > 0 ? (" in " + elapsedSec + "s") : "";
+    var plateTag = plateLog.length > 0 ? (" (" + plateLog.slice(0, 4).join(", ") + (plateLog.length > 4 ? "…" : "") + ")") : "";
     var msg = (ctx.saveFormat === "open")
-      ? ("Placed " + totalPlaced + " page(s) onto Forma template" + verifiedTag)
-      : ("Saved " + savedCount + " press-ready Forma file(s) (" + totalPlaced + " pages)" + verifiedTag);
-    return _ok(msg, warns, { folder: saveFolder, savedCount: savedCount, totalPlaced: totalPlaced });
+      ? ("Placed " + totalPlaced + "p" + timeTag + verifiedTag + plateTag)
+      : ("Saved " + savedCount + " Forma(s) (" + totalPlaced + "p)" + timeTag + verifiedTag + plateTag);
+    return _ok(msg, warns, {
+      folder: saveFolder,
+      savedCount: savedCount,
+      totalPlaced: totalPlaced,
+      elapsedSec: elapsedSec,
+      plateLog: plateLog
+    });
   } catch (e) {
     return _ok("Forma session finished.");
   }
