@@ -285,7 +285,7 @@ function _regDrawCmykBadges(layer, xCenter, yTop, badgeSz, borderColor, badgeIte
     var fSize = (badgeItems[i].ch.length > 1) ? (badgeSz * 0.54) : (badgeSz * 0.72);
     _regApplyFontSafe(tf, fSize, white, true);
 
-    if (outlineText !== false) {
+    if (outlineText === true) {
       try {
         var outGrp = tf.createOutline();
         var gb = outGrp.geometricBounds;
@@ -296,7 +296,7 @@ function _regDrawCmykBadges(layer, xCenter, yTop, badgeSz, borderColor, badgeIte
       } catch (eOutB) {}
     }
     tf.left = xCenter - tf.width * 0.5;
-    tf.top = topY - (badgeSz - tf.height) * 0.5;
+    tf.top = topY - (badgeSz - tf.height) * 0.5 - (badgeSz * 0.05);
   }
 }
 
@@ -333,7 +333,7 @@ function _regDrawGripperMark(layer, cx, yLine, lineW, regColor, wt, isTop, outli
   pTf.contents = "P";
   _regApplyFontSafe(pTf, 7.5, regColor, true);
 
-  if (outlineText !== false) {
+  if (outlineText === true) {
     try {
       var gOut = gTf.createOutline();
       var gbG = gOut.geometricBounds;
@@ -387,7 +387,7 @@ function _regDrawOnRect(doc, layer, rect, o, targetLabel, scopeItems) {
   var cutOff = Math.max(0, _regUnitToPt(rawDist, unit));
   var bleedPt = (o.bleedEnabled) ? Math.max(0, _regUnitToPt(o.bleed, unit)) : 0;
   var gap = o.bleedEnabled ? Math.max(cutOff, bleedPt + 1.5) : cutOff;
-  var outlineText = (o.outlineText !== false);
+  var outlineText = !!o.outlineText;
 
   var smartPlates = (o.smartPlates !== false);
   var plates = _regDetectTargetPlates(doc, rect, scopeItems);
@@ -673,7 +673,7 @@ function _regDrawOnRect(doc, layer, rect, o, targetLabel, scopeItems) {
     slugTxt.left = slugStartX;
     slugTxt.top = slugY;
 
-    if (outlineText !== false) {
+    if (outlineText === true) {
       try { slugTxt.createOutline(); } catch (eOutS) {}
     }
   }
@@ -797,7 +797,7 @@ function Artis_Reg_apply(opts) {
       try { doc.activeLayer = doc.layers[1]; } catch (eResL2) {}
     }
     _refocusDoc(doc);
-    var outTag = (o.outlineText !== false) ? " · outlined" : "";
+    var outTag = o.outlineText ? " · outlined" : "";
     return _ok("Applied press marks on " + targets.length + " target(s)" + (totalSpots > 0 ? (" + " + totalSpots + " Spot(s) with CMYK") : "") + outTag + ".");
   } catch (e) {
     return _err("Registrations apply failed: " + e.message);

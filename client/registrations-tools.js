@@ -263,7 +263,7 @@
       scope: elScope ? elScope.value : "auto",
       unit: currentUnit,
       strokePt: elStrokePt ? (parseFloat(elStrokePt.value) || 0.25) : 0.25,
-      outlineText: elOutlineText ? elOutlineText.checked : true,
+      outlineText: elOutlineText ? elOutlineText.checked : false,
       lockLayer: elLock ? elLock.checked : true,
       cutEnabled: elCutEn ? elCutEn.checked : true,
       cutStyle: elCutStyle ? elCutStyle.value : "bracket",
