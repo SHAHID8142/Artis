@@ -857,6 +857,13 @@
           <!-- LEFT COLUMN: Clean Setup, Spacing & Mark Controls -->
           <div class="forma-left-col">
             <div class="tool-group forma-sec-grid" data-group-label="Layout &amp; Source">
+              <div class="forma-row forma-preset-row">
+                <select class="select forma-preset-select" id="forma-shop-preset" aria-label="Shop Forma Preset" data-tip="Load a saved print-shop preset (remembers last settings automatically)">
+                  <option value="">Shop Presets…</option>
+                </select>
+                <button type="button" class="btn btn-outline btn-tabs-mini" id="btn-forma-preset-save" data-tip="Save current settings as a reusable shop preset">Save</button>
+                <button type="button" class="btn btn-outline btn-tabs-mini" id="btn-forma-preset-del" data-tip="Delete selected custom preset">Del</button>
+              </div>
               <div class="forma-row">
                 <div class="tabs-align-seg" role="group" aria-label="Forma layout">
                   <button type="button" class="btn tabs-align-btn crn-scale-btn" data-ctp-layout="2x2" aria-pressed="false" data-tip="8 Pages / Forma (2×2 Landscape, -90° / +90°)">2×2 (8p)</button>
@@ -909,6 +916,10 @@
                 <label class="num-field-inline" data-tip="End page to place (default last page)">
                   <span class="num-field-inline-label">To</span>
                   <input class="input input-num-xs" id="forma-end-page" type="number" value="16" min="1" step="1" aria-label="End Page" />
+                </label>
+                <label class="num-field-inline" data-tip="Starting Forma number for labels &amp; filenames (auto-calculated from 'From' page for reprints!)">
+                  <span class="num-field-inline-label">F#</span>
+                  <input class="input input-num-xs" id="forma-start-num" type="number" value="1" min="1" step="1" aria-label="Start Forma Number" />
                 </label>
                 <label class="num-field-inline forma-job-wrap" data-tip="Output filename prefix (e.g. Book -> Book_Forma_1_2x4.ai)">
                   <span class="num-field-inline-label">Job</span>
@@ -989,7 +1000,8 @@
                 <label class="checkbox-inline" data-tip="Fixed Center (+) junction mark"><input type="checkbox" id="forma-mk-center" checked /><span>Center +</span></label>
                 <label class="checkbox-inline" data-tip="Minimal Bottom-Center cut tick + inline (+)"><input type="checkbox" id="forma-mk-botmid" checked /><span>Gripper +</span></label>
                 <label class="checkbox-inline" data-tip="Bold outlined Forma 1A / Forma 1B at Bottom-Right"><input type="checkbox" id="forma-mk-label" checked /><span>Forma A/B</span></label>
-                <label class="checkbox-inline" data-tip="Bold outlined vertical C M Y K color boxes"><input type="checkbox" id="forma-mk-color" checked /><span>Color Box</span></label>
+                <label class="checkbox-inline" data-tip="Bold outlined vertical C M Y K (+ Spot) color boxes"><input type="checkbox" id="forma-mk-color" checked /><span>Color Box</span></label>
+                <label class="checkbox-inline" data-tip="Stepped spine collation (back-step) mark on outer spine fold"><input type="checkbox" id="forma-mk-collation" /><span>Collate</span></label>
                 <label class="checkbox-inline" data-tip="Extra Top &amp; Left/Right middle ticks"><input type="checkbox" id="forma-mk-topside" /><span>Top/Side</span></label>
                 <label class="checkbox-inline" data-tip="Outer L-Bracket corner cut marks"><input type="checkbox" id="forma-mk-outer" /><span>Outer Cut</span></label>
               </div>
@@ -1007,9 +1019,10 @@
             <div class="tool-group forma-sec-grid forma-preview-card" data-group-label="Live Forma A | B Preview">
               <div class="forma-row forma-preview-toolbar">
                 <select class="select" id="forma-preview-index" aria-label="Preview Forma"></select>
-                <span class="swatch-tag" id="forma-summary">1 Forma · 16p</span>
+                <span class="swatch-tag forma-sheet-dim" id="forma-sheet-dim" data-tip="Physical imposed Sheet A/B size (hover for total size with marks)">Sheet: 22×17 in</span>
               </div>
               <div class="forma-preview-box forma-preview-ctp" id="forma-preview-box"></div>
+              <span class="swatch-tag forma-preview-sub" id="forma-summary">1 Forma · 16p · 2×4 · CMYK</span>
             </div>
 
             <div class="tool-group forma-sec-grid" data-group-label="Press-Ready Output &amp; Save">
@@ -1039,7 +1052,11 @@
                   <option value="both">Save .ai + .pdf</option>
                   <option value="open">Keep Open (Preview)</option>
                 </select>
-                <span class="swatch-tag forma-warn-note" id="forma-rgb-warn" hidden>⚠ Modifies source links without RGB backup</span>
+                <label class="checkbox-inline" data-tip="Before saving, replace 4/8/16 slot artboards with 2 full-sheet artboards (Forma 1A &amp; Forma 1B) for 2-page printing &amp; CTP">
+                  <input type="checkbox" id="forma-two-sheet-abs" checked />
+                  <span>2 Sheet ABs</span>
+                </label>
+                <span class="swatch-tag forma-warn-note" id="forma-rgb-warn" hidden>⚠ No RGB backup</span>
               </div>
               <div class="forma-ctp-actions">
                 <button type="button" class="btn btn-outline" id="btn-forma-step1" data-tip="Step 1: Create individual page artboards + cyan Page Numbers + Marks">1. Setup Artboards</button>

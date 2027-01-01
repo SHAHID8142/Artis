@@ -68,6 +68,15 @@ function _formaIsTemplateDoc(doc) {
   return false;
 }
 
+function _formaIsGeneratedFormaDoc(doc) {
+  if (!doc) return false;
+  if (_formaIsTemplateDoc(doc)) return true;
+  try {
+    if (doc.artboards.length === 2 && doc.layers.getByName("Printing & Color Marks")) return true;
+  } catch (e) {}
+  return false;
+}
+
 function _formaGetDocFolderPath(doc) {
   try {
     if (doc && doc.path && doc.path.exists) return doc.path.fsName;
@@ -176,7 +185,9 @@ function _formaDrawVerticalColorBoxes(layer, leftX, bottomY, regColor, colorItem
 
     var rect = target.pathItems.rectangle(boxTopY, leftX, boxSize, boxSize);
     rect.filled = true;
-    rect.fillColor = _makeCmyk(colorItems[i].c, colorItems[i].m, colorItems[i].y, colorItems[i].k);
+    rect.fillColor = colorItems[i].fillColorObj
+      ? colorItems[i].fillColorObj
+      : _makeCmyk(colorItems[i].c, colorItems[i].m, colorItems[i].y, colorItems[i].k);
     rect.stroked = true;
     rect.strokeColor = regColor;
     rect.strokeWidth = 0.6;
@@ -950,6 +961,23 @@ function _formaCollectTypeRecursive(container, typeName, outList) {
   }
 }
 
+function _formaBreakSymbolsInLayer(layer) {
+  _formaUnlockTree(layer);
+  for (var pass = 0; pass < 3; pass++) {
+    var syms = [];
+    _formaCollectTypeRecursive(layer, "SymbolItem", syms);
+    if (syms.length === 0) break;
+    var brokeAny = false;
+    for (var i = 0; i < syms.length; i++) {
+      try {
+        syms[i].breakLink();
+        brokeAny = true;
+      } catch (eSym) {}
+    }
+    if (!brokeAny) break;
+  }
+}
+
 function _formaEmbedAllInLayer(layer) {
   _formaUnlockTree(layer);
   for (var pass = 0; pass < 3; pass++) {
@@ -1174,7 +1202,7 @@ function Artis_Forma_inspectSource(requestedDocName) {
       var candidate = app.documents[d];
       if (_formaIsTemplateDoc(candidate)) {
         if (!templateDocName) templateDocName = candidate.name;
-      } else {
+      } else if (!_formaIsGeneratedFormaDoc(candidate)) {
         openDocs.push({
           name: candidate.name,
           pageCount: candidate.artboards.length,
@@ -1185,7 +1213,7 @@ function Artis_Forma_inspectSource(requestedDocName) {
 
     var doc = null;
     if (requestedDocName) doc = _formaFindDocByName(requestedDocName);
-    if (!doc && !_formaIsTemplateDoc(app.activeDocument)) doc = app.activeDocument;
+    if (!doc && !_formaIsGeneratedFormaDoc(app.activeDocument)) doc = app.activeDocument;
     if (!doc && openDocs.length > 0) doc = _formaFindDocByName(openDocs[0].name);
 
     if (!doc) {
@@ -1316,13 +1344,18 @@ function Artis_Forma_setupBookCtp(payload) {
       var colorItems = _formaBuildSelectedColorItems(colorOpts.mode, colorOpts.channels);
       var pressInfo = _formaTrimStr(markOpts.pressInfo);
       var jobPrefix = _formaTrimStr(markOpts.jobName);
+      var startF = Math.max(1, parseInt(plan.startFormaNum, 10) || 1);
+      var f1End = Math.min(plan.endPage || plan.pagesPerForma, (plan.startPage || 1) + plan.pagesPerForma - 1);
       var infoText = "";
       if (pressInfo && jobPrefix) infoText = jobPrefix + " · " + pressInfo;
       else if (pressInfo) infoText = pressInfo;
-      else if (jobPrefix) infoText = jobPrefix + " · Pgs 1-" + plan.pagesPerForma;
+      else if (jobPrefix) infoText = jobPrefix + " · Pgs " + (plan.startPage || 1) + "-" + f1End;
 
-      _formaDrawSheetMarks(doc, marksLayer, plan.sheetA, "A", "Forma 1A", "Label_Forma_A", "Info_Forma_A", infoText, markOpts, colorItems, regColor);
-      _formaDrawSheetMarks(doc, marksLayer, plan.sheetB, "B", "Forma 1B", "Label_Forma_B", "Info_Forma_B", infoText, markOpts, colorItems, regColor);
+      _formaDrawSheetMarks(doc, marksLayer, plan.sheetA, "A", "Forma " + startF + "A", "Label_Forma_A", "Info_Forma_A", infoText, markOpts, colorItems, regColor);
+      _formaDrawSheetMarks(doc, marksLayer, plan.sheetB, "B", "Forma " + startF + "B", "Label_Forma_B", "Info_Forma_B", infoText, markOpts, colorItems, regColor);
+      if (markOpts.collation && plan.spineCollation) {
+        _formaDrawSpineCollationMark(marksLayer, plan.spineCollation, startF, regColor);
+      }
     }
 
     doc.activeLayer = pdfLayer;
@@ -1354,6 +1387,150 @@ function _formaRemoveNamedItem(layer, name) {
     var it = layer.pageItems.getByName(name);
     if (it) it.remove();
   } catch (e) {}
+}
+
+function _formaDrawSpineCollationMark(marksLyr, colInfo, displayFormaNum, regColor) {
+  if (!marksLyr || !colInfo) return;
+  var wasLocked = marksLyr.locked;
+  marksLyr.locked = false;
+  try {
+    _formaRemoveNamedItem(marksLyr, "Collation_Mark");
+    var grp = marksLyr.groupItems.add();
+    grp.name = "Collation_Mark";
+    var stepIdx = Math.max(0, (parseInt(displayFormaNum, 10) || 1) - 1);
+    var tickLen = 10;
+    var tickThk = 3.5;
+    var stepGap = 12;
+
+    if (colInfo.axis === "V") {
+      var spanH = Math.abs(colInfo.spanTopY - colInfo.spanBotY);
+      var usable = Math.max(24, spanH - 36);
+      var maxSteps = Math.max(1, Math.floor(usable / stepGap));
+      var topY = colInfo.spanTopY - 18 - ((stepIdx % maxSteps) * stepGap);
+      var rV = grp.pathItems.rectangle(topY, colInfo.creaseX - tickThk * 0.5, tickThk, tickLen);
+      rV.filled = true;
+      rV.fillColor = regColor;
+      rV.stroked = false;
+    } else {
+      var spanW = Math.abs(colInfo.spanRightX - colInfo.spanLeftX);
+      var usableH = Math.max(24, spanW - 36);
+      var maxStepsH = Math.max(1, Math.floor(usableH / stepGap));
+      var leftX = colInfo.spanLeftX + 18 + ((stepIdx % maxStepsH) * stepGap);
+      var rH = grp.pathItems.rectangle(colInfo.creaseY + tickThk * 0.5, leftX, tickLen, tickThk);
+      rH.filled = true;
+      rH.fillColor = regColor;
+      rH.stroked = false;
+    }
+  } catch (eCol) {} finally {
+    marksLyr.locked = wasLocked;
+  }
+}
+
+/* Snapshot all 4/8/16 slot rects & rotations from the open Step 1 template BEFORE
+ * any 2-Sheet artboard collapse, and derive true Sheet A / Sheet B boxes directly
+ * from the template's actual artboard positions (honors manual tweaks!). */
+function _formaSnapshotTemplateGeometry(templateDoc, fallbackPlan, markOffsetPt, colorPos, outerCuts, topSideMid) {
+  var abCount = templateDoc.artboards.length;
+  var slots = [];
+  var cxList = [];
+
+  for (var i = 0; i < abCount; i++) {
+    var ab = templateDoc.artboards[i];
+    var rc = ab.artboardRect;
+    var rot = 0;
+    if (ab.name.indexOf("[R-90]") !== -1) rot = -90;
+    else if (ab.name.indexOf("[R90]") !== -1) rot = 90;
+    else if (ab.name.indexOf("[R180]") !== -1) rot = 180;
+    var copyRc = [rc[0], rc[1], rc[2], rc[3]];
+    slots.push({ rect: copyRc, rot: rot, name: ab.name });
+    cxList.push({ idx: i, cx: (rc[0] + rc[2]) * 0.5 });
+  }
+
+  // Partition artboards into Sheet A (left) and Sheet B (right) by finding the largest horizontal center gap
+  cxList.sort(function (a, b) { return a.cx - b.cx; });
+  var splitAt = Math.floor(abCount / 2);
+  var bestGap = -1;
+  for (var g = 1; g < cxList.length; g++) {
+    var gap = cxList[g].cx - cxList[g - 1].cx;
+    if (gap > bestGap) {
+      bestGap = gap;
+      splitAt = g;
+    }
+  }
+
+  function boxFromIndices(arr) {
+    var minX = 1e9, maxX = -1e9, maxY = -1e9, minY = 1e9;
+    for (var k = 0; k < arr.length; k++) {
+      var r = slots[arr[k].idx].rect;
+      if (r[0] < minX) minX = r[0];
+      if (r[2] > maxX) maxX = r[2];
+      if (r[1] > maxY) maxY = r[1];
+      if (r[3] < minY) minY = r[3];
+    }
+    return { x: minX, y: maxY, w: maxX - minX, h: maxY - minY };
+  }
+
+  var sheetA = boxFromIndices(cxList.slice(0, splitAt));
+  var sheetB = boxFromIndices(cxList.slice(splitAt));
+
+  var d = (typeof markOffsetPt === "number" && markOffsetPt >= 2) ? markOffsetPt : 11.34;
+  var boxW = 11;
+  var pos = colorPos || "4corners";
+  var hasLeftBox = (pos === "4corners" || pos === "bottom_lr" || pos === "bottom_left" || pos === "top_left");
+  var hasRightBox = (pos === "4corners" || pos === "bottom_lr" || pos === "bottom_right");
+  var sideExtra = (outerCuts || topSideMid) ? (d + 12) : 0;
+  var padLeft = Math.max(6, hasLeftBox ? (d + boxW + 4) : 6, sideExtra + 4);
+  var padRight = Math.max(6, hasRightBox ? (d + boxW + 4) : 6, sideExtra + 4);
+  var padTop = Math.max(8, (outerCuts || topSideMid) ? (d + 18) : (d + 4));
+  var padBot = Math.max(18, d + 16);
+
+  var actualGap = Math.max(8, sheetB.x - (sheetA.x + sheetA.w));
+  var maxInnerPad = Math.max(4, (actualGap - 4) * 0.5);
+  var padRightA = Math.min(padRight, maxInnerPad);
+  var padLeftB = Math.min(padLeft, maxInnerPad);
+
+  sheetA.artboardRect = [sheetA.x - padLeft, sheetA.y + padTop, sheetA.x + sheetA.w + padRightA, sheetA.y - sheetA.h - padBot];
+  sheetB.artboardRect = [sheetB.x - padLeftB, sheetB.y + padTop, sheetB.x + sheetB.w + padRight, sheetB.y - sheetB.h - padBot];
+
+  // Dynamic spine collation from slot 1 & slot N of open template
+  var spineCollation = (fallbackPlan && fallbackPlan.spineCollation) ? fallbackPlan.spineCollation : null;
+  if (slots.length >= 4) {
+    var rFirst = slots[0].rect;
+    var rLast = slots[slots.length - 1].rect;
+    if (Math.abs(rFirst[1] - rLast[1]) < 2) {
+      var lx = (rFirst[0] < rLast[0]) ? rFirst : rLast;
+      var rx = (rFirst[0] < rLast[0]) ? rLast : rFirst;
+      spineCollation = { axis: "V", creaseX: (lx[2] + rx[0]) * 0.5, spanTopY: lx[1], spanBotY: lx[3] };
+    } else if (Math.abs(rFirst[0] - rLast[0]) < 2) {
+      var tx = (rFirst[1] > rLast[1]) ? rFirst : rLast;
+      var bx = (rFirst[1] > rLast[1]) ? rLast : rFirst;
+      spineCollation = { axis: "H", creaseY: (tx[3] + bx[1]) * 0.5, spanLeftX: tx[0], spanRightX: tx[2] };
+    }
+  }
+
+  return { slots: slots, sheetA: sheetA, sheetB: sheetB, spineCollation: spineCollation };
+}
+
+function _formaApplyTwoSheetArtboards(doc, ctx, displayFormaNum) {
+  if (!doc || !ctx || !ctx.sheetA || !ctx.sheetB) return;
+  var rcA = ctx.sheetA.artboardRect;
+  var rcB = ctx.sheetB.artboardRect;
+  if (!rcA || !rcB) return;
+
+  try {
+    if (doc.artboards.length !== 2) {
+      for (var k = doc.artboards.length - 1; k >= 2; k--) {
+        try { doc.artboards[k].remove(); } catch (eRm) {}
+      }
+      while (doc.artboards.length < 2) {
+        doc.artboards.add(rcB);
+      }
+      doc.artboards[0].artboardRect = rcA;
+      doc.artboards[1].artboardRect = rcB;
+    }
+    doc.artboards[0].name = "Forma " + displayFormaNum + "A";
+    doc.artboards[1].name = "Forma " + displayFormaNum + "B";
+  } catch (eAb) {}
 }
 
 function _formaRefreshSheetTextLabels(doc, ctx, formaNum, fFirst, fLast, regColor) {
@@ -1604,6 +1781,14 @@ function Artis_Forma_preparePlacement(opts) {
       if (!outFolder.exists) outFolder.create();
     }
 
+    var markOffPt = (o.marks && typeof o.marks.markOffsetPt === "number") ? o.marks.markOffsetPt : 11.34;
+    var colorPos = (o.marks && o.marks.colorPos) ? o.marks.colorPos : "4corners";
+    var outerCuts = !!(o.marks && o.marks.outerCuts);
+    var topSideMid = !!(o.marks && o.marks.topSideMid);
+
+    // Snapshot all 4/8/16 slot rects & rotations from the live open template BEFORE any 2-Sheet collapse!
+    var snap = _formaSnapshotTemplateGeometry(templateDoc, o.plan, markOffPt, colorPos, outerCuts, topSideMid);
+
     var token = "ctp_" + (new Date().getTime());
     _artisFormaRun[token] = {
       templateDoc: templateDoc,
@@ -1616,9 +1801,11 @@ function Artis_Forma_preparePlacement(opts) {
       jobName: o.jobName || "Forma",
       layoutTag: (abCount === 8) ? "2x2" : ((abCount === 4) ? "1x2" : "2x4"),
       pagesPerForma: abCount,
+      slots: snap.slots,
       unlinkAssets: (o.unlinkAssets !== false),
       outlineFonts: (o.outlineFonts !== false),
       expandAppearance: (o.expandAppearance !== false),
+      twoSheetArtboards: (o.twoSheetArtboards !== false),
       autoResize: !!o.autoResize,
       lockAspect: (o.lockAspect !== false),
       targetPageW: (o.plan && typeof o.plan.origWPt === "number") ? o.plan.origWPt : 0,
@@ -1628,12 +1815,14 @@ function Artis_Forma_preparePlacement(opts) {
       marksInk: (o.marks && o.marks.marksInk) ? o.marks.marksInk : "auto",
       formaLabel: (o.marks && o.marks.formaLabel !== false),
       colorBoxes: (o.marks && o.marks.colorBoxes !== false),
-      colorPos: (o.marks && o.marks.colorPos) ? o.marks.colorPos : "4corners",
-      markOffsetPt: (o.marks && typeof o.marks.markOffsetPt === "number") ? o.marks.markOffsetPt : 11.34,
+      collation: !!(o.marks && o.marks.collation),
+      colorPos: colorPos,
+      markOffsetPt: markOffPt,
       channels: (o.colorOpts && o.colorOpts.channels) ? o.colorOpts.channels : null,
       pressInfo: (o.marks && o.marks.pressInfo) ? _formaTrimStr(o.marks.pressInfo) : "",
-      sheetA: (o.plan && o.plan.sheetA) ? o.plan.sheetA : null,
-      sheetB: (o.plan && o.plan.sheetB) ? o.plan.sheetB : null,
+      sheetA: snap.sheetA,
+      sheetB: snap.sheetB,
+      spineCollation: snap.spineCollation,
       totalPlaced: 0,
       savedFiles: [],
       warnings: []
@@ -1661,6 +1850,7 @@ function Artis_Forma_runSingleForma(opts) {
     var doc = ctx.templateDoc;
     var pdfLayer = ctx.pdfLayer;
     var formaNum = parseInt(o.formaNum, 10) || 1;
+    var displayFormaNum = parseInt(o.displayFormaNum, 10) || formaNum;
     var totalFormas = parseInt(o.totalFormas, 10) || 1;
     var startPage = parseInt(o.startPage, 10) || 1;
     var endPage = parseInt(o.endPage, 10) || ctx.pagesPerForma;
@@ -1675,8 +1865,13 @@ function Artis_Forma_runSingleForma(opts) {
     var fFirst = basePage + 1;
     var fLast = Math.min(endPage, basePage + ctx.pagesPerForma);
 
-    // Refresh clean editable Forma XA / XB & Press Notes for this Forma
-    _formaRefreshSheetTextLabels(doc, ctx, formaNum, fFirst, fLast, regColor);
+    // Refresh clean editable Forma XA / XB, Press Notes & stepped Spine Collation for this Forma
+    _formaRefreshSheetTextLabels(doc, ctx, displayFormaNum, fFirst, fLast, regColor);
+    if (ctx.collation && ctx.spineCollation) {
+      try {
+        _formaDrawSpineCollationMark(doc.layers.getByName("Printing & Color Marks"), ctx.spineCollation, displayFormaNum, regColor);
+      } catch (eColM) {}
+    }
 
     app.userInteractionLevel = UserInteractionLevel.DONTDISPLAYALERTS;
     var placedThisForma = 0;
@@ -1687,12 +1882,9 @@ function Artis_Forma_runSingleForma(opts) {
       for (var sAi = 1; sAi <= ctx.pagesPerForma; sAi++) {
         var targetPgAi = basePage + sAi;
         if (targetPgAi > endPage) continue;
-        var abAi = doc.artboards[sAi - 1];
-        var abRectAi = abAi.artboardRect;
-        var rotAi = 0;
-        if (abAi.name.indexOf("[R-90]") !== -1) rotAi = -90;
-        else if (abAi.name.indexOf("[R90]") !== -1) rotAi = 90;
-        else if (abAi.name.indexOf("[R180]") !== -1) rotAi = 180;
+        var slotInfoAi = ctx.slots[sAi - 1];
+        var abRectAi = slotInfoAi.rect;
+        var rotAi = slotInfoAi.rot;
         var slotW0 = Math.abs(abRectAi[2] - abRectAi[0]);
         var slotH0 = Math.abs(abRectAi[1] - abRectAi[3]);
         var natW = (rotAi === 90 || rotAi === -90) ? slotH0 : slotW0;
@@ -1725,16 +1917,11 @@ function Artis_Forma_runSingleForma(opts) {
         var targetPdfPage = basePage + slot;
         if (targetPdfPage > endPage) continue;
 
-        var abIndex = slot - 1;
-        var ab = doc.artboards[abIndex];
-        var abRect = ab.artboardRect;
-        var rotAngle = 0;
-        if (ab.name.indexOf("[R-90]") !== -1) rotAngle = -90;
-        else if (ab.name.indexOf("[R90]") !== -1) rotAngle = 90;
-        else if (ab.name.indexOf("[R180]") !== -1) rotAngle = 180;
+        var slotInfo = ctx.slots[slot - 1];
+        var abRect = slotInfo.rect;
+        var rotAngle = slotInfo.rot;
 
         if (pdfOptions) pdfOptions.pageToOpen = targetPdfPage;
-        doc.artboards.setActiveArtboardIndex(abIndex);
 
         var placedItem = pdfLayer.placedItems.add();
         placedItem.file = pdfFile;
@@ -1772,16 +1959,18 @@ function Artis_Forma_runSingleForma(opts) {
 
     /* ----------------------------------------------------------------------
      * PRESS-READY PRE-SAVE PIPELINE (Exact Safe Order!)
-     *   1. Unlink / Embed ALL PlacedItems
+     *   1. Unlink / Embed ALL PlacedItems + Break SymbolItem links
      *   2. Expand Appearance (expandStyle at 300 PPI) FIRST (preserves text multi-strokes/warps!)
      *   3. Outline ALL Live TextFrames SECOND (recursively inside all groups)
      *   4. Color Pass THIRD (1C Grayscale OR RGB->CMYK w/ K100 Overprint Black Text)
-     *   5. Auto Color Boxes update (when Auto mode)
-     *   6. Outline Forma Labels & Press Notes LAST before saveAs
+     *   5. Auto Color Boxes update (CMYK + Spot/Pantone inks!)
+     *   6. Outline Forma Labels & Press Notes LAST
+     *   7. Collapse 4/8/16 slot artboards -> 2 clean full-sheet artboards (Forma NA & NB) before save!
      * -------------------------------------------------------------------- */
     if (placedThisForma > 0) {
       if (ctx.unlinkAssets || ctx.colorMode === "k1") {
         _formaEmbedAllInLayer(pdfLayer);
+        _formaBreakSymbolsInLayer(pdfLayer);
       }
       if (ctx.expandAppearance) {
         _formaExpandAppearanceOnLayer(doc, pdfLayer);
@@ -1796,7 +1985,7 @@ function Artis_Forma_runSingleForma(opts) {
       }
     }
 
-    // Auto Color Plate Boxes update (scans actual CMYK inks on this Forma)
+    // Auto Color Plate Boxes update (scans actual CMYK + Spot/Pantone inks on this Forma!)
     if (ctx.colorMode === "auto" && ctx.colorBoxes && placedThisForma > 0 && ctx.sheetA && ctx.sheetB) {
       try {
         var scanRect = [
@@ -1815,8 +2004,22 @@ function Artis_Forma_runSingleForma(opts) {
           if (det.hasM) autoItems.push({ label: "M", c: 0, m: 100, y: 0, k: 0 });
           if (det.hasY) autoItems.push({ label: "Y", c: 0, m: 0, y: 100, k: 0 });
           if (det.hasK) autoItems.push({ label: "K", c: 0, m: 0, y: 0, k: 100 });
-          if (!autoItems.length) autoItems = _formaBuildSelectedColorItems("cmyk", null);
         }
+        // Append detected Spot / Pantone plates with real SpotColor swatches!
+        if (det.spots && det.spots.length > 0) {
+          var maxSp = Math.min(4, det.spots.length);
+          for (var spI = 0; spI < maxSp; spI++) {
+            try {
+              var spInfo = det.spots[spI];
+              var spObj = doc.spots.getByName(spInfo.name);
+              var spCol = new SpotColor();
+              spCol.spot = spObj;
+              spCol.tint = 100;
+              autoItems.push({ label: "S" + (spI + 1), c: 0, m: 0, y: 0, k: 100, fillColorObj: spCol });
+            } catch (eSp) {}
+          }
+        }
+        if (!autoItems.length) autoItems = _formaBuildSelectedColorItems("cmyk", null);
         var marksLyr = doc.layers.getByName("Printing & Color Marks");
         _formaDrawColorBoxesForSheet(marksLyr, "ColorBoxes_A", ctx.sheetA, ctx.colorPos, ctx.markOffsetPt, regColor, autoItems);
         _formaDrawColorBoxesForSheet(marksLyr, "ColorBoxes_B", ctx.sheetB, ctx.colorPos, ctx.markOffsetPt, regColor, autoItems);
@@ -1828,17 +2031,22 @@ function Artis_Forma_runSingleForma(opts) {
       _formaOutlineSheetTextLabels(doc);
     }
 
+    // Collapse 4/8/16 slot artboards into 2 clean full-sheet artboards (Forma NA & Forma NB) for printing & CTP!
+    if (ctx.twoSheetArtboards) {
+      _formaApplyTwoSheetArtboards(doc, ctx, displayFormaNum);
+    }
+
     // Zero-Tolerance Final Verification Gate before saving!
     var remainingLinks = doc.placedItems.length;
     var remainingLiveText = doc.textFrames.length;
     var formaWarnings = [];
     if (ctx.unlinkAssets && remainingLinks > 0) {
-      var wL = "Forma " + formaNum + ": " + remainingLinks + " link(s) could not be embedded (check missing links!).";
+      var wL = "Forma " + displayFormaNum + ": " + remainingLinks + " link(s) could not be embedded (check missing links!).";
       formaWarnings.push(wL);
       ctx.warnings.push(wL);
     }
     if (ctx.outlineFonts && remainingLiveText > 0) {
-      var wT = "Forma " + formaNum + ": " + remainingLiveText + " text frame(s) remained live.";
+      var wT = "Forma " + displayFormaNum + ": " + remainingLiveText + " text frame(s) remained live.";
       formaWarnings.push(wT);
       ctx.warnings.push(wT);
     }
@@ -1848,8 +2056,8 @@ function Artis_Forma_runSingleForma(opts) {
     // Save Forma output file(s)
     var safePrefix = String(ctx.jobName || "").replace(/[^a-zA-Z0-9_\-]/g, "_").replace(/^_+|_+$/g, "");
     var baseName = (!safePrefix || safePrefix === "Forma")
-      ? ("Forma_" + formaNum + "_" + ctx.layoutTag)
-      : (safePrefix + "_Forma_" + formaNum + "_" + ctx.layoutTag);
+      ? ("Forma_" + displayFormaNum + "_" + ctx.layoutTag)
+      : (safePrefix + "_Forma_" + displayFormaNum + "_" + ctx.layoutTag);
     var savedPath = "";
 
     if (ctx.saveFormat === "ai" || ctx.saveFormat === "both") {
@@ -1877,12 +2085,14 @@ function Artis_Forma_runSingleForma(opts) {
     }
 
     return _ok(
-      "Forma " + formaNum + "/" + totalFormas + " (" + placedThisForma + " pages).",
+      "Forma " + displayFormaNum + " (" + formaNum + "/" + totalFormas + ", " + placedThisForma + " pages).",
       formaWarnings,
       {
         formaNum: formaNum,
+        displayFormaNum: displayFormaNum,
         placed: placedThisForma,
         savedPath: savedPath,
+        artboards: doc.artboards.length,
         remainingLinks: remainingLinks,
         remainingLiveText: remainingLiveText
       }

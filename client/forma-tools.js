@@ -49,9 +49,21 @@
     sourceTrimWMm: 0,
     sourceTrimHMm: 0,
     detectedPlates: null,
-    openDocs: []
+    openDocs: [],
+    lastMissingNames: []
   };
   var aspectLocked = true;
+  var manualStartForma = false;
+
+  var STORAGE_LAST_KEY = "artis_forma_last_v3";
+  var STORAGE_PRESETS_KEY = "artis_forma_shop_presets_v1";
+  var BUILTIN_PRESETS = [
+    { id: "_dd16", name: "Double Demy 16p Book (5.5×8.5 in)", builtin: true, data: { layout: "2x4", direction: "ltr", unit: "in", w: 5.5, h: 8.5, spine: 0, mid: 0, row: 0, markDist: 0.16, sheetGap: 1.32, colorMode: "cmyk", colorPos: "4corners", marksInk: "auto", collate: false } },
+    { id: "_dc16", name: "Double Crown 16p Book (4.75×7.25 in)", builtin: true, data: { layout: "2x4", direction: "ltr", unit: "in", w: 4.75, h: 7.25, spine: 0, mid: 0, row: 0, markDist: 0.15, sheetGap: 1.25, colorMode: "cmyk", colorPos: "4corners", marksInk: "auto", collate: false } },
+    { id: "_mag",  name: "Bangla Magazine 16p (5.65×8.65 in)", builtin: true, data: { layout: "2x4", direction: "ltr", unit: "in", w: 5.65, h: 8.65, spine: 0, mid: 0, row: 0, markDist: 0.16, sheetGap: 1.32, colorMode: "cmyk", colorPos: "4corners", marksInk: "auto", collate: true } },
+    { id: "_rtl",  name: "Arabic Kitab 16p (RTL)", builtin: true, data: { layout: "2x4", direction: "rtl", unit: "in", w: 5.5, h: 8.5, spine: 0, mid: 0, row: 0, markDist: 0.16, sheetGap: 1.32, colorMode: "k1", colorPos: "4corners", marksInk: "auto", collate: true } },
+    { id: "_k18p", name: "1-Color Gray Book (2×2 8p)", builtin: true, data: { layout: "2x2", direction: "ltr", unit: "in", w: 5.5, h: 8.5, spine: 0, mid: 0, row: 0, markDist: 0.16, sheetGap: 1.32, colorMode: "k1", colorPos: "4corners", marksInk: "auto", collate: false } }
+  ];
 
   var layoutBtns = Array.prototype.slice.call(panel.querySelectorAll("[data-ctp-layout]"));
   var dirBtns = Array.prototype.slice.call(panel.querySelectorAll("[data-ctp-dir]"));
@@ -61,6 +73,10 @@
   var elBtnCheck = document.getElementById("btn-forma-check");
   var elCheckChips = document.getElementById("forma-check-chips");
   var elBtnFixSafe = document.getElementById("btn-forma-fix-safe");
+
+  var elShopPreset = document.getElementById("forma-shop-preset");
+  var elBtnPresetSave = document.getElementById("btn-forma-preset-save");
+  var elBtnPresetDel = document.getElementById("btn-forma-preset-del");
 
   var elAiDoc = document.getElementById("forma-ai-doc");
   var elPdfFile = document.getElementById("forma-pdf-file");
@@ -73,6 +89,7 @@
   var elPageCount = document.getElementById("forma-page-count");
   var elStartPage = document.getElementById("forma-start-page");
   var elEndPage = document.getElementById("forma-end-page");
+  var elStartNum = document.getElementById("forma-start-num");
   var elJobName = document.getElementById("forma-job-name");
   var elAutoResize = document.getElementById("forma-auto-resize");
   var elBtnAspectLock = document.getElementById("btn-forma-aspect-lock");
@@ -99,11 +116,13 @@
   var elMkBotMid = document.getElementById("forma-mk-botmid");
   var elMkLabel = document.getElementById("forma-mk-label");
   var elMkColor = document.getElementById("forma-mk-color");
+  var elMkCollation = document.getElementById("forma-mk-collation");
   var elMkTopSide = document.getElementById("forma-mk-topside");
   var elMkOuter = document.getElementById("forma-mk-outer");
   var elPressNotes = document.getElementById("forma-press-notes");
 
   var elPreviewIndex = document.getElementById("forma-preview-index");
+  var elSheetDim = document.getElementById("forma-sheet-dim");
   var elSummary = document.getElementById("forma-summary");
   var elPreviewBox = document.getElementById("forma-preview-box");
 
@@ -111,6 +130,7 @@
   var elOutlineFonts = document.getElementById("forma-outline-fonts");
   var elExpandApp = document.getElementById("forma-expand-app");
   var elRemoveGuides = document.getElementById("forma-remove-guides");
+  var elTwoSheetAbs = document.getElementById("forma-two-sheet-abs");
   var elRgbMode = document.getElementById("forma-rgb-mode");
   var elRgbWarn = document.getElementById("forma-rgb-warn");
 
@@ -267,12 +287,14 @@
       evalHost("Artis_Forma_preplateCheck", [sourceInfo.docName, linkedMap], silent ? null : elBtnCheck, function (res) {
         if (!res || !res.ok || !res.data) return;
         if (res.data.isTemplate) {
+          sourceInfo.lastMissingNames = [];
           renderCheckMessage("Select your source .ai file to check", "");
           return;
         }
+        sourceInfo.lastMissingNames = res.data.missingNames || [];
         renderCheckIssues(res.data);
-        if (!silent && res.data.missingNames && res.data.missingNames.length > 0) {
-          showToast("Missing link(s): " + res.data.missingNames.join(", "), "error");
+        if (!silent && sourceInfo.lastMissingNames.length > 0) {
+          showToast("Missing link(s): " + sourceInfo.lastMissingNames.join(", "), "error");
         }
       }, !!silent);
     }, true);
@@ -419,6 +441,7 @@
       bottomMid: elMkBotMid ? elMkBotMid.checked : true,
       formaLabel: elMkLabel ? elMkLabel.checked : true,
       colorBoxes: elMkColor ? elMkColor.checked : true,
+      collation: !!(elMkCollation && elMkCollation.checked),
       topSideMid: elMkTopSide ? elMkTopSide.checked : false,
       outerCuts: elMkOuter ? elMkOuter.checked : false,
       colorPos: elColorPos ? elColorPos.value : "4corners",
@@ -429,11 +452,19 @@
     };
   }
 
+  function syncAutoStartForma() {
+    if (manualStartForma || !elStartNum) return;
+    var sp = Math.max(1, parseInt(elStartPage ? elStartPage.value : "1", 10) || 1);
+    var ppf = (currentLayout === "2x2") ? 8 : ((currentLayout === "1x2") ? 4 : 16);
+    elStartNum.value = String(Math.floor((sp - 1) / ppf) + 1);
+  }
+
   function buildPlan() {
     var totalPgs = Math.max(1, parseInt(elPageCount ? elPageCount.value : "16", 10) || 16);
     var sp = Math.max(1, parseInt(elStartPage ? elStartPage.value : "1", 10) || 1);
     var ep = Math.max(sp, parseInt(elEndPage ? elEndPage.value : String(totalPgs), 10) || totalPgs);
     if (ep > totalPgs) ep = totalPgs;
+    var startF = Math.max(1, parseInt(elStartNum ? elStartNum.value : "1", 10) || 1);
 
     return MathEngine.buildBookCtpPlan({
       layout: currentLayout,
@@ -450,8 +481,112 @@
       topSideMid: !!(elMkTopSide && elMkTopSide.checked),
       totalSourcePages: totalPgs,
       startPage: sp,
-      endPage: ep
+      endPage: ep,
+      startFormaNum: startF
     });
+  }
+
+  function snapshotSettings() {
+    return {
+      layout: currentLayout,
+      direction: currentDirection,
+      unit: currentUnit,
+      w: parseFloat(elTrimW ? elTrimW.value : "5.5") || 5.5,
+      h: parseFloat(elTrimH ? elTrimH.value : "8.5") || 8.5,
+      spine: parseFloat(elGapSpine ? elGapSpine.value : "0") || 0,
+      mid: parseFloat(elGapMid ? elGapMid.value : "0") || 0,
+      row: parseFloat(elGapRow ? elGapRow.value : "0") || 0,
+      markDist: parseFloat(elMarkDist ? elMarkDist.value : "0.16") || 0.16,
+      sheetGap: parseFloat(elGapSheet ? elGapSheet.value : "1.32") || 1.32,
+      colorMode: currentColorMode,
+      colorPos: elColorPos ? elColorPos.value : "4corners",
+      marksInk: elMarksInk ? elMarksInk.value : "auto",
+      centerPlus: elMkCenter ? elMkCenter.checked : true,
+      botMid: elMkBotMid ? elMkBotMid.checked : true,
+      formaLabel: elMkLabel ? elMkLabel.checked : true,
+      colorBox: elMkColor ? elMkColor.checked : true,
+      collate: !!(elMkCollation && elMkCollation.checked),
+      topSide: !!(elMkTopSide && elMkTopSide.checked),
+      outerCut: !!(elMkOuter && elMkOuter.checked),
+      pressInfo: elPressNotes ? elPressNotes.value : "",
+      unlink: elUnlinkAssets ? elUnlinkAssets.checked : true,
+      outline: elOutlineFonts ? elOutlineFonts.checked : true,
+      expand: elExpandApp ? elExpandApp.checked : true,
+      delGuides: elRemoveGuides ? elRemoveGuides.checked : true,
+      twoSheetAbs: elTwoSheetAbs ? elTwoSheetAbs.checked : true,
+      rgbMode: elRgbMode ? elRgbMode.value : "output_only",
+      saveFormat: elSaveFormat ? elSaveFormat.value : "ai",
+      autoResize: !!(elAutoResize && elAutoResize.checked),
+      lockAspect: aspectLocked
+    };
+  }
+
+  function applySettingsSnapshot(s, keepSize) {
+    if (!s) return;
+    if (s.unit && s.unit !== currentUnit) {
+      currentUnit = s.unit;
+      if (elUnit) { elUnit.value = s.unit; if (elUnit._syncCustomTrigger) elUnit._syncCustomTrigger(); }
+    }
+    if (!keepSize) {
+      if (s.w != null && elTrimW) elTrimW.value = String(s.w);
+      if (s.h != null && elTrimH) elTrimH.value = String(s.h);
+    }
+    if (s.spine != null && elGapSpine) elGapSpine.value = String(s.spine);
+    if (s.mid != null && elGapMid) elGapMid.value = String(s.mid);
+    if (s.row != null && elGapRow) elGapRow.value = String(s.row);
+    if (s.markDist != null && elMarkDist) elMarkDist.value = String(s.markDist);
+    if (s.sheetGap != null && elGapSheet) elGapSheet.value = String(s.sheetGap);
+    if (s.colorPos && elColorPos) { elColorPos.value = s.colorPos; if (elColorPos._syncCustomTrigger) elColorPos._syncCustomTrigger(); }
+    if (s.marksInk && elMarksInk) { elMarksInk.value = s.marksInk; if (elMarksInk._syncCustomTrigger) elMarksInk._syncCustomTrigger(); }
+    if (s.centerPlus != null && elMkCenter) elMkCenter.checked = !!s.centerPlus;
+    if (s.botMid != null && elMkBotMid) elMkBotMid.checked = !!s.botMid;
+    if (s.formaLabel != null && elMkLabel) elMkLabel.checked = !!s.formaLabel;
+    if (s.colorBox != null && elMkColor) elMkColor.checked = !!s.colorBox;
+    if (s.collate != null && elMkCollation) elMkCollation.checked = !!s.collate;
+    if (s.topSide != null && elMkTopSide) elMkTopSide.checked = !!s.topSide;
+    if (s.outerCut != null && elMkOuter) elMkOuter.checked = !!s.outerCut;
+    if (s.pressInfo != null && elPressNotes) elPressNotes.value = String(s.pressInfo);
+    if (s.unlink != null && elUnlinkAssets) elUnlinkAssets.checked = !!s.unlink;
+    if (s.outline != null && elOutlineFonts) elOutlineFonts.checked = !!s.outline;
+    if (s.expand != null && elExpandApp) elExpandApp.checked = !!s.expand;
+    if (s.delGuides != null && elRemoveGuides) elRemoveGuides.checked = !!s.delGuides;
+    if (s.twoSheetAbs != null && elTwoSheetAbs) elTwoSheetAbs.checked = !!s.twoSheetAbs;
+    if (s.rgbMode && elRgbMode) { elRgbMode.value = s.rgbMode; if (elRgbMode._syncCustomTrigger) elRgbMode._syncCustomTrigger(); syncRgbWarn(); }
+    if (s.saveFormat && elSaveFormat) { elSaveFormat.value = s.saveFormat; if (elSaveFormat._syncCustomTrigger) elSaveFormat._syncCustomTrigger(); }
+    if (s.autoResize != null && elAutoResize) elAutoResize.checked = !!s.autoResize;
+    if (s.lockAspect != null) setAspectLock(!!s.lockAspect);
+    if (s.layout) setLayout(s.layout);
+    if (s.direction) setDirection(s.direction);
+    if (s.colorMode) setColorMode(s.colorMode, true);
+  }
+
+  function saveLastSettings() {
+    try { localStorage.setItem(STORAGE_LAST_KEY, JSON.stringify(snapshotSettings())); } catch (e) {}
+  }
+
+  function getCustomPresets() {
+    try {
+      var raw = localStorage.getItem(STORAGE_PRESETS_KEY);
+      if (raw) {
+        var arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return arr;
+      }
+    } catch (e) {}
+    return [];
+  }
+
+  function refreshShopPresets(selectedId) {
+    if (!elShopPreset) return;
+    var list = BUILTIN_PRESETS.concat(getCustomPresets());
+    elShopPreset.innerHTML = '<option value="">Shop Presets…</option>';
+    list.forEach(function (pr) {
+      var o = document.createElement("option");
+      o.value = pr.id;
+      o.textContent = (pr.builtin ? "" : "★ ") + pr.name;
+      elShopPreset.appendChild(o);
+    });
+    if (selectedId) elShopPreset.value = selectedId;
+    if (elShopPreset._syncCustomTrigger) elShopPreset._syncCustomTrigger();
   }
 
   function scheduleUpdate() {
@@ -466,11 +601,12 @@
       var prev = parseInt(elPreviewIndex.value, 10) || 1;
       elPreviewIndex.innerHTML = "";
       for (var f = 1; f <= currentPlan.totalFormas; f++) {
+        var dispF = currentPlan.startFormaNum + (f - 1);
         var fStart = currentPlan.startPage + (f - 1) * currentPlan.pagesPerForma;
         var fEnd = Math.min(currentPlan.endPage, fStart + currentPlan.pagesPerForma - 1);
         var opt = document.createElement("option");
         opt.value = String(f);
-        opt.textContent = "Forma " + f + "/" + currentPlan.totalFormas + " (Pgs " + fStart + "-" + fEnd + ")";
+        opt.textContent = "Forma " + dispF + " (Pgs " + fStart + "-" + fEnd + ")";
         elPreviewIndex.appendChild(opt);
       }
       previewFormaNum = (prev >= 1 && prev <= currentPlan.totalFormas) ? prev : 1;
@@ -478,23 +614,36 @@
       if (elPreviewIndex._syncCustomTrigger) elPreviewIndex._syncCustomTrigger();
     }
 
+    if (elSheetDim) {
+      var shW = fromMm(MathEngine.ptToMm(currentPlan.sheetW), currentUnit);
+      var shH = fromMm(MathEngine.ptToMm(currentPlan.sheetH), currentUnit);
+      var fullW = fromMm(MathEngine.ptToMm(currentPlan.fullSheetWPt), currentUnit);
+      var fullH = fromMm(MathEngine.ptToMm(currentPlan.fullSheetHPt), currentUnit);
+      elSheetDim.textContent = "Sheet: " + shW + "×" + shH + " " + currentUnit;
+      elSheetDim.setAttribute("data-tip", "Artwork Sheet A/B: " + shW + " × " + shH + " " + currentUnit + " | With marks: " + fullW + " × " + fullH + " " + currentUnit);
+    }
+
     if (elSummary) {
       var colTag = (currentColorMode === "k1") ? "1C Gray" : (currentColorMode === "auto" ? "Auto" : (currentColorMode === "custom" ? "Custom" : "CMYK"));
       var blk = currentPlan.blanksOnLastForma > 0 ? (" · +" + currentPlan.blanksOnLastForma + " blk") : "";
+      var abTag = (elTwoSheetAbs && elTwoSheetAbs.checked) ? " · 2 ABs" : "";
       var gapTag = currentPlan.sheetGapAutoExpanded ? " · A↔B auto" : "";
       elSummary.textContent = currentPlan.totalFormas + " Forma" + (currentPlan.totalFormas === 1 ? "" : "s") +
-        " · " + currentPlan.activePageCount + "p · " + currentPlan.layout + " · " + colTag + blk + gapTag;
+        " · " + currentPlan.activePageCount + "p · " + currentPlan.layout + " · " + colTag + abTag + blk + gapTag;
     }
 
     if (elPreviewBox) {
       Preview.renderBookCtpSvg(elPreviewBox, currentPlan, {
         formaNum: previewFormaNum,
+        displayFormaNum: currentPlan.startFormaNum + (previewFormaNum - 1),
+        twoSheetArtboards: elTwoSheetAbs ? elTwoSheetAbs.checked : true,
         marks: getMarkOpts(currentPlan),
         colorOpts: getColorOpts(),
         detectedPlates: sourceInfo.detectedPlates
       });
     }
     updateResizeStatus();
+    saveLastSettings();
   }
 
   /* ========================================================================
@@ -725,7 +874,19 @@
     }, true);
   }
 
-  function runStep2(explicitTemplateName) {
+  function checkMissingLinkSafetyGate() {
+    if (currentSourceType !== "ai") return true;
+    var missing = sourceInfo.lastMissingNames || [];
+    if (missing.length === 0) return true;
+    var listTxt = missing.slice(0, 5).join(", ") + (missing.length > 5 ? "…" : "");
+    showToast("Missing link(s) detected: " + listTxt, "error");
+    return window.confirm(
+      "PRE-PLATE WARNING: " + missing.length + " missing linked file(s) found in " + sourceInfo.docName + ":\n\n" +
+      listTxt + "\n\nMissing links cannot be embedded for CTP.\nClick Cancel to relink first, or OK to continue anyway."
+    );
+  }
+
+  function runStep2(explicitTemplateName, skipLinkCheck) {
     currentPlan = buildPlan();
     if (currentSourceType === "pdf" && !sourceInfo.pdfPath) {
       showToast("Pick a PDF file first.", "error");
@@ -736,6 +897,7 @@
       showToast("Select an open .ai document (click Read Doc) first.", "error");
       return;
     }
+    if (!skipLinkCheck && !checkMissingLinkSafetyGate()) return;
 
     ensureSaveFolderThen(function (saveFolder) {
       cancelRequested = false;
@@ -756,6 +918,7 @@
           outlineFonts: elOutlineFonts ? elOutlineFonts.checked : true,
           expandAppearance: elExpandApp ? elExpandApp.checked : true,
           removePageNumbers: elRemoveGuides ? elRemoveGuides.checked : true,
+          twoSheetArtboards: elTwoSheetAbs ? elTwoSheetAbs.checked : true,
           autoResize: !!(elAutoResize && elAutoResize.checked),
           lockAspect: aspectLocked,
           rgbMode: elRgbMode ? elRgbMode.value : "output_only",
@@ -764,6 +927,7 @@
           plan: {
             sheetA: currentPlan.sheetA,
             sheetB: currentPlan.sheetB,
+            spineCollation: currentPlan.spineCollation,
             origWPt: currentPlan.origWPt,
             origHPt: currentPlan.origHPt
           }
@@ -812,15 +976,17 @@
             }
 
             var fNum = queue[qIdx++];
+            var dispF = currentPlan.startFormaNum + (fNum - 1);
             var isLast = (qIdx >= queue.length);
             if (elProgress) {
-              elProgress.textContent = "Forma " + fNum + "/" + totalFormas +
-                (currentColorMode === "k1" ? " (Gray + Outline)…" : " (Unlink + Outline + Save)…");
+              elProgress.textContent = "Forma " + dispF + " (" + fNum + "/" + totalFormas + ")" +
+                (currentColorMode === "k1" ? " Gray + Outline…" : " Unlink + Outline + Save…");
             }
 
             evalHost("Artis_Forma_runSingleForma", [{
               token: token,
               formaNum: fNum,
+              displayFormaNum: dispF,
               totalFormas: totalFormas,
               startPage: currentPlan.startPage,
               endPage: currentPlan.endPage,
@@ -847,6 +1013,7 @@
       showToast("Loading open .ai document — click All-in-One again once loaded.", "warn");
       return;
     }
+    if (!checkMissingLinkSafetyGate()) return;
     ensureSaveFolderThen(function (saveFolder) {
       if (saveFolder && elSaveFolder) elSaveFolder.value = saveFolder;
       runStep1(function (ok, res) {
@@ -855,7 +1022,7 @@
           return;
         }
         var docName = (res && res.data && res.data.docName) ? res.data.docName : activeTemplateDocName;
-        runStep2(docName);
+        runStep2(docName, true);
       });
     });
   }
@@ -864,8 +1031,53 @@
    * 9. EVENT BINDING
    * ====================================================================== */
   layoutBtns.forEach(function (b) {
-    b.addEventListener("click", function () { setLayout(b.getAttribute("data-ctp-layout")); });
+    b.addEventListener("click", function () {
+      setLayout(b.getAttribute("data-ctp-layout"));
+      syncAutoStartForma();
+      updatePreview();
+    });
   });
+
+  if (elShopPreset) {
+    elShopPreset.addEventListener("change", function () {
+      var id = elShopPreset.value;
+      if (!id) return;
+      var all = BUILTIN_PRESETS.concat(getCustomPresets());
+      for (var i = 0; i < all.length; i++) {
+        if (all[i].id === id) {
+          applySettingsSnapshot(all[i].data, false);
+          updatePreview();
+          showToast("Loaded preset: " + all[i].name, "ok");
+          break;
+        }
+      }
+    });
+  }
+  if (elBtnPresetSave) {
+    elBtnPresetSave.addEventListener("click", function () {
+      var name = window.prompt("Preset name (e.g. Bangla Book 16p):");
+      if (!name || !name.trim()) return;
+      var list = getCustomPresets();
+      var id = "u_" + Date.now();
+      list.push({ id: id, name: name.trim(), builtin: false, data: snapshotSettings() });
+      try { localStorage.setItem(STORAGE_PRESETS_KEY, JSON.stringify(list)); } catch (e) {}
+      refreshShopPresets(id);
+      showToast("Saved preset: " + name.trim(), "ok");
+    });
+  }
+  if (elBtnPresetDel) {
+    elBtnPresetDel.addEventListener("click", function () {
+      var id = elShopPreset ? elShopPreset.value : "";
+      if (!id || id.indexOf("_") === 0) {
+        showToast("Select a custom (★) preset to delete.", "warn");
+        return;
+      }
+      var list = getCustomPresets().filter(function (p) { return p.id !== id; });
+      try { localStorage.setItem(STORAGE_PRESETS_KEY, JSON.stringify(list)); } catch (e) {}
+      refreshShopPresets("");
+      showToast("Deleted custom preset.", "ok");
+    });
+  }
   dirBtns.forEach(function (b) {
     b.addEventListener("click", function () { setDirection(b.getAttribute("data-ctp-dir")); });
   });
@@ -925,8 +1137,22 @@
     });
   }
 
+  if (elStartPage) {
+    elStartPage.addEventListener("input", function () {
+      manualStartForma = false;
+      syncAutoStartForma();
+      scheduleUpdate();
+    });
+  }
+  if (elStartNum) {
+    elStartNum.addEventListener("input", function () {
+      manualStartForma = true;
+      scheduleUpdate();
+    });
+  }
+
   var liveInputs = [
-    elTrimW, elTrimH, elStartPage, elEndPage, elJobName,
+    elTrimW, elTrimH, elEndPage, elJobName,
     elGapSpine, elGapMid, elGapRow, elMarkDist, elGapSheet, elPressNotes
   ];
   liveInputs.forEach(function (el) {
@@ -937,7 +1163,8 @@
 
   var liveChecks = [
     elColorPos, elMarksInk, elInkC, elInkM, elInkY, elInkK,
-    elMkCenter, elMkBotMid, elMkLabel, elMkColor, elMkTopSide, elMkOuter
+    elMkCenter, elMkBotMid, elMkLabel, elMkColor, elMkCollation, elMkTopSide, elMkOuter,
+    elUnlinkAssets, elOutlineFonts, elExpandApp, elRemoveGuides, elTwoSheetAbs, elSaveFormat
   ];
   liveChecks.forEach(function (el) {
     if (!el) return;
@@ -998,6 +1225,11 @@
   setSourceType("ai", false);
   setColorMode("cmyk", true);
   setAspectLock(true);
+  refreshShopPresets("");
+  try {
+    var savedLast = localStorage.getItem(STORAGE_LAST_KEY);
+    if (savedLast) applySettingsSnapshot(JSON.parse(savedLast), false);
+  } catch (eRest) {}
   syncRgbWarn();
   updatePreview();
 })();

@@ -501,6 +501,8 @@
     if (!container || !plan || !plan.sheetA || !plan.sheetB) return;
     var o = opts || {};
     var formaNum = Math.max(1, parseInt(o.formaNum, 10) || 1);
+    var displayFormaNum = Math.max(1, parseInt(o.displayFormaNum, 10) || ((plan.startFormaNum || 1) + (formaNum - 1)));
+    var showTwoSheetAbs = (o.twoSheetArtboards !== false);
     var marks = o.marks || {};
     var colorOpts = o.colorOpts || { mode: "cmyk", channels: { c: true, m: true, y: true, k: true } };
     var ns = "http://www.w3.org/2000/svg";
@@ -749,8 +751,56 @@
       }
     }
 
-    drawSheet(plan.sheetA, "Forma " + formaNum + "A");
-    drawSheet(plan.sheetB, "Forma " + formaNum + "B");
+    drawSheet(plan.sheetA, "Forma " + displayFormaNum + "A");
+    drawSheet(plan.sheetB, "Forma " + displayFormaNum + "B");
+
+    // Draw optional Stepped Spine Collation mark on Sheet A outer spine fold
+    if (marks.collation && plan.spineCollation) {
+      var sc = plan.spineCollation;
+      var stepIdx = Math.max(0, displayFormaNum - 1);
+      var cRect = document.createElementNS(ns, "rect");
+      if (sc.axis === "V") {
+        var spanH = Math.abs(sc.spanTopY - sc.spanBotY);
+        var usable = Math.max(30, spanH - 36);
+        var maxSt = Math.max(1, Math.floor(usable / 14));
+        var cyTop = sy(sc.spanTopY) + 18 + ((stepIdx % maxSt) * 14);
+        var tw = Math.max(6, vbW * 0.0045);
+        var th = Math.max(18, vbH * 0.024);
+        cRect.setAttribute("x", (sx(sc.creaseX) - tw * 0.5).toFixed(1));
+        cRect.setAttribute("y", cyTop.toFixed(1));
+        cRect.setAttribute("width", tw.toFixed(1));
+        cRect.setAttribute("height", th.toFixed(1));
+      } else {
+        var spanW = Math.abs(sc.spanRightX - sc.spanLeftX);
+        var usableH = Math.max(30, spanW - 36);
+        var maxStH = Math.max(1, Math.floor(usableH / 14));
+        var cxLeft = sx(sc.spanLeftX) + 18 + ((stepIdx % maxStH) * 14);
+        var twH = Math.max(18, vbW * 0.016);
+        var thH = Math.max(6, vbH * 0.008);
+        cRect.setAttribute("x", cxLeft.toFixed(1));
+        cRect.setAttribute("y", (sy(sc.creaseY) - thH * 0.5).toFixed(1));
+        cRect.setAttribute("width", twH.toFixed(1));
+        cRect.setAttribute("height", thH.toFixed(1));
+      }
+      cRect.setAttribute("fill", "#111");
+      svg.appendChild(cRect);
+    }
+
+    // Show dashed 2-Sheet Final Artboard outlines (Forma NA & Forma NB) when 2 Sheet ABs enabled
+    if (showTwoSheetAbs && plan.sheetA.artboardRect && plan.sheetB.artboardRect) {
+      [plan.sheetA.artboardRect, plan.sheetB.artboardRect].forEach(function (rc) {
+        var abBox = document.createElementNS(ns, "rect");
+        abBox.setAttribute("x", sx(rc[0]).toFixed(1));
+        abBox.setAttribute("y", sy(rc[1]).toFixed(1));
+        abBox.setAttribute("width", (rc[2] - rc[0]).toFixed(1));
+        abBox.setAttribute("height", (rc[1] - rc[3]).toFixed(1));
+        abBox.setAttribute("fill", "none");
+        abBox.setAttribute("stroke", "rgba(75, 139, 244, 0.55)");
+        abBox.setAttribute("stroke-width", String(swBase * 1.1));
+        abBox.setAttribute("stroke-dasharray", "8,6");
+        svg.appendChild(abBox);
+      });
+    }
 
     container.innerHTML = "";
     container.appendChild(svg);

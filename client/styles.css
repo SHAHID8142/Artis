@@ -1666,6 +1666,27 @@ body[data-theme="dark"] .forma-check-pill.is-warn {
   gap: 6px;
   min-width: 0;
 }
+.forma-preset-row {
+  flex-wrap: nowrap;
+  gap: 4px;
+  align-items: center;
+}
+.forma-preset-select,
+.forma-preset-row .custom-select-trigger {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.forma-sheet-dim {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.forma-preview-sub {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-align: center;
+}
 .forma-src-row {
   flex-wrap: nowrap;
   gap: 5px;

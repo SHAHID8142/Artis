@@ -392,14 +392,24 @@ test("Book CTP Maker layouts (2x2 8p, 2x4 16p, 1x2 4p) LTR/RTL backup pairs & sp
   assert(Math.abs(p8.abW - 8.5 * 72) < 0.2 && Math.abs(p8.abH - 5.5 * 72) < 0.2, "2x2 artboards must be landscape");
   assert.strictEqual(p8.totalFormas, 4);
 
-  // Verify unified markOffsetPt + 4-corner A<->B collision auto-clearance
+  // Verify unified markOffsetPt + 4-corner A<->B collision auto-clearance + 2-Sheet artboards + Reprint Forma # + Collation
   var pWideOff = MathEngine.buildBookCtpPlan({
-    layout: "2x4", trimWMm: 140, trimHMm: 216, totalSourcePages: 16,
+    layout: "2x4", trimWMm: 140, trimHMm: 216, totalSourcePages: 64,
+    startPage: 33, endPage: 48,
     markOffsetMm: 18, colorPos: "4corners", sheetGapMm: 20
   });
   assert(pWideOff.markOffsetPt > 50, "markOffsetPt should reflect 18mm");
   assert.strictEqual(pWideOff.sheetGapAutoExpanded, true, "Tight A<->B gap must auto-expand for 4-corner marks");
   assert(pWideOff.sheetGapPt >= 2 * (pWideOff.markOffsetPt + 11) + 18 - 0.2, "Sheet A right marks must not touch Sheet B left marks");
+  assert.strictEqual(pWideOff.startFormaNum, 3, "Pages 33-48 on 2x4 must auto-label as Forma 3");
+  assert(pWideOff.spineCollation && pWideOff.spineCollation.axis === "V", "2x4 spine collation must be vertical between Pg 16 & Pg 1");
+  assert(pWideOff.sheetA.artboardRect[2] < pWideOff.sheetB.artboardRect[0], "2-Sheet Artboard A and B must never overlap");
+  assert(pWideOff.sheetA.artboardRect[0] < pWideOff.sheetA.x - pWideOff.markOffsetPt - 11, "Artboard A must enclose left 4-corner color boxes");
+  assert(pWideOff.sheetA.artboardRect[3] < (pWideOff.sheetA.y - pWideOff.sheetA.h) - pWideOff.markOffsetPt - 12, "Artboard A must enclose bottom strip");
+
+  // Verify 2x2 horizontal spine collation between Pg 8 and Pg 1
+  var p2x2Col = MathEngine.buildBookCtpPlan({ layout: "2x2", trimWMm: 140, trimHMm: 216, totalSourcePages: 16 });
+  assert(p2x2Col.spineCollation && p2x2Col.spineCollation.axis === "H", "2x2 spine collation must be horizontal between Pg 8 & Pg 1");
 });
 
 console.log("\nALL " + passed + " FORMA MATH TESTS PASSED.");

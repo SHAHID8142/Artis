@@ -971,6 +971,64 @@
     if (endPage < startPage) endPage = startPage;
     var activePageCount = endPage - startPage + 1;
     var totalFormas = Math.ceil(activePageCount / g.pagesPerForma);
+    var autoStartForma = Math.floor((startPage - 1) / g.pagesPerForma) + 1;
+    var startFormaNum = Math.max(1, parseInt(o.startFormaNum, 10) || autoStartForma);
+
+    // Compute dynamic outer spine crease on Sheet A (between local page 1 and local lastPage)
+    // Used for optional Stepped Spine Collation (back-step) mark!
+    var s1 = slotsByPage[1];
+    var sLast = slotsByPage[g.pagesPerForma];
+    var spineCollation = null;
+    if (s1 && sLast && s1.side === "A" && sLast.side === "A") {
+      if (Math.abs(s1.y - sLast.y) < 1) {
+        // Horizontal neighbors (2x4 or 1x2) -> vertical spine fold between them
+        var leftS = (s1.x < sLast.x) ? s1 : sLast;
+        var rightS = (s1.x < sLast.x) ? sLast : s1;
+        spineCollation = {
+          axis: "V",
+          creaseX: round2((leftS.x + leftS.w + rightS.x) * 0.5),
+          spanTopY: round2(leftS.y),
+          spanBotY: round2(leftS.y - leftS.h)
+        };
+      } else {
+        // Vertical neighbors (2x2 landscape) -> horizontal spine fold between them
+        var topS = (s1.y > sLast.y) ? s1 : sLast;
+        var botS = (s1.y > sLast.y) ? sLast : s1;
+        spineCollation = {
+          axis: "H",
+          creaseY: round2(((topS.y - topS.h) + botS.y) * 0.5),
+          spanLeftX: round2(topS.x),
+          spanRightX: round2(topS.x + topS.w)
+        };
+      }
+    }
+
+    // Compute exact 2-Sheet final artboard rects (enclosing each sheet + all outer marks cleanly!)
+    var hasLeftBox = (colorPos === "4corners" || colorPos === "bottom_lr" || colorPos === "bottom_left" || colorPos === "top_left");
+    var hasRightBox = (colorPos === "4corners" || colorPos === "bottom_lr" || colorPos === "bottom_right");
+    var sideExtra = (o.outerCuts || o.topSideMid) ? (markOffsetPt + 12) : 0;
+    var padLeft = Math.max(6, hasLeftBox ? (markOffsetPt + boxW + 4) : 6, sideExtra + 4);
+    var padRight = Math.max(6, hasRightBox ? (markOffsetPt + boxW + 4) : 6, sideExtra + 4);
+    var padTop = Math.max(8, (o.outerCuts || o.topSideMid) ? (markOffsetPt + 18) : (markOffsetPt + 4));
+    var padBot = Math.max(18, markOffsetPt + 16);
+
+    // Guarantee Artboard A right edge NEVER touches Artboard B left edge
+    var maxInnerPad = Math.max(4, (sheetGapPt - 4) * 0.5);
+    var padRightA = Math.min(padRight, maxInnerPad);
+    var padLeftB = Math.min(padLeft, maxInnerPad);
+
+    var sheetAArtboard = [
+      round2(sheetAX - padLeft),
+      round2(topY + padTop),
+      round2(sheetAX + sheetW + padRightA),
+      round2(topY - sheetH - padBot)
+    ];
+    var sheetBArtboard = [
+      round2(sheetBX - padLeftB),
+      round2(topY + padTop),
+      round2(sheetBX + sheetW + padRight),
+      round2(topY - sheetH - padBot)
+    ];
 
     return {
       layout: g.layoutKey,
@@ -985,18 +1043,22 @@
       abH: round2(abH),
       sheetW: round2(sheetW),
       sheetH: round2(sheetH),
+      fullSheetWPt: round2(sheetAArtboard[2] - sheetAArtboard[0]),
+      fullSheetHPt: round2(sheetAArtboard[1] - sheetAArtboard[3]),
       markOffsetPt: round2(markOffsetPt),
       sheetGapPt: round2(sheetGapPt),
       sheetGapAutoExpanded: sheetGapAutoExpanded,
       totalW: round2(totalW),
       colGaps: colGaps,
       rowGaps: rowGaps,
-      sheetA: { x: sheetAX, y: topY, w: round2(sheetW), h: round2(sheetH), slots: slotsA },
-      sheetB: { x: sheetBX, y: topY, w: round2(sheetW), h: round2(sheetH), slots: slotsB },
+      sheetA: { x: sheetAX, y: topY, w: round2(sheetW), h: round2(sheetH), slots: slotsA, artboardRect: sheetAArtboard },
+      sheetB: { x: sheetBX, y: topY, w: round2(sheetW), h: round2(sheetH), slots: slotsB, artboardRect: sheetBArtboard },
+      spineCollation: spineCollation,
       orderedSlots: orderedSlots,
       totalSourcePages: totalSourcePages,
       startPage: startPage,
       endPage: endPage,
+      startFormaNum: startFormaNum,
       activePageCount: activePageCount,
       totalFormas: totalFormas,
       blanksOnLastForma: totalFormas * g.pagesPerForma - activePageCount
