@@ -237,13 +237,22 @@
   ArtisPreflight.init();
   ArtisPrintCopy.init();
   ArtisTacAudit.init();
+  var PRINT_PERSIST_IDS = [
+    "print-profile", "print-bleed", "print-min-ppi", "print-tac",
+    "proof-unit", "proof-format", "proof-scope", "proof-autoclean",
+    "preflight-hairline",
+    "printcopy-format", "printcopy-outline", "printcopy-expand", "printcopy-clean", "printcopy-trim"
+  ];
   if (typeof bridge.initPersistedControls === "function") {
-    bridge.initPersistedControls([
-      "print-profile", "print-bleed", "print-min-ppi", "print-tac",
-      "proof-unit", "proof-format", "proof-scope", "proof-autoclean",
-      "preflight-hairline",
-      "printcopy-format", "printcopy-outline", "printcopy-expand", "printcopy-clean", "printcopy-trim"
-    ]);
+    bridge.initPersistedControls(PRINT_PERSIST_IDS);
+  }
+  if (typeof bridge.registerTabReset === "function") {
+    bridge.registerTabReset("print", function () {
+      if (typeof bridge.resetPersistedControls === "function") {
+        bridge.resetPersistedControls(PRINT_PERSIST_IDS);
+      }
+      showToast("Restored Print defaults", "idle");
+    });
   }
   var proofUnitEl = document.getElementById("proof-unit");
   if (proofUnitEl) {

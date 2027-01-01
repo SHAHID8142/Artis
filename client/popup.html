@@ -38,8 +38,9 @@
       </nav>
 
       <div class="popup-header-actions">
-        <button type="button" class="theme-btn" id="btn-theme-mode" title="Theme (Auto / Dark / Light)">Auto</button>
-        <button type="button" class="theme-btn popup-close-btn" id="btn-popup-close" aria-label="Close popup" data-tip="Close (Esc)">×</button>
+        <button type="button" class="theme-btn popup-reset-btn" id="btn-popup-reset" data-allow-busy="true" aria-label="Restore defaults" data-tip="Restore defaults for this tab">↺ Reset</button>
+        <button type="button" class="theme-btn" id="btn-theme-mode" data-allow-busy="true" title="Theme (Auto / Dark / Light)">Auto</button>
+        <button type="button" class="theme-btn popup-close-btn" id="btn-popup-close" data-allow-busy="true" aria-label="Close popup" data-tip="Close (Esc)">×</button>
       </div>
     </header>
 
@@ -630,15 +631,15 @@
         <div class="tool-group forma-sec-grid">
           <div class="reg-preset-bar">
             <span class="reg-card-title">Presets</span>
-            <button type="button" class="btn btn-outline reg-preset-pill" data-reg-preset="press_standard" data-tip="Shop Press Standard (L-Brackets, 4-Corner CMYK Badges, G▼P Gripper, Center +)">Press Std</button>
+            <button type="button" class="btn btn-outline reg-preset-pill" data-reg-preset="press_standard" data-tip="Shop Press Standard (L-Brackets 4×2, 4-Corner CMYK Badges, G▼P Gripper, Center +)">Press Std</button>
             <button type="button" class="btn btn-outline reg-preset-pill" data-reg-preset="gang_sheet" data-tip="5×2 Business Card / Gang Sheet">Gang 5×2</button>
             <button type="button" class="btn btn-outline reg-preset-pill" data-reg-preset="bifold" data-tip="Bi-Fold Brochure (Center V Crease)">Bi-Fold</button>
             <button type="button" class="btn btn-outline reg-preset-pill" data-reg-preset="trifold" data-tip="Tri-Fold Brochure (1/3 &amp; 2/3 Creases)">Tri-Fold</button>
-            <button type="button" class="btn btn-outline reg-preset-pill" data-reg-preset="packaging" data-tip="Packaging Box (Cross Crease + All 8 Reg)">Packaging</button>
-            <button type="button" class="btn btn-outline reg-preset-pill" data-reg-preset="sticker" data-tip="Each Selected Item (Cut + Bleed)">Stickers</button>
+            <button type="button" class="btn btn-outline reg-preset-pill" data-reg-preset="packaging" data-tip="Packaging Box (Cross Crease + All 8 Bullseyes)">Packaging</button>
+            <button type="button" class="btn btn-outline reg-preset-pill" data-reg-preset="sticker" data-tip="Each Selected Item (Split Corners + Bleed)">Stickers</button>
           </div>
-          <div class="forma-row">
-            <select class="select" id="reg-scope" aria-label="Target scope" data-tip="Where to place marks (Artboard or Selection)">
+          <div class="forma-row reg-global-row">
+            <select class="select" id="reg-scope" aria-label="Target scope" data-tip="Target Artboard(s) or Selection">
               <option value="auto">Auto (Selection / Artboard)</option>
               <option value="active">Active Artboard</option>
               <option value="all">All Artboards</option>
@@ -646,19 +647,27 @@
               <option value="each_selected">Each Selected Item</option>
               <option value="both">Both (Selection + Artboard)</option>
             </select>
-            <select class="select" id="reg-unit" aria-label="Measurement unit" data-tip="Change measurement unit (auto-converts values)">
+            <select class="select" id="reg-unit" aria-label="Measurement unit" data-tip="Measurement unit (auto-converts values)">
               <option value="mm">mm</option>
               <option value="in">in</option>
               <option value="pt">pt</option>
               <option value="cm">cm</option>
             </select>
-            <label class="num-field">
-              <span class="num-field-label">Wt pt</span>
+            <label class="num-field-inline" data-tip="Distance between Artboard / Selection edge and all outer marks">
+              <span class="num-field-inline-label">Mark Dist</span>
+              <input class="input input-num-xs" id="reg-cut-off" type="number" value="3" min="0" step="0.5" aria-label="Mark distance from artboard or selection" />
+            </label>
+            <label class="num-field-inline" data-tip="Stroke weight for hairlines (pt)">
+              <span class="num-field-inline-label">Wt pt</span>
               <input class="input input-num-xs" id="reg-stroke-pt" type="number" value="0.25" min="0.1" max="5" step="0.05" aria-label="Stroke weight pt" />
+            </label>
+            <label class="checkbox-inline" data-tip="Convert C/M/Y/K, G/P &amp; press details text to vector outlines (0 live fonts for CTP)">
+              <input type="checkbox" id="reg-outline-text" checked />
+              <span>Outline</span>
             </label>
             <label class="checkbox-inline" data-tip="Lock ARTIS_MARKS layer after applying">
               <input type="checkbox" id="reg-lock" checked />
-              <span>Lock Layer</span>
+              <span>Lock</span>
             </label>
           </div>
         </div>
@@ -680,38 +689,35 @@
                 <option value="registration">[Registration]</option>
                 <option value="k100">K100 Only</option>
               </select>
-              <label class="num-field">
-                <span class="num-field-label">Cut X</span>
-                <input class="input input-num-xs" id="reg-cut-x" type="number" value="1" min="1" max="50" step="1" aria-label="Cut columns X" data-tip="Columns along X (e.g. 5)" />
+              <label class="num-field-inline" data-tip="Columns along X (e.g. 5)">
+                <span class="num-field-inline-label">X</span>
+                <input class="input input-num-xs" id="reg-cut-x" type="number" value="1" min="1" max="50" step="1" aria-label="Cut columns X" />
               </label>
-              <label class="num-field">
-                <span class="num-field-label">Cut Y</span>
-                <input class="input input-num-xs" id="reg-cut-y" type="number" value="1" min="1" max="50" step="1" aria-label="Cut rows Y" data-tip="Rows along Y (e.g. 3)" />
+              <label class="num-field-inline" data-tip="Rows along Y (e.g. 3)">
+                <span class="num-field-inline-label">Y</span>
+                <input class="input input-num-xs" id="reg-cut-y" type="number" value="1" min="1" max="50" step="1" aria-label="Cut rows Y" />
               </label>
-              <label class="num-field">
-                <span class="num-field-label">Cut Gap</span>
-                <input class="input input-num-xs" id="reg-cut-gap" type="number" value="0" min="0" step="any" aria-label="Cut gutter gap" data-tip="Gutter gap between X/Y cuts" />
+              <label class="num-field-inline" data-tip="Gutter gap between X/Y cuts">
+                <span class="num-field-inline-label">Gap</span>
+                <input class="input input-num-xs" id="reg-cut-gap" type="number" value="0" min="0" step="any" aria-label="Cut gutter gap" />
               </label>
-              <label class="num-field">
-                <span class="num-field-label">Len</span>
+              <label class="num-field-inline" data-tip="Cut mark arm length">
+                <span class="num-field-inline-label">Len</span>
                 <input class="input input-num-xs" id="reg-cut-len" type="number" value="5" min="0.5" step="any" aria-label="Cut mark length" />
               </label>
-              <label class="num-field">
-                <span class="num-field-label">Offset</span>
-                <input class="input input-num-xs" id="reg-cut-off" type="number" value="3" min="0" step="any" aria-label="Cut mark offset" />
-              </label>
-              <label class="checkbox-inline" data-tip="Add outer bleed marks">
-                <input type="checkbox" id="reg-bleed-en" checked />
+            </div>
+            <div class="forma-row reg-bleed-row">
+              <label class="checkbox-inline" data-tip="Add outer bleed marks &amp; minimum bleed clearance">
+                <input type="checkbox" id="reg-bleed-en" />
                 <span>Bleed</span>
               </label>
-              <label class="num-field">
-                <span class="num-field-label">Bleed</span>
-                <input class="input input-num-xs" id="reg-bleed-val" type="number" value="3" min="0" step="any" aria-label="Bleed size" />
-              </label>
-              <label class="checkbox-inline" data-tip="Add non-printing bleed guide box">
-                <input type="checkbox" id="reg-bleed-guide" checked />
-                <span>Guide</span>
-              </label>
+              <span class="reg-sub-group" id="reg-bleed-sub">
+                <input class="input input-num-xs" id="reg-bleed-val" type="number" value="3" min="0" step="any" aria-label="Bleed size" data-tip="Bleed size" />
+                <label class="checkbox-inline" data-tip="Add non-printing bleed guide rectangle">
+                  <input type="checkbox" id="reg-bleed-guide" checked />
+                  <span>Guide Box</span>
+                </label>
+              </span>
             </div>
           </div>
         </div>
@@ -719,7 +725,7 @@
         <div class="tool-group forma-sec-grid reg-card" id="reg-card-crease">
           <div class="reg-card-head">
             <span class="reg-card-title">Creasing / Folding Marks</span>
-            <label class="checkbox-inline"><input type="checkbox" id="reg-crease-en" checked /><span>Crease</span></label>
+            <label class="checkbox-inline"><input type="checkbox" id="reg-crease-en" /><span>Crease</span></label>
           </div>
           <div class="reg-card-body">
             <div class="forma-row">
@@ -741,7 +747,7 @@
               <button type="button" class="btn btn-outline" id="btn-crease-center-v" data-tip="Set Center Vertical crease (50%)">1/2 V</button>
               <button type="button" class="btn btn-outline" id="btn-crease-center-h" data-tip="Set Center Horizontal crease (50%)">1/2 H</button>
               <button type="button" class="btn btn-outline" id="btn-crease-trifold" data-tip="Set Tri-Fold Vertical creases (1/3, 2/3)">Tri V</button>
-              <button type="button" class="btn btn-outline" id="btn-crease-from-sel" data-tip="Import crease positions from selected line(s) on artboard">From Sel</button>
+              <button type="button" class="btn btn-outline" id="btn-crease-from-sel" data-tip="Import crease positions from selected line(s)">From Sel</button>
               <button type="button" class="btn btn-outline" id="btn-crease-clear" data-tip="Clear all creases">Clear</button>
             </div>
             <div class="forma-row">
@@ -750,11 +756,11 @@
                 <option value="H">Horizontal (Y)</option>
               </select>
               <select class="select" id="reg-crease-mode" aria-label="New crease position mode">
+                <option value="pct" selected>%</option>
                 <option value="unit">Offset</option>
-                <option value="pct">%</option>
               </select>
-              <label class="num-field">
-                <span class="num-field-label">Pos</span>
+              <label class="num-field-inline">
+                <span class="num-field-inline-label">Pos</span>
                 <input class="input input-num-xs" id="reg-crease-pos" type="number" value="50" min="0" step="any" aria-label="Crease position" />
               </label>
               <button type="button" class="btn btn-outline" id="btn-crease-add">+ Add</button>
@@ -765,10 +771,10 @@
 
         <div class="tool-group forma-sec-grid">
           <div class="reg-card-head">
-            <span class="reg-card-title">CMYK Badges, Gripper (G▼P), Reg &amp; Press Details</span>
+            <span class="reg-card-title">Color Badges, Gripper, Targets &amp; Press Details</span>
           </div>
           <div class="forma-row">
-            <select class="select" id="reg-cmyk-badges" aria-label="4-corner CMYK badges" data-tip="Rounded [C][M][Y][K] corner badges">
+            <select class="select" id="reg-cmyk-badges" aria-label="4-corner CMYK badges" data-tip="Bold outlined rounded [C][M][Y][K] + Spot badges">
               <option value="4corners" selected>CMYK: 4 Corners</option>
               <option value="top2">CMYK: Top 2</option>
               <option value="bottom2">CMYK: Bottom 2</option>
@@ -782,54 +788,64 @@
               <input type="checkbox" id="reg-gripper-en" checked />
               <span>G▼P</span>
             </label>
-            <select class="select" id="reg-gripper-edge" aria-label="Gripper edge">
-              <option value="bottom" selected>Bottom</option>
-              <option value="top">Top</option>
-            </select>
+            <span class="reg-sub-group" id="reg-gripper-sub">
+              <select class="select" id="reg-gripper-edge" aria-label="Gripper edge">
+                <option value="bottom" selected>Bottom</option>
+                <option value="top">Top</option>
+              </select>
+            </span>
             <label class="checkbox-inline" data-tip="Sheet center crosshair (+)">
               <input type="checkbox" id="reg-center-cross" checked />
               <span>Center +</span>
             </label>
-            <label class="checkbox-inline"><input type="checkbox" id="reg-target-en" /><span>Bullseye</span></label>
-            <select class="select" id="reg-target-place" aria-label="Registration target placement">
-              <option value="4sides">4 Sides</option>
-              <option value="4corners">4 Corners</option>
-              <option value="all8">All 8</option>
-              <option value="lr">Left / Right</option>
-              <option value="tb">Top / Bottom</option>
-            </select>
-            <label class="num-field">
-              <span class="num-field-label">Reg Sz</span>
-              <input class="input input-num-xs" id="reg-target-size" type="number" value="3.5" min="1" step="any" aria-label="Reg target size" />
-            </label>
           </div>
           <div class="forma-row">
-            <label class="checkbox-inline"><input type="checkbox" id="reg-bar-en" /><span>Bar</span></label>
-            <select class="select" id="reg-bar-edge" aria-label="Color bar edge">
-              <option value="top">Top</option>
-              <option value="bottom">Bottom</option>
-              <option value="left">Left</option>
-              <option value="right">Right</option>
-            </select>
-            <select class="select" id="reg-bar-style" aria-label="Color bar style">
-              <option value="cmyk_tints">CMYK + Tints</option>
-              <option value="cmyk_solids">CMYK Solids</option>
-              <option value="cmyk_gray">CMYK + Gray</option>
-            </select>
+            <label class="checkbox-inline"><input type="checkbox" id="reg-target-en" /><span>Bullseye</span></label>
+            <span class="reg-sub-group" id="reg-target-sub">
+              <select class="select" id="reg-target-place" aria-label="Registration target placement">
+                <option value="4sides">4 Sides</option>
+                <option value="4corners">4 Corners</option>
+                <option value="all8">All 8</option>
+                <option value="lr">Left / Right</option>
+                <option value="tb">Top / Bottom</option>
+              </select>
+              <label class="num-field-inline">
+                <span class="num-field-inline-label">Sz</span>
+                <input class="input input-num-xs" id="reg-target-size" type="number" value="3.5" min="1" step="any" aria-label="Reg target size" />
+              </label>
+            </span>
+            <label class="checkbox-inline"><input type="checkbox" id="reg-bar-en" /><span>Color Bar</span></label>
+            <span class="reg-sub-group" id="reg-bar-sub">
+              <select class="select" id="reg-bar-edge" aria-label="Color bar edge">
+                <option value="top">Top</option>
+                <option value="bottom">Bottom</option>
+                <option value="left">Left</option>
+                <option value="right">Right</option>
+              </select>
+              <select class="select" id="reg-bar-style" aria-label="Color bar style">
+                <option value="cmyk_tints">CMYK + Tints</option>
+                <option value="cmyk_solids">CMYK Solids</option>
+                <option value="cmyk_gray">CMYK + Gray</option>
+              </select>
+            </span>
+          </div>
+          <div class="forma-row reg-slug-row">
             <label class="checkbox-inline"><input type="checkbox" id="reg-slug-en" checked /><span>Details</span></label>
-            <select class="select" id="reg-slug-edge" aria-label="Slug edge">
-              <option value="bottom">Bottom</option>
-              <option value="top">Top</option>
-            </select>
-            <input class="input input-xs" id="reg-slug-note" type="text" value="Details/instructions for the press." placeholder="Press instructions" aria-label="Press details text" style="width:140px;" />
-            <label class="checkbox-inline" data-tip="Append filename, size, color mode &amp; date">
-              <input type="checkbox" id="reg-slug-meta" />
-              <span>+Info</span>
-            </label>
+            <span class="reg-sub-group reg-slug-sub" id="reg-slug-sub">
+              <select class="select" id="reg-slug-edge" aria-label="Slug edge">
+                <option value="bottom">Bottom</option>
+                <option value="top">Top</option>
+              </select>
+              <input class="input reg-slug-input" id="reg-slug-note" type="text" value="Details/instructions for the press." placeholder="Press instructions" aria-label="Press details text" />
+              <label class="checkbox-inline" data-tip="Append filename, size, color mode &amp; date">
+                <input type="checkbox" id="reg-slug-meta" />
+                <span>+Info</span>
+              </label>
+            </span>
           </div>
         </div>
 
-        <div class="tool-group reg-preview-wrap popup-sticky-bar" data-group-label="Preview">
+        <div class="tool-group reg-preview-wrap popup-sticky-bar">
           <div class="reg-preview-box" id="reg-preview-box"></div>
           <div class="reg-action-col">
             <span class="swatch-tag" id="reg-live-summary">Ready</span>

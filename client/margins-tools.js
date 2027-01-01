@@ -478,19 +478,21 @@
     });
   }
 
+  var MRG_PERSIST_IDS = [
+    "mrg-unit", "mrg-range", "mrg-range-parity", "mrg-start-page",
+    "mrg-top", "mrg-bottom", "mrg-left", "mrg-right",
+    "mrg-f-top", "mrg-f-bottom", "mrg-f-inside", "mrg-f-outside",
+    "mrg-odd-top", "mrg-odd-bottom", "mrg-odd-left", "mrg-odd-right",
+    "mrg-even-top", "mrg-even-bottom", "mrg-even-left", "mrg-even-right",
+    "mrg-cols", "mrg-col-gutter", "mrg-rows", "mrg-row-gutter",
+    "mrg-show-bleed", "mrg-bleed", "mrg-show-center", "mrg-center-to",
+    "mrg-show-hf", "mrg-hdr-off", "mrg-ftr-off",
+    "mrg-guide-style", "mrg-guide-shape", "mrg-replace", "mrg-lock-layer"
+  ];
+
   function init() {
     if (typeof bridge.initPersistedControls === "function") {
-      bridge.initPersistedControls([
-        "mrg-range", "mrg-range-parity", "mrg-start-page",
-        "mrg-top", "mrg-bottom", "mrg-left", "mrg-right",
-        "mrg-f-top", "mrg-f-bottom", "mrg-f-inside", "mrg-f-outside",
-        "mrg-odd-top", "mrg-odd-bottom", "mrg-odd-left", "mrg-odd-right",
-        "mrg-even-top", "mrg-even-bottom", "mrg-even-left", "mrg-even-right",
-        "mrg-cols", "mrg-col-gutter", "mrg-rows", "mrg-row-gutter",
-        "mrg-show-bleed", "mrg-bleed", "mrg-show-center", "mrg-center-to",
-        "mrg-show-hf", "mrg-hdr-off", "mrg-ftr-off",
-        "mrg-guide-style", "mrg-guide-shape", "mrg-replace", "mrg-lock-layer"
-      ]);
+      bridge.initPersistedControls(MRG_PERSIST_IDS);
     }
 
     try {
@@ -646,6 +648,28 @@
             syncLayerToggleBtns();
           }
         });
+      });
+    }
+
+    if (typeof bridge.registerTabReset === "function") {
+      bridge.registerTabReset("margins", function () {
+        userPickedUnit = false;
+        if (typeof bridge.resetPersistedControls === "function") {
+          bridge.resetPersistedControls(MRG_PERSIST_IDS);
+        }
+        try {
+          localStorage.removeItem("artis_mrg_scope");
+          localStorage.removeItem("artis_mrg_layout");
+          localStorage.removeItem("artis_mrg_dir");
+          localStorage.removeItem("artis_mrg_linked");
+        } catch (e) {}
+        currentUnit = (elUnit && elUnit.value) ? elUnit.value : "mm";
+        setScope("active", true);
+        setLayoutMode("uniform", true);
+        setDirection("ltr");
+        setLinked(false);
+        renderPreview();
+        showToast("Restored Margins defaults", "idle");
       });
     }
 

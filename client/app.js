@@ -152,6 +152,24 @@
   var panels = Array.prototype.slice.call(document.querySelectorAll('[role="tabpanel"]'));
   var launcherBtns = Array.prototype.slice.call(document.querySelectorAll("[data-open-popup]"));
   var popupCloseBtn = document.getElementById("btn-popup-close");
+  var popupResetBtn = document.getElementById("btn-popup-reset");
+  var tabResetRegistry = {};
+
+  function updatePopupResetTip(toolKey) {
+    if (!popupResetBtn) return;
+    var labelMap = {
+      tabs: "Tabs", corners: "Corners", margins: "Margins", prep: "Prep",
+      print: "Print", registrations: "Marks", forma: "Forma", color: "Color"
+    };
+    var nm = labelMap[toolKey] || "this tab";
+    popupResetBtn.setAttribute("data-tip", "Restore " + nm + " defaults");
+  }
+
+  function registerTabReset(tabKey, fn) {
+    if (tabKey && typeof fn === "function") {
+      tabResetRegistry[tabKey] = fn;
+    }
+  }
 
   function dispatchCepEvent(type, payloadObj) {
     if (!cs.isInCEP() || typeof CSEvent === "undefined") return;
@@ -827,6 +845,7 @@
       var pKey = tab.getAttribute("data-popup-key");
       if (pKey && POPUP_META[pKey]) {
         activePopupTool = pKey;
+        updatePopupResetTip(pKey);
         cs.setWindowTitle(POPUP_META[pKey].title);
         if (cs.isInCEP()) {
           cs.resizeContent(POPUP_META[pKey].w, POPUP_META[pKey].h);
@@ -850,6 +869,15 @@
       if (toolKey) openPopupTool(toolKey);
     });
   });
+
+  if (popupResetBtn) {
+    popupResetBtn.addEventListener("click", function () {
+      var key = activePopupTool || "tabs";
+      if (typeof tabResetRegistry[key] === "function") {
+        tabResetRegistry[key]();
+      }
+    });
+  }
 
   if (popupCloseBtn) {
     popupCloseBtn.addEventListener("click", closePopupWindow);
@@ -1591,10 +1619,24 @@
     };
   }
 
+  function savePersistedControl(el) {
+    if (!el || !el.id) return;
+    try {
+      localStorage.setItem("artis_pref_" + el.id, el.type === "checkbox" ? String(el.checked) : String(el.value));
+    } catch (e) {}
+  }
+
   function initPersistedControls(ids) {
     ids.forEach(function (id) {
       var el = document.getElementById(id);
       if (!el) return;
+      if (!el._artisDefault) {
+        el._artisDefault = {
+          isCheck: (el.type === "checkbox"),
+          checked: !!el.checked,
+          value: el.value
+        };
+      }
       var key = "artis_pref_" + id;
       try {
         var saved = localStorage.getItem(key);
@@ -1604,11 +1646,25 @@
           if (el._syncCustomTrigger) el._syncCustomTrigger();
         }
       } catch (e) {}
-      el.addEventListener("change", function () {
-        try {
-          localStorage.setItem(key, el.type === "checkbox" ? String(el.checked) : String(el.value));
-        } catch (e) {}
-      });
+      if (!el._artisPersistBound) {
+        el._artisPersistBound = true;
+        var persistFn = function () { savePersistedControl(el); };
+        el.addEventListener("change", persistFn);
+        if (el.tagName === "INPUT" && el.type !== "checkbox" && el.type !== "radio") {
+          el.addEventListener("input", persistFn);
+        }
+      }
+    });
+  }
+
+  function resetPersistedControls(ids) {
+    ids.forEach(function (id) {
+      var el = document.getElementById(id);
+      try { localStorage.removeItem("artis_pref_" + id); } catch (e) {}
+      if (!el || !el._artisDefault) return;
+      if (el._artisDefault.isCheck) el.checked = !!el._artisDefault.checked;
+      else el.value = el._artisDefault.value;
+      if (el._syncCustomTrigger) el._syncCustomTrigger();
     });
   }
 
@@ -1757,6 +1813,9 @@
     evalHostBg: evalHostBg,
     showToast: showToast,
     initPersistedControls: initPersistedControls,
+    savePersistedControl: savePersistedControl,
+    resetPersistedControls: resetPersistedControls,
+    registerTabReset: registerTabReset,
     enhanceNumericSteppers: enhanceNumericSteppers,
     openPopupTool: openPopupTool,
     fitPopupHeight: fitPopupHeight,
@@ -1794,12 +1853,26 @@
       localStorage.setItem("artis_crn_scale", "concentric_in");
     }
   } catch (eMig) {}
+  var PREP_PERSIST_IDS = ["ab-prefix"];
+  var COLOR_PERSIST_IDS = [
+    "ch-c", "ch-m", "ch-y", "ch-k", "cmyk-mode", "cmyk-mix", "cmyk-scope",
+    "cmyk-tgt-vectors", "cmyk-tgt-text", "cmyk-tgt-gradients", "cmyk-tgt-linked", "cmyk-tgt-embedded",
+    "color-limit-count", "opt-black-cmy100", "opt-expand-effects", "opt-trace-images", "opt-ps-dither"
+  ];
   initPersistedControls([
     "export-format", "export-prefix", "export-scale", "export-active-only",
-    "quick-crn-mode",
-    "ch-c", "ch-m", "ch-y", "ch-k", "cmyk-mode", "cmyk-mix", "cmyk-scope",
-    "cmyk-tgt-vectors", "cmyk-tgt-text", "cmyk-tgt-gradients", "cmyk-tgt-linked", "cmyk-tgt-embedded"
-  ]);
+    "quick-crn-mode"
+  ].concat(PREP_PERSIST_IDS).concat(COLOR_PERSIST_IDS));
+
+  registerTabReset("prep", function () {
+    resetPersistedControls(PREP_PERSIST_IDS);
+    showToast("Restored Prep defaults", "idle");
+  });
+  registerTabReset("color", function () {
+    resetPersistedControls(COLOR_PERSIST_IDS);
+    syncCmykMixState();
+    showToast("Restored Color defaults", "idle");
+  });
   if (qCrnMode && !qCrnMode.value) {
     qCrnMode.value = "concentric_in";
     if (qCrnMode._syncCustomTrigger) qCrnMode._syncCustomTrigger();

@@ -224,13 +224,15 @@
     setLinked(!!opts.linked);
   }
 
+  var CRN_PERSIST_IDS = [
+    "crn-unit", "crn-method", "crn-radius", "crn-smooth",
+    "crn-tl", "crn-tr", "crn-br", "crn-bl",
+    "crn-target", "crn-apply-mode", "crn-min-angle", "crn-max-angle"
+  ];
+
   function init() {
     if (typeof bridge.initPersistedControls === "function") {
-      bridge.initPersistedControls([
-        "crn-method", "crn-radius", "crn-smooth",
-        "crn-tl", "crn-tr", "crn-br", "crn-bl",
-        "crn-target", "crn-apply-mode", "crn-min-angle", "crn-max-angle"
-      ]);
+      bridge.initPersistedControls(CRN_PERSIST_IDS);
     }
 
     try {
@@ -338,6 +340,24 @@
             showToast("No saved Artis corner style on selection.", "warning");
           }
         });
+      });
+    }
+
+    if (typeof bridge.registerTabReset === "function") {
+      bridge.registerTabReset("corners", function () {
+        if (typeof bridge.resetPersistedControls === "function") {
+          bridge.resetPersistedControls(CRN_PERSIST_IDS);
+        }
+        try {
+          localStorage.removeItem(STYLE_KEY);
+          localStorage.removeItem(SCALE_KEY);
+          localStorage.removeItem(LINK_KEY);
+        } catch (e) {}
+        currentUnit = (elUnit && elUnit.value) ? elUnit.value : "mm";
+        setStyle("round");
+        setScaleMode("concentric_in", true);
+        setLinked(true);
+        showToast("Restored Corners defaults", "idle");
       });
     }
 

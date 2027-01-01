@@ -1,7 +1,8 @@
 /* ============================================================================
  * ARTIS REGISTRATIONS — PRESS & FINISHING MARKS ENGINE (Strict ES3)
- * Matches real offset press standards: L-Bracket cuts, 4-corner CMYK badges,
- * G▼P Gripper mark, Center +, Dotted/Dashed Creases, Bullseyes, Bar & Details.
+ * Matches real offset press standards: L-Bracket & Split cuts, 4-corner bold
+ * outlined CMYK/Spot badges, G▼P Gripper mark, Center +, Dotted/Dashed Creases,
+ * Bullseyes, Color Bar & Press Details with unified Mark Distance control.
  * Namespace: Artis_Reg_*
  * ========================================================================== */
 
@@ -18,6 +19,21 @@ function _regPtToUnit(pt, unit) {
   if (unit === "cm") return pt * (2.54 / 72);
   if (unit === "in") return pt / 72;
   return pt;
+}
+
+function _regApplyFontSafe(tf, sizePt, color, bold) {
+  var ca = tf.textRange.characterAttributes;
+  ca.size = sizePt;
+  ca.fillColor = color;
+  var candidates = bold
+    ? ["Helvetica-Bold", "Arial-BoldMT", "MyriadPro-Bold", "HelveticaNeue-Bold", "ArialMT"]
+    : ["Helvetica", "ArialMT", "MyriadPro-Regular", "HelveticaNeue"];
+  for (var i = 0; i < candidates.length; i++) {
+    try {
+      ca.textFont = app.textFonts.getByName(candidates[i]);
+      return;
+    } catch (eF) {}
+  }
 }
 
 function _regGetColor(doc, colorKind, spotName, fallbackCmyk) {
@@ -111,7 +127,7 @@ function _regBullseye(layer, cx, cy, r, color, wt) {
   _regLine(layer, cx, cy - r - 2.5, cx, cy + r + 2.5, color, wt, null, false);
 }
 
-// Smart Plate & Spot Color Detector (scans target items/artboard, skips ARTIS_MARKS)
+// Smart Plate & Spot Color Detector (skips all non-artwork Artis utility layers)
 function _regRecordColor(c, plates) {
   if (!c || c.typename === "NoColor") return;
   if (c.typename === "GradientColor" && c.gradient) {
@@ -159,11 +175,19 @@ function _regScanItemPlates(item, plates) {
     if (item.stroked) _regRecordColor(item.strokeColor, plates);
   } else if (t === "TextFrame") {
     try {
-      var chars = item.textRange.characters;
-      for (var k = 0; k < chars.length; k++) {
-        var ca = chars[k].characterAttributes;
-        if (ca.fillColor) _regRecordColor(ca.fillColor, plates);
-        if (ca.strokeColor) _regRecordColor(ca.strokeColor, plates);
+      // Fast textRanges scan (50x faster than character-by-character on large text blocks)
+      var trs = item.textRanges;
+      if (trs && trs.length > 0) {
+        var step = (trs.length > 250) ? Math.ceil(trs.length / 250) : 1;
+        for (var k = 0; k < trs.length; k += step) {
+          var ca = trs[k].characterAttributes;
+          if (ca.fillColor) _regRecordColor(ca.fillColor, plates);
+          if (ca.strokeColor) _regRecordColor(ca.strokeColor, plates);
+        }
+      } else {
+        var ca0 = item.textRange.characterAttributes;
+        if (ca0.fillColor) _regRecordColor(ca0.fillColor, plates);
+        if (ca0.strokeColor) _regRecordColor(ca0.strokeColor, plates);
       }
     } catch (e1) {}
   } else if (t === "RasterItem") {
@@ -174,9 +198,9 @@ function _regScanItemPlates(item, plates) {
     } else {
       plates.hasC = true; plates.hasM = true; plates.hasY = true; plates.hasK = true;
     }
-  } else if (t === "PlacedItem") {
-    plates.hasRaster = true;
-    // Linked photos/PDFs can use all 4 process plates — never falsely drop K plate
+  } else if (t === "PlacedItem" || t === "MeshItem" || t === "PluginItem" || t === "SymbolItem") {
+    if (t === "PlacedItem") plates.hasRaster = true;
+    // Linked assets, meshes, plugins & symbols can use all 4 process plates — never falsely drop a plate
     plates.hasC = true; plates.hasM = true; plates.hasY = true; plates.hasK = true;
   }
 }
@@ -186,7 +210,9 @@ function _regRectIntersects(a, b) {
 }
 
 function _regScanLayerPlates(layer, rect, plates) {
-  if (!layer || !layer.visible || layer.name === "ARTIS_MARKS") return;
+  if (!layer || !layer.visible || layer.template) return;
+  var lName = String(layer.name || "");
+  if (lName === "ARTIS_MARKS" || lName === "ARTIS_MARGINS" || lName === "ARTIS_PROOF" || lName === "Page Numbers") return;
   for (var p = 0; p < layer.pageItems.length; p++) {
     var it = layer.pageItems[p];
     try {
@@ -236,16 +262,17 @@ function _regBuildBadgeItems(plates, smartPlates) {
   return items;
 }
 
-// Rounded [C][M][Y][K] + Spot vertical badge stack (matches reference Image 1 & 3)
-function _regDrawCmykBadges(layer, xCenter, yTop, badgeSz, borderColor, badgeItems) {
+// Rounded [C][M][Y][K] + Spot vertical badge stack with bold optically centered outlined letters
+function _regDrawCmykBadges(layer, xCenter, yTop, badgeSz, borderColor, badgeItems, outlineText) {
   if (!badgeItems || badgeItems.length === 0) return;
   var white = _makeCmyk(0, 0, 0, 0);
-  var gap = Math.max(1.2, badgeSz * 0.16);
-  var rad = Math.max(1, badgeSz * 0.22);
-  var xLeft = xCenter - badgeSz / 2;
+  var gap = Math.max(1.0, badgeSz * 0.16);
+  var rad = Math.max(1.0, badgeSz * 0.22);
+  var xLeft = xCenter - badgeSz * 0.5;
 
   for (var i = 0; i < badgeItems.length; i++) {
     var topY = yTop - i * (badgeSz + gap);
+    var boxCy = topY - badgeSz * 0.5;
     var r = layer.pathItems.roundedRectangle(topY, xLeft, badgeSz, badgeSz, rad, rad);
     r.filled = true;
     r.fillColor = badgeItems[i].fill;
@@ -255,20 +282,30 @@ function _regDrawCmykBadges(layer, xCenter, yTop, badgeSz, borderColor, badgeIte
 
     var tf = layer.textFrames.add();
     tf.contents = badgeItems[i].ch;
-    tf.textRange.characterAttributes.size = (badgeItems[i].ch.length > 1) ? (badgeSz * 0.56) : (badgeSz * 0.72);
-    tf.textRange.characterAttributes.fillColor = white;
-    tf.left = xCenter - tf.width / 2;
-    tf.top = topY - (badgeSz - tf.height) / 2;
+    var fSize = (badgeItems[i].ch.length > 1) ? (badgeSz * 0.54) : (badgeSz * 0.72);
+    _regApplyFontSafe(tf, fSize, white, true);
+
+    if (outlineText !== false) {
+      try {
+        var outGrp = tf.createOutline();
+        var gb = outGrp.geometricBounds;
+        var gCx = (gb[0] + gb[2]) * 0.5;
+        var gCy = (gb[1] + gb[3]) * 0.5;
+        outGrp.translate(xCenter - gCx, boxCy - gCy);
+        continue;
+      } catch (eOutB) {}
+    }
+    tf.left = xCenter - tf.width * 0.5;
+    tf.top = topY - (badgeSz - tf.height) * 0.5;
   }
 }
 
-// Gripper Mark: ———— G ▼ P ———— (matches reference Image 2 & 3)
-function _regDrawGripperMark(layer, cx, yLine, lineW, regColor, wt, isTop) {
-  var halfW = lineW / 2;
+// Gripper Mark: ———— G ▼ P ———— (matches reference Image 2 & Registrattion_sample.pdf)
+function _regDrawGripperMark(layer, cx, yLine, lineW, regColor, wt, isTop, outlineText) {
+  var halfW = lineW * 0.5;
   var dir = isTop ? 1 : -1;
   _regLine(layer, cx - halfW, yLine, cx + halfW, yLine, regColor, Math.max(0.4, wt), null, false);
 
-  // Short vertical stem + sharp arrow pointing outward (down for bottom gripper, up for top)
   var stemLen = 4;
   var arrowH = 6.5;
   var arrowHalfW = 3.2;
@@ -288,17 +325,28 @@ function _regDrawGripperMark(layer, cx, yLine, lineW, regColor, wt, isTop) {
   arrow.fillColor = regColor;
   arrow.stroked = false;
 
+  var labelCy = yLine + dir * (stemLen + arrowH * 0.42);
   var gTf = layer.textFrames.add();
   gTf.contents = "G";
-  gTf.textRange.characterAttributes.size = 7.5;
-  gTf.textRange.characterAttributes.fillColor = regColor;
-  gTf.left = cx - arrowHalfW - gTf.width - 2.5;
-  gTf.top = isTop ? (yLine + arrowH + 3) : (yLine - 1.5);
-
+  _regApplyFontSafe(gTf, 7.5, regColor, true);
   var pTf = layer.textFrames.add();
   pTf.contents = "P";
-  pTf.textRange.characterAttributes.size = 7.5;
-  pTf.textRange.characterAttributes.fillColor = regColor;
+  _regApplyFontSafe(pTf, 7.5, regColor, true);
+
+  if (outlineText !== false) {
+    try {
+      var gOut = gTf.createOutline();
+      var gbG = gOut.geometricBounds;
+      gOut.translate((cx - arrowHalfW - 2.6) - gbG[2], labelCy - ((gbG[1] + gbG[3]) * 0.5));
+      var pOut = pTf.createOutline();
+      var gbP = pOut.geometricBounds;
+      pOut.translate((cx + arrowHalfW + 2.6) - gbP[0], labelCy - ((gbP[1] + gbP[3]) * 0.5));
+      return;
+    } catch (eOutG) {}
+  }
+
+  gTf.left = cx - arrowHalfW - gTf.width - 2.5;
+  gTf.top = isTop ? (yLine + arrowH + 3) : (yLine - 1.5);
   pTf.left = cx + arrowHalfW + 2.5;
   pTf.top = gTf.top;
 }
@@ -335,20 +383,25 @@ function _regDrawOnRect(doc, layer, rect, o, targetLabel, scopeItems) {
   var unit = o.unit || "mm";
   var wt = Math.max(0.1, Number(o.strokePt) || 0.25);
   var cutLen = Math.max(3, _regUnitToPt(o.cutLen, unit));
-  var cutOff = Math.max(0, _regUnitToPt(o.cutOffset, unit));
-  var bleedPt = Math.max(0, _regUnitToPt(o.bleed, unit));
-  var gap = Math.max(cutOff, bleedPt + 1.5);
+  var rawDist = (o.markDist !== undefined) ? o.markDist : o.cutOffset;
+  var cutOff = Math.max(0, _regUnitToPt(rawDist, unit));
+  var bleedPt = (o.bleedEnabled) ? Math.max(0, _regUnitToPt(o.bleed, unit)) : 0;
+  var gap = o.bleedEnabled ? Math.max(cutOff, bleedPt + 1.5) : cutOff;
+  var outlineText = (o.outlineText !== false);
 
   var smartPlates = (o.smartPlates !== false);
   var plates = _regDetectTargetPlates(doc, rect, scopeItems);
   var badgeItems = _regBuildBadgeItems(plates, smartPlates);
 
-  // Keep registration/marks strictly on active process plates when smartPlates is on
-  // (e.g. 3-color CMY job with K=0% uses C100 M100 Y100 K0 so K plate stays 0%)
+  // Plate-saving registration ink:
+  // - Pure 1-Spot job (0 process inks, 1 spot) -> pure 100% Spot ink (1 CTP plate instead of 5!)
+  // - Process subset (e.g. K-only or 3-color CMY with K=0%) -> exact active process channels only!
   var regColor = _regGetColor(doc, "registration", null, null);
   var hasAnyProcess = plates.hasC || plates.hasM || plates.hasY || plates.hasK;
   var allFourProcess = plates.hasC && plates.hasM && plates.hasY && plates.hasK;
-  if (smartPlates && hasAnyProcess && !allFourProcess && plates.spots.length === 0) {
+  if (smartPlates && !hasAnyProcess && plates.spots.length === 1) {
+    regColor = plates.spots[0].fill;
+  } else if (smartPlates && hasAnyProcess && !allFourProcess && plates.spots.length === 0) {
     regColor = _makeCmyk(
       plates.hasC ? 100 : 0,
       plates.hasM ? 100 : 0,
@@ -361,6 +414,8 @@ function _regDrawOnRect(doc, layer, rect, o, targetLabel, scopeItems) {
 
   var hasBottomGripper = (o.gripperEnabled && (o.gripperEdge || "bottom") === "bottom");
   var hasTopGripper = (o.gripperEnabled && o.gripperEdge === "top");
+  var sheetCx = (L + R) * 0.5;
+  var sheetCy = (T + B) * 0.5;
 
   // 1. Cutting / Trim Marks (L-Bracket press style or Split Corners + manual X x Y Cut Grid)
   if (o.cutEnabled) {
@@ -383,38 +438,52 @@ function _regDrawOnRect(doc, layer, rect, o, targetLabel, scopeItems) {
     }
 
     if (cutX > 1) {
-      var cellW = (W - (cutX - 1) * cutGapPt) / cutX;
-      var sheetCx = (L + R) / 2;
+      var effGapX = cutGapPt;
+      var cellW = (W - (cutX - 1) * effGapX) / cutX;
+      if (cellW <= 0.5) {
+        effGapX = 0;
+        cellW = W / cutX;
+      }
       for (var cxIdx = 1; cxIdx < cutX; cxIdx++) {
-        var xLeft = L + cxIdx * cellW + (cxIdx - 1) * cutGapPt;
-        var xRight = xLeft + cutGapPt;
-        var isCenterX = Math.abs(xLeft - sheetCx) < 2;
+        var xLeft = L + cxIdx * cellW + (cxIdx - 1) * effGapX;
+        var xRight = xLeft + effGapX;
+        var isCenterL = Math.abs(xLeft - sheetCx) < 2;
+        var isCenterR = Math.abs(xRight - sheetCx) < 2;
 
-        if (!(hasTopGripper && isCenterX)) {
+        if (!(hasTopGripper && isCenterL)) {
           _regLine(layer, xLeft, T + gap, xLeft, T + gap + cutLen, cutColor, wt, null, false);
         }
-        if (!(hasBottomGripper && isCenterX)) {
+        if (!(hasBottomGripper && isCenterL)) {
           _regLine(layer, xLeft, B - gap, xLeft, B - gap - cutLen, cutColor, wt, null, false);
         }
         if (style === "full_box") _regLine(layer, xLeft, B, xLeft, T, cutColor, wt, null, false);
 
-        if (cutGapPt > 0.01) {
-          _regLine(layer, xRight, T + gap, xRight, T + gap + cutLen, cutColor, wt, null, false);
-          _regLine(layer, xRight, B - gap, xRight, B - gap - cutLen, cutColor, wt, null, false);
+        if (effGapX > 0.01) {
+          if (!(hasTopGripper && isCenterR)) {
+            _regLine(layer, xRight, T + gap, xRight, T + gap + cutLen, cutColor, wt, null, false);
+          }
+          if (!(hasBottomGripper && isCenterR)) {
+            _regLine(layer, xRight, B - gap, xRight, B - gap - cutLen, cutColor, wt, null, false);
+          }
           if (style === "full_box") _regLine(layer, xRight, B, xRight, T, cutColor, wt, null, false);
         }
       }
     }
 
     if (cutY > 1) {
-      var cellH = (H - (cutY - 1) * cutGapPt) / cutY;
+      var effGapY = cutGapPt;
+      var cellH = (H - (cutY - 1) * effGapY) / cutY;
+      if (cellH <= 0.5) {
+        effGapY = 0;
+        cellH = H / cutY;
+      }
       for (var cyIdx = 1; cyIdx < cutY; cyIdx++) {
-        var yTop = T - cyIdx * cellH - (cyIdx - 1) * cutGapPt;
-        var yBot = yTop - cutGapPt;
+        var yTop = T - cyIdx * cellH - (cyIdx - 1) * effGapY;
+        var yBot = yTop - effGapY;
         _regLine(layer, L - gap, yTop, L - gap - cutLen, yTop, cutColor, wt, null, false);
         _regLine(layer, R + gap, yTop, R + gap + cutLen, yTop, cutColor, wt, null, false);
         if (style === "full_box") _regLine(layer, L, yTop, R, yTop, cutColor, wt, null, false);
-        if (cutGapPt > 0.01) {
+        if (effGapY > 0.01) {
           _regLine(layer, L - gap, yBot, L - gap - cutLen, yBot, cutColor, wt, null, false);
           _regLine(layer, R + gap, yBot, R + gap + cutLen, yBot, cutColor, wt, null, false);
           if (style === "full_box") _regLine(layer, L, yBot, R, yBot, cutColor, wt, null, false);
@@ -423,12 +492,10 @@ function _regDrawOnRect(doc, layer, rect, o, targetLabel, scopeItems) {
     }
 
     if (style === "corners_center") {
-      var mx = (L + R) / 2;
-      var my = (T + B) / 2;
-      if (!hasTopGripper) _regLine(layer, mx, T + gap, mx, T + gap + cutLen, cutColor, wt, null, false);
-      if (!hasBottomGripper) _regLine(layer, mx, B - gap, mx, B - gap - cutLen, cutColor, wt, null, false);
-      _regLine(layer, L - gap, my, L - gap - cutLen, my, cutColor, wt, null, false);
-      _regLine(layer, R + gap, my, R + gap + cutLen, my, cutColor, wt, null, false);
+      if (!hasTopGripper) _regLine(layer, sheetCx, T + gap, sheetCx, T + gap + cutLen, cutColor, wt, null, false);
+      if (!hasBottomGripper) _regLine(layer, sheetCx, B - gap, sheetCx, B - gap - cutLen, cutColor, wt, null, false);
+      _regLine(layer, L - gap, sheetCy, L - gap - cutLen, sheetCy, cutColor, wt, null, false);
+      _regLine(layer, R + gap, sheetCy, R + gap + cutLen, sheetCy, cutColor, wt, null, false);
     } else if (style === "full_box") {
       var box = layer.pathItems.rectangle(T, L, W, H);
       box.filled = false;
@@ -440,10 +507,11 @@ function _regDrawOnRect(doc, layer, rect, o, targetLabel, scopeItems) {
 
   // 2. Bleed Marks & Guide
   if (o.bleedEnabled && bleedPt > 0) {
-    _regCornerSplit(layer, L - bleedPt, T + bleedPt, -1, 1, 2, cutLen * 0.7, cutColor, wt);
-    _regCornerSplit(layer, R + bleedPt, T + bleedPt, 1, 1, 2, cutLen * 0.7, cutColor, wt);
-    _regCornerSplit(layer, L - bleedPt, B - bleedPt, -1, -1, 2, cutLen * 0.7, cutColor, wt);
-    _regCornerSplit(layer, R + bleedPt, B - bleedPt, 1, -1, 2, cutLen * 0.7, cutColor, wt);
+    var bTickGap = Math.max(1.5, gap - bleedPt);
+    _regCornerSplit(layer, L - bleedPt, T + bleedPt, -1, 1, bTickGap, cutLen * 0.7, cutColor, wt);
+    _regCornerSplit(layer, R + bleedPt, T + bleedPt, 1, 1, bTickGap, cutLen * 0.7, cutColor, wt);
+    _regCornerSplit(layer, L - bleedPt, B - bleedPt, -1, -1, bTickGap, cutLen * 0.7, cutColor, wt);
+    _regCornerSplit(layer, R + bleedPt, B - bleedPt, 1, -1, bTickGap, cutLen * 0.7, cutColor, wt);
 
     if (o.bleedGuide) {
       var bGuide = layer.pathItems.rectangle(T + bleedPt, L - bleedPt, W + bleedPt * 2, H + bleedPt * 2);
@@ -453,7 +521,7 @@ function _regDrawOnRect(doc, layer, rect, o, targetLabel, scopeItems) {
     }
   }
 
-  // 3. Creasing / Folding Marks (Dotted / Dashed)
+  // 3. Creasing / Folding Marks (Dotted / Dashed — skips outer ticks that would hit G▼P)
   if (o.creaseEnabled && o.creases && o.creases.length > 0) {
     var cStyle = o.creaseStyle || "ticks";
     var dashPattern = (o.creaseDash === "dotted") ? [1.2, 2] : ((o.creaseDash === "long") ? [6, 3] : [3, 2]);
@@ -462,17 +530,22 @@ function _regDrawOnRect(doc, layer, rect, o, targetLabel, scopeItems) {
       if (!cr) continue;
       var isPct = (cr.mode === "pct");
       if (cr.axis === "V") {
-        var dx = isPct ? (W * (Number(cr.val) / 100)) : _regUnitToPt(cr.val, unit);
+        var dx = isPct ? (W * (Math.max(0, Math.min(100, Number(cr.val) || 0)) / 100)) : _regUnitToPt(cr.val, unit);
         var cx = L + dx;
+        var hitCenter = Math.abs(cx - sheetCx) < 2;
         if (cStyle === "ticks" || cStyle === "both") {
-          _regLine(layer, cx, T + gap, cx, T + gap + cutLen, creaseColor, wt, dashPattern, true);
-          _regLine(layer, cx, B - gap, cx, B - gap - cutLen, creaseColor, wt, dashPattern, true);
+          if (!(hasTopGripper && hitCenter)) {
+            _regLine(layer, cx, T + gap, cx, T + gap + cutLen, creaseColor, wt, dashPattern, true);
+          }
+          if (!(hasBottomGripper && hitCenter)) {
+            _regLine(layer, cx, B - gap, cx, B - gap - cutLen, creaseColor, wt, dashPattern, true);
+          }
         }
         if (cStyle === "dashed" || cStyle === "both") {
           _regLine(layer, cx, B, cx, T, creaseColor, wt, dashPattern, true);
         }
       } else if (cr.axis === "H") {
-        var dy = isPct ? (H * (Number(cr.val) / 100)) : _regUnitToPt(cr.val, unit);
+        var dy = isPct ? (H * (Math.max(0, Math.min(100, Number(cr.val) || 0)) / 100)) : _regUnitToPt(cr.val, unit);
         var cy = T - dy;
         if (cStyle === "ticks" || cStyle === "both") {
           _regLine(layer, L - gap, cy, L - gap - cutLen, cy, creaseColor, wt, dashPattern, true);
@@ -485,61 +558,127 @@ function _regDrawOnRect(doc, layer, rect, o, targetLabel, scopeItems) {
     }
   }
 
-  // 4. 4-Corner Rounded Active Plate [C][M][Y][K] + Spot Badges
+  // 4. 4-Corner Rounded Active Plate [C][M][Y][K] + Spot Badges (auto-scales on short cards to prevent overlap!)
   var badgeMode = o.cmykBadges || "4corners";
+  var usedBadgeW = 0;
   if (badgeMode !== "off" && badgeItems.length > 0) {
-    var bSz = Math.max(5.5, Math.min(11, cutLen * 0.55));
-    var stackH = bSz * badgeItems.length + Math.max(1.2, bSz * 0.16) * (badgeItems.length - 1);
-    var leftBadgeX = L - gap - cutLen * 0.45;
-    var rightBadgeX = R + gap + cutLen * 0.45;
-    if (badgeMode === "4corners" || badgeMode === "top2") {
-      _regDrawCmykBadges(layer, leftBadgeX, T - 4, bSz, regColor, badgeItems);
-      _regDrawCmykBadges(layer, rightBadgeX, T - 4, bSz, regColor, badgeItems);
+    var bSz = Math.max(5.5, Math.min(10.5, cutLen * 0.55));
+    var nBadges = badgeItems.length;
+    function calcStackH(sz) {
+      return sz * nBadges + Math.max(1.0, sz * 0.16) * (nBadges - 1);
     }
-    if (badgeMode === "4corners" || badgeMode === "bottom2") {
-      _regDrawCmykBadges(layer, leftBadgeX, B + stackH + 4, bSz, regColor, badgeItems);
-      _regDrawCmykBadges(layer, rightBadgeX, B + stackH + 4, bSz, regColor, badgeItems);
+    var stackH = calcStackH(bSz);
+    var singleCentered = false;
+    if (badgeMode === "4corners" && H < (stackH * 2 + 16)) {
+      // Auto-shrink badge size smoothly down to 4.5pt to fit; if still too tight, place 1 centered stack per side
+      var availHalf = Math.max(10, (H - 16) * 0.5);
+      var fitSz = availHalf / (nBadges + 0.16 * (nBadges - 1));
+      if (fitSz >= 4.5) {
+        bSz = Math.min(bSz, fitSz);
+        stackH = calcStackH(bSz);
+      } else {
+        bSz = Math.max(4.5, Math.min(bSz, (H - 6) / (nBadges + 0.16 * (nBadges - 1))));
+        stackH = calcStackH(bSz);
+        singleCentered = true;
+      }
+    }
+    usedBadgeW = bSz;
+    var badgeHalfOff = o.cutEnabled ? Math.max(cutLen * 0.5, bSz * 0.5 + 1.5) : (bSz * 0.5 + 1.5);
+    var leftBadgeX = L - gap - badgeHalfOff;
+    var rightBadgeX = R + gap + badgeHalfOff;
+    if (singleCentered) {
+      var midTopY = sheetCy + stackH * 0.5;
+      _regDrawCmykBadges(layer, leftBadgeX, midTopY, bSz, regColor, badgeItems, outlineText);
+      _regDrawCmykBadges(layer, rightBadgeX, midTopY, bSz, regColor, badgeItems, outlineText);
+    } else {
+      if (badgeMode === "4corners" || badgeMode === "top2") {
+        _regDrawCmykBadges(layer, leftBadgeX, T - 4, bSz, regColor, badgeItems, outlineText);
+        _regDrawCmykBadges(layer, rightBadgeX, T - 4, bSz, regColor, badgeItems, outlineText);
+      }
+      if (badgeMode === "4corners" || badgeMode === "bottom2") {
+        _regDrawCmykBadges(layer, leftBadgeX, B + stackH + 4, bSz, regColor, badgeItems, outlineText);
+        _regDrawCmykBadges(layer, rightBadgeX, B + stackH + 4, bSz, regColor, badgeItems, outlineText);
+      }
     }
   }
 
-  // 5. Gripper Mark (———— G ▼ P ————)
+  // 5. Gripper Mark (———— G ▼ P ————) aligned cleanly on the Mark Dist band!
+  var gLineW = Math.max(46, Math.min(136, W * 0.22));
   if (o.gripperEnabled) {
-    var gLineW = Math.max(48, Math.min(140, W * 0.18));
-    var gY = hasTopGripper ? (T + gap + cutLen * 0.4) : (B - gap - cutLen * 0.4);
-    _regDrawGripperMark(layer, (L + R) / 2, gY, gLineW, regColor, wt, hasTopGripper);
+    var gY = hasTopGripper ? (T + gap) : (B - gap);
+    _regDrawGripperMark(layer, sheetCx, gY, gLineW, regColor, wt, hasTopGripper, outlineText);
   }
 
   // 6. Sheet Center Crosshair (+)
   if (o.centerCross) {
-    var midX = (L + R) / 2;
-    var midY = (T + B) / 2;
     var crossR = Math.max(6, cutLen * 0.6);
-    _regLine(layer, midX - crossR, midY, midX + crossR, midY, regColor, wt, null, false);
-    _regLine(layer, midX, midY - crossR, midX, midY + crossR, regColor, wt, null, false);
+    _regLine(layer, sheetCx - crossR, sheetCy, sheetCx + crossR, sheetCy, regColor, wt, null, false);
+    _regLine(layer, sheetCx, sheetCy - crossR, sheetCx, sheetCy + crossR, regColor, wt, null, false);
   }
 
-  // 7. Bullseye Registration Targets (optional)
+  // 7. Bullseye Registration Targets (optional — avoids corner bracket overlap)
   if (o.regEnabled) {
-    var rSize = Math.max(2.5, _regUnitToPt(o.regSize, unit) / 2);
-    var rOff = gap + cutLen * 0.65;
+    var rSize = Math.max(2.5, _regUnitToPt(o.regSize, unit) * 0.5);
+    var rOff = gap + Math.max(cutLen * 0.65, rSize + 3);
     var rPlace = o.regPlace || "4sides";
     if (rPlace === "4sides" || rPlace === "all8" || rPlace === "tb") {
-      if (!hasTopGripper) _regBullseye(layer, (L + R) / 2, T + rOff, rSize, regColor, wt);
-      if (!hasBottomGripper) _regBullseye(layer, (L + R) / 2, B - rOff, rSize, regColor, wt);
+      if (!hasTopGripper) _regBullseye(layer, sheetCx, T + rOff, rSize, regColor, wt);
+      if (!hasBottomGripper) _regBullseye(layer, sheetCx, B - rOff, rSize, regColor, wt);
     }
     if (rPlace === "4sides" || rPlace === "all8" || rPlace === "lr") {
-      _regBullseye(layer, L - rOff, (T + B) / 2, rSize, regColor, wt);
-      _regBullseye(layer, R + rOff, (T + B) / 2, rSize, regColor, wt);
+      _regBullseye(layer, L - rOff, sheetCy, rSize, regColor, wt);
+      _regBullseye(layer, R + rOff, sheetCy, rSize, regColor, wt);
     }
     if (rPlace === "4corners" || rPlace === "all8") {
-      _regBullseye(layer, L - rOff, T + rOff, rSize, regColor, wt);
-      _regBullseye(layer, R + rOff, T + rOff, rSize, regColor, wt);
-      _regBullseye(layer, L - rOff, B - rOff, rSize, regColor, wt);
-      _regBullseye(layer, R + rOff, B - rOff, rSize, regColor, wt);
+      var cornerOff = gap + cutLen + rSize + 4;
+      _regBullseye(layer, L - cornerOff, T + cornerOff, rSize, regColor, wt);
+      _regBullseye(layer, R + cornerOff, T + cornerOff, rSize, regColor, wt);
+      _regBullseye(layer, L - cornerOff, B - cornerOff, rSize, regColor, wt);
+      _regBullseye(layer, R + cornerOff, B - cornerOff, rSize, regColor, wt);
     }
   }
 
-  // 8. Color Control Bar (respects active plates + detected Spots)
+  // 8. Press Details / Instructions Slug (aligned cleanly with corner/gripper band, auto-clamped to never hit G▼P!)
+  var slugEdge = o.slugEdge || "bottom";
+  if (o.slugEnabled) {
+    var wU = Math.round(_regPtToUnit(W, unit) * 100) / 100;
+    var hU = Math.round(_regPtToUnit(H, unit) * 100) / 100;
+    var modeStr = (doc.documentColorSpace === DocumentColorSpace.CMYK) ? "CMYK" : "RGB";
+    var now = new Date();
+    var dateStr = now.getFullYear() + "-" + ("0" + (now.getMonth() + 1)).slice(-2) + "-" + ("0" + now.getDate()).slice(-2);
+    var note = o.slugNote || "Details/instructions for the press.";
+
+    var spotParts = [];
+    for (var spI = 0; spI < plates.spots.length; spI++) {
+      spotParts.push("S" + (spI + 1) + ": " + plates.spots[spI].name + " (" + plates.spots[spI].cmykStr + ")");
+    }
+    var spotSuffix = spotParts.length > 0 ? ("  |  " + spotParts.join("  ")) : "";
+    var slugStr = note + spotSuffix + (o.slugMeta ? ("  |  " + doc.name + "  |  " + wU + "x" + hU + " " + unit + "  |  " + modeStr + "  |  " + dateStr) : "");
+
+    var slugStartX = L + 6;
+    var sameEdgeGripper = (slugEdge === "bottom" && hasBottomGripper) || (slugEdge === "top" && hasTopGripper);
+    var maxSlugW = sameEdgeGripper
+      ? Math.max(36, (sheetCx - gLineW * 0.5 - 10) - slugStartX)
+      : Math.max(48, W - 12);
+
+    var slugTxt = layer.textFrames.add();
+    slugTxt.contents = slugStr;
+    var sFontSz = 6.5;
+    _regApplyFontSafe(slugTxt, sFontSz, regColor, false);
+    while (slugTxt.width > maxSlugW && sFontSz > 4.2) {
+      sFontSz = Math.round((sFontSz - 0.4) * 10) / 10;
+      _regApplyFontSafe(slugTxt, sFontSz, regColor, false);
+    }
+    var slugY = (slugEdge === "top") ? (T + gap + slugTxt.height + 2.5) : (B - gap - 2.5);
+    slugTxt.left = slugStartX;
+    slugTxt.top = slugY;
+
+    if (outlineText !== false) {
+      try { slugTxt.createOutline(); } catch (eOutS) {}
+    }
+  }
+
+  // 9. Color Control Bar (auto-stacks outward cleanly whenever sharing an edge with Gripper/Details/Badges!)
   if (o.barEnabled) {
     var bStyle = o.barStyle || "cmyk_tints";
     var patches = [];
@@ -563,14 +702,22 @@ function _regDrawOnRect(doc, layer, rect, o, targetLabel, scopeItems) {
     var bEdge = o.barEdge || "top";
     if (bEdge === "top" || bEdge === "bottom") {
       var bx = L + 16;
-      var byTop = (bEdge === "top") ? (T + gap + cutLen + pSz + 2) : (B - gap - cutLen - 2);
+      var extraClear = 3;
+      if ((bEdge === "top" && (hasTopGripper || (o.slugEnabled && slugEdge === "top"))) ||
+          (bEdge === "bottom" && (hasBottomGripper || (o.slugEnabled && slugEdge === "bottom")))) {
+        extraClear = Math.max(cutLen, 15) + 4;
+      } else {
+        extraClear = (o.cutEnabled ? cutLen : 0) + 3;
+      }
+      var byTop = (bEdge === "top") ? (T + gap + extraClear + pSz) : (B - gap - extraClear);
       var cnt = Math.max(4, Math.min(24, Math.floor((W - 32) / pSz)));
       for (var bi = 0; bi < cnt; bi++) {
         var pr = layer.pathItems.rectangle(byTop, bx + bi * pSz, pSz, pSz);
         pr.filled = true; pr.fillColor = patches[bi % patches.length]; pr.stroked = false;
       }
     } else {
-      var bxLeft = (bEdge === "left") ? (L - gap - cutLen - pSz - 2) : (R + gap + cutLen + 2);
+      var sideClear = Math.max(o.cutEnabled ? cutLen : 0, usedBadgeW + 4) + 4;
+      var bxLeft = (bEdge === "left") ? (L - gap - sideClear - pSz) : (R + gap + sideClear);
       var byStart = T - 16;
       var cntV = Math.max(4, Math.min(24, Math.floor((H - 32) / pSz)));
       for (var bv = 0; bv < cntV; bv++) {
@@ -578,31 +725,6 @@ function _regDrawOnRect(doc, layer, rect, o, targetLabel, scopeItems) {
         prv.filled = true; prv.fillColor = patches[bv % patches.length]; prv.stroked = false;
       }
     }
-  }
-
-  // 9. Press Details / Instructions Slug (bottom-left matching reference Image 3)
-  if (o.slugEnabled) {
-    var wU = Math.round(_regPtToUnit(W, unit) * 100) / 100;
-    var hU = Math.round(_regPtToUnit(H, unit) * 100) / 100;
-    var modeStr = (doc.documentColorSpace === DocumentColorSpace.CMYK) ? "CMYK" : "RGB";
-    var now = new Date();
-    var dateStr = now.getFullYear() + "-" + ("0" + (now.getMonth() + 1)).slice(-2) + "-" + ("0" + now.getDate()).slice(-2);
-    var note = o.slugNote || "Details/instructions for the press.";
-    var sEdge = o.slugEdge || "bottom";
-    var slugY = (sEdge === "top") ? (T + gap + cutLen + 9) : (B - gap - 2);
-
-    var spotParts = [];
-    for (var spI = 0; spI < plates.spots.length; spI++) {
-      spotParts.push("S" + (spI + 1) + ": " + plates.spots[spI].name + " (" + plates.spots[spI].cmykStr + ")");
-    }
-    var spotSuffix = spotParts.length > 0 ? ("  |  " + spotParts.join("  ")) : "";
-
-    var slugTxt = layer.textFrames.add();
-    slugTxt.contents = note + spotSuffix + (o.slugMeta ? ("  |  " + doc.name + "  |  " + wU + "x" + hU + " " + unit + "  |  " + modeStr + "  |  " + dateStr) : "");
-    slugTxt.textRange.characterAttributes.size = 6.5;
-    slugTxt.textRange.characterAttributes.fillColor = regColor;
-    slugTxt.left = L + 4;
-    slugTxt.top = slugY;
   }
   return { badgeCount: badgeItems.length, spotCount: plates.spots.length };
 }
@@ -645,6 +767,13 @@ function Artis_Reg_apply(opts) {
       targets.push({ rect: doc.artboards[activeIdx].artboardRect, label: "AB " + (activeIdx + 1), items: null });
     }
 
+    var prevActiveLayer = null;
+    try {
+      if (doc.activeLayer && doc.activeLayer.name !== "ARTIS_MARKS") {
+        prevActiveLayer = doc.activeLayer;
+      }
+    } catch (eAct) {}
+
     for (var li = doc.layers.length - 1; li >= 0; li--) {
       if (doc.layers[li].name === "ARTIS_MARKS") {
         doc.layers[li].locked = false;
@@ -662,8 +791,14 @@ function Artis_Reg_apply(opts) {
     }
 
     marksLayer.locked = (o.lockLayer !== false);
+    if (prevActiveLayer) {
+      try { doc.activeLayer = prevActiveLayer; } catch (eResL) {}
+    } else if (doc.layers.length > 1) {
+      try { doc.activeLayer = doc.layers[1]; } catch (eResL2) {}
+    }
     _refocusDoc(doc);
-    return _ok("Applied press marks on " + targets.length + " target(s)" + (totalSpots > 0 ? (" + " + totalSpots + " Spot(s) with CMYK.") : " (ARTIS_MARKS)."));
+    var outTag = (o.outlineText !== false) ? " · outlined" : "";
+    return _ok("Applied press marks on " + targets.length + " target(s)" + (totalSpots > 0 ? (" + " + totalSpots + " Spot(s) with CMYK") : "") + outTag + ".");
   } catch (e) {
     return _err("Registrations apply failed: " + e.message);
   }
@@ -686,34 +821,66 @@ function Artis_Reg_toggle() {
   }
 }
 
-function Artis_Reg_creasesFromSelection(unit) {
+function Artis_Reg_creasesFromSelection(unit, scope) {
   try {
     var doc = _requireDoc();
     if (!doc) return _err("Open a document first.");
     if (!doc.selection || doc.selection.typename === "TextRange" || doc.selection.length === 0) {
-      return _err("Select vertical/horizontal line(s) or guide(s) on the artboard first.");
+      return _err("Select vertical/horizontal line(s) or guide(s) first.");
     }
     var u = unit || "mm";
-    var ab = doc.artboards[doc.artboards.getActiveArtboardIndex()].artboardRect;
-    var abL = ab[0], abT = ab[1];
+    var refRect = doc.artboards[doc.artboards.getActiveArtboardIndex()].artboardRect;
+
+    // Find the artboard enclosing the first selected line if not inside active artboard
+    var b0 = _regItemBounds(doc.selection[0]);
+    var cx0 = (b0[0] + b0[2]) * 0.5;
+    var cy0 = (b0[1] + b0[3]) * 0.5;
+    if (!(cx0 >= refRect[0] && cx0 <= refRect[2] && cy0 <= refRect[1] && cy0 >= refRect[3])) {
+      for (var ai = 0; ai < doc.artboards.length; ai++) {
+        var ar = doc.artboards[ai].artboardRect;
+        if (cx0 >= ar[0] && cx0 <= ar[2] && cy0 <= ar[1] && cy0 >= ar[3]) {
+          refRect = ar;
+          break;
+        }
+      }
+    }
+    // If user explicitly targeted Selection with >1 items (e.g. box + fold lines), measure relative to combined bounds
+    if ((scope === "selection" || scope === "both") && doc.selection.length > 1) {
+      var comb = _regCombinedBounds(doc.selection);
+      if ((comb[2] - comb[0]) > 20 && (comb[1] - comb[3]) > 20) refRect = comb;
+    }
+
+    var refL = refRect[0], refT = refRect[1];
+    var refW = refRect[2] - refRect[0], refH = refRect[1] - refRect[3];
     var found = [];
+    var seen = {};
 
     for (var i = 0; i < doc.selection.length; i++) {
       var b = _regItemBounds(doc.selection[i]);
       var w = b[2] - b[0];
       var h = b[1] - b[3];
+      // Skip outer container box when measuring against combined selection bounds
+      if (Math.abs(w - refW) < 1 && Math.abs(h - refH) < 1) continue;
       if (h >= w) {
-        var cx = (b[0] + b[2]) / 2;
-        var dxU = Math.round(_regPtToUnit(cx - abL, u) * 100) / 100;
-        if (dxU > 0) found.push({ axis: "V", mode: "unit", val: dxU });
+        var cx = (b[0] + b[2]) * 0.5;
+        var dxU = Math.round(_regPtToUnit(cx - refL, u) * 100) / 100;
+        var keyV = "V_" + dxU;
+        if (dxU > 0 && cx < refRect[2] - 0.5 && !seen[keyV]) {
+          seen[keyV] = true;
+          found.push({ axis: "V", mode: "unit", val: dxU });
+        }
       } else {
-        var cy = (b[1] + b[3]) / 2;
-        var dyU = Math.round(_regPtToUnit(abT - cy, u) * 100) / 100;
-        if (dyU > 0) found.push({ axis: "H", mode: "unit", val: dyU });
+        var cy = (b[1] + b[3]) * 0.5;
+        var dyU = Math.round(_regPtToUnit(refT - cy, u) * 100) / 100;
+        var keyH = "H_" + dyU;
+        if (dyU > 0 && cy > refRect[3] + 0.5 && !seen[keyH]) {
+          seen[keyH] = true;
+          found.push({ axis: "H", mode: "unit", val: dyU });
+        }
       }
     }
 
-    if (found.length === 0) return _err("No valid crease lines inside active artboard.");
+    if (found.length === 0) return _err("No valid crease lines found inside target bounds.");
     _refocusDoc(doc);
     return _ok("Imported " + found.length + " crease position(s) from selection.", [], { creases: found });
   } catch (e) {

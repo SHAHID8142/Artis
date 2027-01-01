@@ -1089,6 +1089,38 @@ textarea {
   opacity: 0.42;
   pointer-events: none;
 }
+.reg-sub-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: opacity 100ms ease;
+}
+.reg-sub-group.reg-sub-off {
+  opacity: 0.4;
+  pointer-events: none;
+}
+.reg-slug-row {
+  width: 100%;
+  flex-wrap: nowrap;
+}
+.reg-slug-sub {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.reg-slug-input {
+  flex: 1 1 140px;
+  min-width: 100px;
+  width: auto;
+}
+.reg-global-row {
+  align-items: center;
+  gap: 6px;
+}
+.popup-reset-btn {
+  padding: 0 6px;
+  font-size: 10px;
+  font-weight: 500;
+}
 .reg-preset-bar {
   display: flex;
   flex-wrap: wrap;

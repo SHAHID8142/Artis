@@ -1237,11 +1237,25 @@
   setSourceType("ai", false);
   setColorMode("cmyk", true);
   setAspectLock(true);
+  var DEFAULT_FORMA_SNAPSHOT = snapshotSettings();
   refreshShopPresets("");
   try {
     var savedLast = localStorage.getItem(STORAGE_LAST_KEY);
     if (savedLast) applySettingsSnapshot(JSON.parse(savedLast), false);
   } catch (eRest) {}
+  if (typeof bridge.registerTabReset === "function") {
+    bridge.registerTabReset("forma", function () {
+      userPickedUnit = false;
+      try { localStorage.removeItem(STORAGE_LAST_KEY); } catch (e) {}
+      applySettingsSnapshot(DEFAULT_FORMA_SNAPSHOT, false);
+      if (elStartForma) elStartForma.value = "1";
+      if (elStartPage) elStartPage.value = "1";
+      if (elEndPage) elEndPage.value = String(sourceInfo.pageCount || 16);
+      syncRgbWarn();
+      updatePreview();
+      showToast("Restored Forma defaults", "idle");
+    });
+  }
   syncRgbWarn();
   updatePreview();
 })();

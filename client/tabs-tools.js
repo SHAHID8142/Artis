@@ -739,11 +739,39 @@
     });
   });
 
+  var TABS_PERSIST_IDS = [
+    "tabs-count", "tabs-step", "tabs-unit", "tabs-align", "tabs-mode",
+    "tabs-start", "tabs-end", "tabs-pattern",
+    "tabs-leader-preset", "tabs-leader-custom", "tabs-leader-scope",
+    "tabs-decimal-char", "tabs-apply-mode", "tabs-scope"
+  ];
+
   if (typeof bridge.initPersistedControls === "function") {
-    bridge.initPersistedControls([
-      "tabs-count", "tabs-align", "tabs-mode", "tabs-pattern",
-      "tabs-leader-preset", "tabs-leader-scope", "tabs-apply-mode", "tabs-scope"
-    ]);
+    bridge.initPersistedControls(TABS_PERSIST_IDS);
+  }
+  if (elUnit && elUnit.value && math.VALID_UNITS[elUnit.value]) {
+    currentUnit = elUnit.value;
+  }
+
+  if (typeof bridge.registerTabReset === "function") {
+    bridge.registerTabReset("tabs", function () {
+      userPickedUnit = false;
+      if (typeof bridge.resetPersistedControls === "function") {
+        bridge.resetPersistedControls(TABS_PERSIST_IDS);
+      }
+      currentUnit = (elUnit && elUnit.value && math.VALID_UNITS[elUnit.value]) ? elUnit.value : "mm";
+      highlightedIndex = -1;
+      stops = math.generateStops({
+        mode: "fixed",
+        count: Math.max(1, parseInt(elCount ? elCount.value : "3", 10) || 3),
+        widthPt: lastFrameWidthPt,
+        stepPt: math.toPt(elStep ? elStep.value : 20, currentUnit) || math.toPt(20, "mm"),
+        align: elAlign ? elAlign.value : "left",
+        alignPattern: "uniform"
+      });
+      renderAll();
+      showToast("Restored Tabs defaults", "idle");
+    });
   }
 
   // Expose auto-refresh hook when popup opens or switches to Tabs
