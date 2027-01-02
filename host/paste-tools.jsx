@@ -534,6 +534,161 @@ function _pstRemoveItemsSafe(items) {
   return removed;
 }
 
+/* ---------- Authoritative Live Host Target Resolution ---------- */
+
+function _pstParseRange(rangeStr, total, allowEmpty) {
+  if (total <= 0) return [];
+  var s = String(rangeStr || "").replace(/\s+/g, "");
+  if (!s) {
+    if (allowEmpty) return [];
+    var all = [];
+    for (var i = 0; i < total; i++) all.push(i);
+    return all;
+  }
+  var seen = {};
+  var parts = s.split(",");
+  for (var p = 0; p < parts.length; p++) {
+    var tok = parts[p];
+    if (!tok) continue;
+    var dash = tok.indexOf("-");
+    if (dash >= 0) {
+      var aStr = tok.substring(0, dash);
+      var bStr = tok.substring(dash + 1);
+      var a = aStr ? parseInt(aStr, 10) : 1;
+      var b = bStr ? parseInt(bStr, 10) : total;
+      if (isNaN(a) || isNaN(b)) continue;
+      if (a > b) { var tmp = a; a = b; b = tmp; }
+      if (a < 1) a = 1;
+      if (b > total) b = total;
+      for (var k = a; k <= b; k++) seen[k - 1] = true;
+    } else {
+      var v = parseInt(tok, 10);
+      if (!isNaN(v) && v >= 1 && v <= total) seen[v - 1] = true;
+    }
+  }
+  var out = [];
+  for (var idx = 0; idx < total; idx++) {
+    if (seen[idx]) out.push(idx);
+  }
+  return out;
+}
+
+function _pstMatchesAbName(abName, filterMode, filterQuery) {
+  var mode = filterMode || "none";
+  if (mode !== "exclude" && mode !== "include") return true;
+  var parts = String(filterQuery || "").split(",");
+  var tokens = [];
+  for (var i = 0; i < parts.length; i++) {
+    var t = _pstTrim(parts[i]).toLowerCase();
+    if (t) tokens.push(t);
+  }
+  if (tokens.length === 0) return true;
+  var lower = String(abName || "").toLowerCase();
+  var hit = false;
+  for (var j = 0; j < tokens.length; j++) {
+    if (lower.indexOf(tokens[j]) >= 0) {
+      hit = true;
+      break;
+    }
+  }
+  return (mode === "include") ? hit : !hit;
+}
+
+function _pstResolveLiveTargets(doc, o, liveSourceAb) {
+  var total = doc.artboards.length;
+  if (total <= 0) return [];
+
+  // If caller did NOT pass a scope (e.g. legacy unit-test payload with explicit o.targets only), validate o.targets
+  if (!o.scope && (o.targets instanceof Array)) {
+    var raw = o.targets;
+    var seenRaw = {};
+    var outRaw = [];
+    for (var ri = 0; ri < raw.length; ri++) {
+      var rIdx = parseInt(raw[ri], 10);
+      if (!isNaN(rIdx) && rIdx >= 0 && rIdx < total && !seenRaw[rIdx]) {
+        seenRaw[rIdx] = true;
+        outRaw.push(rIdx);
+      }
+    }
+    return outRaw;
+  }
+
+  var scope = o.scope || "all";
+  var startPage = parseInt(o.startPage, 10);
+  if (isNaN(startPage) || startPage < 1) startPage = 1;
+  var step = parseInt(o.step, 10);
+  if (isNaN(step) || step < 1) step = 1;
+
+  var base = [];
+  if (scope === "pick") {
+    var picked = (o.pickedIndices instanceof Array) ? o.pickedIndices : ((o.targets instanceof Array) ? o.targets : []);
+    var seenP = {};
+    for (var p = 0; p < picked.length; p++) {
+      var pi = parseInt(picked[p], 10);
+      if (!isNaN(pi) && pi >= 0 && pi < total && !seenP[pi]) {
+        seenP[pi] = true;
+        base.push(pi);
+      }
+    }
+    base.sort(function (a, b) { return a - b; });
+  } else if (scope === "range") {
+    base = _pstParseRange(o.range, total, false);
+  } else {
+    for (var i = 0; i < total; i++) base.push(i);
+  }
+
+  var parity = "all";
+  if (scope === "odd" || scope === "even") {
+    parity = scope;
+  } else if ((scope === "range" || scope === "all") && (o.rangeParity === "odd" || o.rangeParity === "even")) {
+    parity = o.rangeParity;
+  }
+
+  if (parity === "odd" || parity === "even") {
+    var pOut = [];
+    for (var j = 0; j < base.length; j++) {
+      var pgNum = startPage + base[j];
+      var isOdd = (pgNum % 2) === 1;
+      if ((parity === "odd" && isOdd) || (parity === "even" && !isOdd)) {
+        pOut.push(base[j]);
+      }
+    }
+    base = pOut;
+  }
+
+  if (step > 1 && scope !== "pick") {
+    var stepped = [];
+    for (var s = 0; s < base.length; s += step) stepped.push(base[s]);
+    base = stepped;
+  }
+
+  var exMap = {};
+  if (o.exclude && scope !== "pick") {
+    var exList = _pstParseRange(o.exclude, total, true);
+    for (var e = 0; e < exList.length; e++) exMap[exList[e]] = true;
+  }
+
+  var skipIdx = o.skipActive ? liveSourceAb : -1;
+  var nfMode = o.nameFilterMode || "none";
+  var nfQuery = o.nameFilter || "";
+
+  var finalTargets = [];
+  for (var k = 0; k < base.length; k++) {
+    var idx = base[k];
+    if (exMap[idx]) continue;
+    if (skipIdx >= 0 && idx === skipIdx) continue;
+    if (scope !== "pick" && nfMode !== "none") {
+      var abNm = String(doc.artboards[idx].name || ("Artboard " + (idx + 1)));
+      if (!_pstMatchesAbName(abNm, nfMode, nfQuery)) continue;
+    }
+    // Hard parity invariant: Even scope NEVER includes an odd page; Odd scope NEVER includes an even page
+    if (scope === "even" && ((startPage + idx) % 2) !== 0) continue;
+    if (scope === "odd" && ((startPage + idx) % 2) !== 1) continue;
+    finalTargets.push(idx);
+  }
+  return finalTargets;
+}
+
 /* ---------- Layer Resolution ---------- */
 
 function _pstResolveTargetLayer(doc, layerMode, dedicatedName, zOrder) {
@@ -630,19 +785,22 @@ function Artis_Paste_run(opts) {
   var total = doc.artboards.length;
   if (total <= 0) return _err("Document has no artboards.");
 
-  // Validate target indices
-  var rawTargets = (o.targets instanceof Array) ? o.targets : [];
-  var seenT = {};
-  var targets = [];
-  for (var ti = 0; ti < rawTargets.length; ti++) {
-    var idx = parseInt(rawTargets[ti], 10);
-    if (!isNaN(idx) && idx >= 0 && idx < total && !seenT[idx]) {
-      seenT[idx] = true;
-      targets.push(idx);
-    }
+  var origActiveAb = doc.artboards.getActiveArtboardIndex();
+  if (origActiveAb < 0 || origActiveAb >= total) origActiveAb = 0;
+
+  var sourceMode = (o.sourceMode === "selection") ? "selection" : "clipboard";
+  var preSelItems = (sourceMode === "selection") ? _pstGetSelectedPageItems(doc) : [];
+  if (sourceMode === "selection" && preSelItems.length === 0) {
+    return _err("Select one or more objects on an artboard first, or switch Source to Clipboard.");
   }
+  var liveSourceAb = (sourceMode === "selection")
+    ? _pstDetectSourceArtboard(doc, preSelItems, origActiveAb)
+    : origActiveAb;
+
+  // Authoritatively resolve target artboards against LIVE Illustrator document state
+  var targets = _pstResolveLiveTargets(doc, o, liveSourceAb);
   if (targets.length === 0) {
-    return _err("No target artboards match the current filter (check Range / Skip Active / Exclude).");
+    return _err("No target artboards match the current filter (check Odd/Even, Range, Skip Active, or Skip #).");
   }
 
   var zOrder = (o.zOrder === "back") ? "back" : "front";
@@ -660,22 +818,15 @@ function Artis_Paste_run(opts) {
     }
   }
 
-  var origActiveAb = doc.artboards.getActiveArtboardIndex();
-  if (origActiveAb < 0 || origActiveAb >= total) origActiveAb = 0;
-
-  var sourceMode = (o.sourceMode === "selection") ? "selection" : "clipboard";
   var warnings = [];
   var seedItems = [];
   var seedAbIndex = origActiveAb;
   var seedIsOnTarget0 = false;
 
   if (sourceMode === "selection") {
-    seedItems = _pstGetSelectedPageItems(doc);
-    if (seedItems.length === 0) {
-      return _err("Select one or more objects on an artboard first, or switch Source to Clipboard.");
-    }
+    seedItems = preSelItems;
     _pstSortTopToBottom(seedItems);
-    seedAbIndex = _pstDetectSourceArtboard(doc, seedItems, origActiveAb);
+    seedAbIndex = liveSourceAb;
   } else {
     // Exit active TextRange editing cleanly so pasteInPlace never pastes inside a text frame
     try { app.executeMenuCommand("deselectall"); } catch (eDes) {}
@@ -690,14 +841,16 @@ function Artis_Paste_run(opts) {
       }
     }
 
+    // Paste seed directly on the already-active viewport artboard (origActiveAb) so Illustrator
+    // never suffers a viewport vs setActiveArtboardIndex mismatch, then immediately translate
+    // seedItems onto targets[0] (leaving ZERO items on origActiveAb when origActiveAb is not targeted!)
+    var pastedAbIdx = origActiveAb;
     try {
       doc.activeLayer = targetLayer;
-      seedAbIndex = targets[0];
-      doc.artboards.setActiveArtboardIndex(seedAbIndex);
+      doc.artboards.setActiveArtboardIndex(pastedAbIdx);
       app.executeMenuCommand("pasteInPlace");
       seedItems = _pstGetSelectedPageItems(doc);
     } finally {
-      // Move freshly pasted seed items into targetLayer BEFORE re-locking source layers!
       if (seedItems && seedItems.length > 0) {
         _pstSortTopToBottom(seedItems);
         if (zOrder === "back") {
@@ -720,6 +873,17 @@ function Artis_Paste_run(opts) {
     if (!seedItems || seedItems.length === 0) {
       try { doc.artboards.setActiveArtboardIndex(origActiveAb); } catch (eAb) {}
       return _err("Clipboard has no Illustrator artwork. Copy an object first, or switch Source to Selection.");
+    }
+
+    seedAbIndex = targets[0];
+    if (seedAbIndex !== pastedAbIdx) {
+      var fromRect = doc.artboards[pastedAbIdx].artboardRect;
+      var toRect0 = doc.artboards[seedAbIndex].artboardRect;
+      var moveDx0 = toRect0[0] - fromRect[0];
+      var moveDy0 = toRect0[1] - fromRect[1];
+      for (var mv0 = 0; mv0 < seedItems.length; mv0++) {
+        seedItems[mv0].translate(moveDx0, moveDy0);
+      }
     }
     seedIsOnTarget0 = true;
   }
@@ -948,11 +1112,29 @@ function Artis_Paste_run(opts) {
     }
   }
 
+  // Optional Move Source: if requested (e.g. user drew source item on Odd AB 1 and wants it ONLY on Even ABs 2,4,6),
+  // remove original source selection on liveSourceAb when liveSourceAb is NOT one of the target artboards!
+  if (o.moveSource && sourceMode === "selection") {
+    var srcInTargets = false;
+    for (var stChk = 0; stChk < targets.length; stChk++) {
+      if (targets[stChk] === liveSourceAb) { srcInTargets = true; break; }
+    }
+    if (!srcInTargets && preSelItems.length > 0) {
+      _pstRemoveItemsSafe(preSelItems);
+    }
+  }
+
   _refocusDoc(doc);
+
+  var abNums = [];
+  var showLimit = targets.length <= 6 ? targets.length : 5;
+  for (var an = 0; an < showLimit; an++) abNums.push(String(targets[an] + 1));
+  var abListStr = "AB " + abNums.join(", ") + (targets.length > showLimit ? ", …" : "");
 
   var verb = replacedRemovedCount > 0 ? "Replaced & pasted onto " : "Pasted in place onto ";
   var msg = verb + targets.length + " artboard" + (targets.length === 1 ? "" : "s") +
-    (useSymbol ? " (Linked Master Symbol)." : ".");
+    " (" + abListStr + ")" +
+    (useSymbol ? " [Master Symbol]." : ".");
 
   return _ok(msg, warnings, {
     pastedArtboards: targets.length,

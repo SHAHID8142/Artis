@@ -54,6 +54,8 @@
   var elLayerNameWrap = document.getElementById("pst-layer-name-wrap");
   var elLayerName     = document.getElementById("pst-layer-name");
   var elLockLayer     = document.getElementById("pst-lock-layer");
+  var elMoveWrap      = document.getElementById("pst-move-wrap");
+  var elMoveSource    = document.getElementById("pst-move-source");
   var elSlotLabel     = document.getElementById("pst-slot-label");
 
   var elAdvGroup      = document.getElementById("pst-adv-group");
@@ -201,6 +203,7 @@
     sourceBtns.forEach(function (b) {
       b.setAttribute("aria-pressed", b.getAttribute("data-pst-source") === currentSource ? "true" : "false");
     });
+    if (elMoveWrap) elMoveWrap.hidden = (currentSource !== "selection");
     // Smart cross-doc default: Selection mode auto-enables Skip Source AB unless user explicitly overrode it
     if (!userToggledSkip && elSkipActive) {
       elSkipActive.checked = (currentSource === "selection");
@@ -304,12 +307,47 @@
     var total = docMeta.totalArtboards;
     if (idx < 0 || idx >= total) return;
 
-    // If not currently in Pick mode, seed Pick mode from current resolved targets first
-    var working = (currentScope === "pick") ? pickedIndices.slice() : getResolvedTargets();
+    // In All / Odd / Even / Range modes, NEVER silently switch to Pick or allow adding an
+    // out-of-parity artboard (e.g. adding Odd AB 1 while Even is selected!).
+    // Instead, clicking a matching chip toggles it in Skip # (Exclude) while keeping the active scope intact!
+    if (currentScope !== "pick") {
+      var startPg = Math.max(1, intVal(elStartPage, 1));
+      var isOdd = ((startPg + idx) % 2) === 1;
+      if (currentScope === "even" && isOdd) {
+        showToast("Even mode only targets even pages. Switch to Pick for custom pages.", "idle");
+        return;
+      }
+      if (currentScope === "odd" && !isOdd) {
+        showToast("Odd mode only targets odd pages. Switch to Pick for custom pages.", "idle");
+        return;
+      }
+      if (!elExclude) return;
+      var exList = math.parsePageRange(elExclude.value, total, true);
+      var exMap = {};
+      for (var ei = 0; ei < exList.length; ei++) exMap[exList[ei]] = true;
+      var srcIdx0 = getEffectiveSourceIndex();
+      if (idx === srcIdx0 && elSkipActive && elSkipActive.checked) {
+        elSkipActive.checked = false;
+        userToggledSkip = true;
+        refreshPreviewUI();
+        return;
+      }
+      if (exMap[idx]) delete exMap[idx];
+      else exMap[idx] = true;
+      var nextEx = [];
+      for (var ek = 0; ek < total; ek++) {
+        if (exMap[ek]) nextEx.push(String(ek + 1));
+      }
+      elExclude.value = nextEx.join(", ");
+      try { elExclude.dispatchEvent(new Event("change", { bubbles: true })); } catch (eEv) {}
+      refreshPreviewUI();
+      return;
+    }
+
+    var working = pickedIndices.slice();
     var map = {};
     for (var i = 0; i < working.length; i++) map[working[i]] = true;
 
-    // If user clicks the active/source artboard while Skip Active is preventing it, uncheck Skip Active cleanly
     var srcIdx = getEffectiveSourceIndex();
     if (idx === srcIdx && elSkipActive && elSkipActive.checked && !map[idx]) {
       elSkipActive.checked = false;
@@ -336,12 +374,7 @@
     }
     pickedIndices = next;
     savePickedIndices();
-
-    if (currentScope !== "pick") {
-      setScope("pick", false);
-    } else {
-      refreshPreviewUI();
-    }
+    refreshPreviewUI();
   }
 
   function renderChipGrid() {
@@ -378,7 +411,8 @@
       var logicalPg = startPg + c;
       var pgInfo = (startPg !== 1) ? (" (Book Pg " + logicalPg + ")") : "";
       var roleInfo = isSrc ? (currentSource === "selection" ? " [Source Selection]" : " [Active AB]") : "";
-      btn.setAttribute("data-tip", "AB " + (c + 1) + pgInfo + " — " + abName + sizeStr + roleInfo + " · Click to toggle (Shift+Click range)");
+      var clickHint = (currentScope === "pick") ? " · Click to pick (Shift+Click range)" : " · Click to skip/include";
+      btn.setAttribute("data-tip", "AB " + (c + 1) + pgInfo + " — " + abName + sizeStr + roleInfo + clickHint);
       frag.appendChild(btn);
     }
 
@@ -420,10 +454,22 @@
 
   function buildRunPayload(replaceBatchId) {
     var targets = getResolvedTargets();
+    var fOpts = getFilterOpts();
     return {
+      // Authoritative filter parameters resolved live against Illustrator's active document on the host
+      scope: fOpts.scope,
+      range: fOpts.range,
+      rangeParity: fOpts.rangeParity,
+      pickedIndices: fOpts.pickedIndices,
+      step: fOpts.step,
+      exclude: fOpts.exclude,
+      skipActive: fOpts.skipActive,
+      nameFilterMode: fOpts.nameFilterMode,
+      nameFilter: fOpts.nameFilter,
       targets: targets,
       replaceBatchId: replaceBatchId || "",
       sourceMode: currentSource,
+      moveSource: !!(elMoveSource && elMoveSource.checked && currentSource === "selection"),
       layerMode: elLayerMode ? elLayerMode.value : "active",
       dedicatedLayerName: (elLayerName && elLayerName.value.replace(/^\s+|\s+$/g, "")) || "ARTIS_MASTER",
       zOrder: currentZ,
@@ -535,7 +581,7 @@
 
   var PST_PERSIST_IDS = [
     "pst-range", "pst-range-parity", "pst-exclude", "pst-start-page", "pst-skip-active",
-    "pst-layer-mode", "pst-layer-name", "pst-lock-layer", "pst-slot-label",
+    "pst-layer-mode", "pst-layer-name", "pst-lock-layer", "pst-move-source", "pst-slot-label",
     "pst-as-symbol", "pst-mirror-facing", "pst-mirror-ref", "pst-flip-align", "pst-flip-art",
     "pst-page-num", "pst-num-format", "pst-zero-pad",
     "pst-pin-anchor", "pst-nudge-x", "pst-nudge-y", "pst-unit", "pst-step",
@@ -656,7 +702,15 @@
       });
     }
 
-    // Auto-refresh live artboards/batches when popup window regains focus while Paste tab is active
+    // Auto-refresh live artboards/batches when popup window regains focus or cursor enters Paste panel
+    var lastHoverInspectAt = 0;
+    panel.addEventListener("mouseenter", function () {
+      var now = Date.now();
+      if (!panel.hidden && (now - lastHoverInspectAt) > 500) {
+        lastHoverInspectAt = now;
+        inspectDoc(true);
+      }
+    });
     window.addEventListener("focus", function () {
       if (!panel.hidden) {
         setTimeout(function () {

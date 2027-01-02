@@ -19,6 +19,7 @@ struct ToastConfig {
   var actionLabel: String = ""
   var warnCount: Int = 0
   var avoidRect: CGRect? = nil    // Optional top-down CG rect of Artis panel
+  var outPath: String = ""        // Optional reply file for ACTION / WARNINGS clicks when launched via open -g
   var debugPrint: Bool = false
 }
 
@@ -48,6 +49,8 @@ func parseArgs() -> ToastConfig {
         cfg.avoidRect = CGRect(x: parts[0], y: parts[1], width: parts[2], height: parts[3])
       }
       i += 2
+    case "--out":
+      cfg.outPath = next; i += 2
     case "--debug":
       cfg.debugPrint = true; i += 1
     default:
@@ -181,6 +184,17 @@ func computeToastPosition(pillW: CGFloat, pillH: CGFloat, avoidRect: CGRect?) ->
 class ToastPanel: NSPanel {
   override var canBecomeKey: Bool { return false }
   override var canBecomeMain: Bool { return false }
+  override var becomesKeyOnlyIfNeeded: Bool {
+    get { return true }
+    set {}
+  }
+  override func sendEvent(_ event: NSEvent) {
+    // Prevent clicking buttons on the non-activating HUD from ever activating ArtisToast
+    if event.type == .leftMouseDown {
+      NSApp.preventWindowOrdering()
+    }
+    super.sendEvent(event)
+  }
 }
 
 class HoverButton: NSButton {
@@ -508,15 +522,21 @@ class ToastController: NSObject {
     }
   }
 
-  @objc func onActionClicked() {
-    print("ACTION")
+  func emitSignal(_ token: String) {
+    if !cfg.outPath.isEmpty {
+      try? token.write(toFile: cfg.outPath, atomically: true, encoding: .utf8)
+    }
+    print(token)
     fflush(stdout)
+  }
+
+  @objc func onActionClicked() {
+    emitSignal("ACTION")
     fadeOutAndExit()
   }
 
   @objc func onWarningsClicked() {
-    print("WARNINGS")
-    fflush(stdout)
+    emitSignal("WARNINGS")
     fadeOutAndExit()
   }
 

@@ -530,6 +530,15 @@
 
       var cmd = "";
       var args = [];
+      var macOutFile = "";
+      var macReplyTimer = null;
+      var os = nr("os");
+
+      if (activeNativeToastProc) {
+        try { activeNativeToastProc.kill(); } catch (eK) {}
+        activeNativeToastProc = null;
+      }
+
       if (isWindows) {
         var psPath = path.join(extRoot, "client", "toast", "artis-toast-win.ps1");
         if (!fs.existsSync(psPath)) return false;
@@ -546,12 +555,14 @@
         if (warnCount > 0) { args.push("-Warns"); args.push(String(warnCount)); }
         if (avoidStr) { args.push("-Avoid"); args.push(avoidStr); }
       } else {
-        var appBinPath = path.join(extRoot, "client", "toast", "ArtisToastHUD.app", "Contents", "MacOS", "artis-toast-mac");
-        var legacyBinPath = path.join(extRoot, "client", "toast", "artis-toast-mac");
-        var binPath = fs.existsSync(appBinPath) ? appBinPath : legacyBinPath;
-        if (!fs.existsSync(binPath)) return false;
-        cmd = binPath;
-        args = [
+        var appBundlePath = path.join(extRoot, "client", "toast", "ArtisToastHUD.app");
+        var appBinPath = path.join(appBundlePath, "Contents", "MacOS", "artis-toast-mac");
+        if (!fs.existsSync(appBinPath)) return false;
+        // Launch via macOS LaunchServices (`open -g -n -a`) so ArtisToastHUD runs outside
+        // CEPHtmlEngine's Illustrator XPC coalition and NEVER steals frontmost activation
+        // or triggers Illustrator's hidesOnDeactivate floating-panel hiding!
+        cmd = "/usr/bin/open";
+        args = ["-g", "-n", "-a", appBundlePath, "--args",
           "--msg", String(message),
           "--state", kind,
           "--theme", theme,
@@ -560,11 +571,11 @@
         if (actionLabel) { args.push("--action"); args.push(String(actionLabel)); }
         if (warnCount > 0) { args.push("--warns"); args.push(String(warnCount)); }
         if (avoidStr) { args.push("--avoid"); args.push(avoidStr); }
-      }
-
-      if (activeNativeToastProc) {
-        try { activeNativeToastProc.kill(); } catch (eK) {}
-        activeNativeToastProc = null;
+        if (actionLabel || warnCount > 0) {
+          macOutFile = path.join(os.tmpdir(), "artis_toast_reply_" + Date.now() + "_" + Math.floor(Math.random() * 9999) + ".txt");
+          args.push("--out");
+          args.push(macOutFile);
+        }
       }
 
       var spawnAt = Date.now();
@@ -572,11 +583,42 @@
       var fallbackOnce = function () {
         if (fellBack) return;
         fellBack = true;
+        if (macReplyTimer) { clearInterval(macReplyTimer); macReplyTimer = null; }
         renderDomToast(message, kind, actionLabel, onAction, warnings);
       };
 
-      var child = cp.spawn(cmd, args, { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
-      activeNativeToastProc = child;
+      var handleToastSignal = function (sig) {
+        if (sig.indexOf("ACTION") !== -1 && typeof onAction === "function") {
+          try { onAction(); } catch (eAct) {}
+        }
+        if (sig.indexOf("WARNINGS") !== -1 && warnings && warnings.length) {
+          showToast(warnings.join(" • "), "warning");
+        }
+      };
+
+      if (macOutFile) {
+        var pollDeadline = Date.now() + durationMs + 2500;
+        macReplyTimer = setInterval(function () {
+          try {
+            if (fs.existsSync(macOutFile)) {
+              var sig = String(fs.readFileSync(macOutFile, "utf8") || "");
+              try { fs.unlinkSync(macOutFile); } catch (eU) {}
+              clearInterval(macReplyTimer);
+              macReplyTimer = null;
+              handleToastSignal(sig);
+              return;
+            }
+          } catch (ePoll) {}
+          if (Date.now() > pollDeadline) {
+            clearInterval(macReplyTimer);
+            macReplyTimer = null;
+            try { if (fs.existsSync(macOutFile)) fs.unlinkSync(macOutFile); } catch (eU2) {}
+          }
+        }, 120);
+      }
+
+      var child = cp.spawn(cmd, args, { stdio: isWindows ? ["ignore", "pipe", "ignore"] : "ignore", windowsHide: true });
+      if (isWindows) activeNativeToastProc = child;
 
       if (child.stdout) {
         var outBuf = "";
@@ -584,15 +626,11 @@
           outBuf += String(chunk);
           if (outBuf.indexOf("ACTION") !== -1) {
             outBuf = outBuf.replace("ACTION", "");
-            if (typeof onAction === "function") {
-              try { onAction(); } catch (eAct) {}
-            }
+            handleToastSignal("ACTION");
           }
           if (outBuf.indexOf("WARNINGS") !== -1) {
             outBuf = outBuf.replace("WARNINGS", "");
-            if (warnings && warnings.length) {
-              showToast(warnings.join(" • "), "warning");
-            }
+            handleToastSignal("WARNINGS");
           }
         });
       }
