@@ -30,6 +30,7 @@
         <button class="tab-btn" role="tab" id="tab-tabs" data-popup-key="tabs" aria-selected="true" aria-controls="panel-tabs" data-feature="tabsManager">Tabs</button>
         <button class="tab-btn" role="tab" id="tab-corners" data-popup-key="corners" aria-selected="false" aria-controls="panel-corners" data-feature="cornersTab">Corners</button>
         <button class="tab-btn" role="tab" id="tab-margins" data-popup-key="margins" aria-selected="false" aria-controls="panel-margins" data-feature="marginsStudio">Margins</button>
+        <button class="tab-btn" role="tab" id="tab-paste" data-popup-key="paste" aria-selected="false" aria-controls="panel-paste" data-feature="pasteToArtboards">Paste</button>
         <button class="tab-btn" role="tab" id="tab-prep" data-popup-key="prep" aria-selected="false" aria-controls="panel-prep">Prep</button>
         <button class="tab-btn" role="tab" id="tab-print" data-popup-key="print" aria-selected="false" aria-controls="panel-print">Print</button>
         <button class="tab-btn" role="tab" id="tab-registrations" data-popup-key="registrations" aria-selected="false" aria-controls="panel-registrations" data-feature="registrationsTab">Marks</button>
@@ -315,7 +316,194 @@
         </details>
       </section>
 
-      <!-- 1B. MARGINS & FACING-PAGES AUTOMATION STUDIO -->
+      <!-- 1B. SMART PASTE IN PLACE TO ARTBOARDS STUDIO -->
+      <section class="tab-panel" id="panel-paste" role="tabpanel" aria-labelledby="tab-paste" data-feature="pasteToArtboards" hidden>
+        <!-- Target Artboards & Interactive Picker -->
+        <div class="tool-group forma-sec-grid" data-group-label="Target Artboards">
+          <div class="forma-row pst-top-row">
+            <div class="tabs-align-seg" role="group" aria-label="Target artboards scope">
+              <button type="button" class="btn tabs-align-btn crn-scale-btn" data-pst-scope="all" aria-pressed="true" data-tip="Paste in place across all artboards">All</button>
+              <button type="button" class="btn tabs-align-btn crn-scale-btn" data-pst-scope="odd" aria-pressed="false" data-tip="Odd pages only (1, 3, 5…)">Odd</button>
+              <button type="button" class="btn tabs-align-btn crn-scale-btn" data-pst-scope="even" aria-pressed="false" data-tip="Even pages only (2, 4, 6…)">Even</button>
+              <button type="button" class="btn tabs-align-btn crn-scale-btn" data-pst-scope="range" aria-pressed="false" data-tip="Custom page range (e.g. 2-16, 20, 25-)">Range</button>
+              <button type="button" class="btn tabs-align-btn crn-scale-btn" data-pst-scope="pick" aria-pressed="false" data-tip="Manual artboard pick (click or Shift+click chips below)">Pick</button>
+            </div>
+            <span class="mrg-range-wrap" id="pst-range-wrap" hidden>
+              <input class="input input-xs pst-range-input" id="pst-range" type="text" placeholder="2-16, 20-" aria-label="Artboard range" data-tip="Artboard numbers (e.g. 2-16, 20, 25-)" />
+              <select class="select" id="pst-range-parity" aria-label="Range parity filter" data-tip="Filter this range by All, Odd, or Even pages">
+                <option value="all" selected>All</option>
+                <option value="odd">Odd</option>
+                <option value="even">Even</option>
+              </select>
+            </span>
+            <span class="pst-pick-tools" id="pst-pick-tools" hidden>
+              <button type="button" class="btn btn-outline reg-preset-pill" id="btn-pst-pick-all" data-tip="Select all artboards">All</button>
+              <button type="button" class="btn btn-outline reg-preset-pill" id="btn-pst-pick-odd" data-tip="Select odd pages">Odd</button>
+              <button type="button" class="btn btn-outline reg-preset-pill" id="btn-pst-pick-even" data-tip="Select even pages">Even</button>
+              <button type="button" class="btn btn-outline reg-preset-pill" id="btn-pst-pick-inv" data-tip="Invert picked artboards">Invert</button>
+              <button type="button" class="btn btn-outline reg-preset-pill" id="btn-pst-pick-none" data-tip="Clear selection">Clear</button>
+            </span>
+            <span class="swatch-tag pst-doc-info" id="pst-doc-info">4 / 4 ABs</span>
+            <button type="button" class="btn btn-outline btn-tabs-mini" id="btn-pst-inspect" data-tip="Refresh artboards, selection &amp; pasted batches from Illustrator">Read</button>
+          </div>
+
+          <div class="forma-row pst-filter-row">
+            <label class="num-field-inline pst-exclude-field" id="pst-exclude-wrap" data-tip="Exclude specific pages/artboards (e.g. 1, 2, 16 for covers or blank pages)">
+              <span class="num-field-inline-label">Skip #</span>
+              <input class="input input-xs pst-exclude-input" id="pst-exclude" type="text" placeholder="e.g. 1, 2" aria-label="Exclude artboards" />
+            </label>
+            <label class="num-field-inline" data-tip="Logical book page number of Artboard 1 (set to 2 if AB 1 is an Even left-hand page)">
+              <span class="num-field-inline-label">Start #</span>
+              <input class="input input-num-xs" id="pst-start-page" type="number" value="1" min="1" max="9999" step="1" aria-label="Start page number" />
+            </label>
+            <label class="checkbox-inline" data-tip="Prevent pasting a duplicate on top of the active/source artboard">
+              <input type="checkbox" id="pst-skip-active" />
+              <span id="pst-skip-label">Skip Active (AB 1)</span>
+            </label>
+          </div>
+
+          <div class="pst-chip-grid" id="pst-chip-grid" role="group" aria-label="Artboard target preview and picker"></div>
+        </div>
+
+        <!-- Source & Layer Routing -->
+        <div class="tool-group forma-sec-grid" data-group-label="Source &amp; Layer">
+          <div class="forma-row pst-source-row">
+            <div class="tabs-align-seg" role="group" aria-label="Paste source">
+              <button type="button" class="btn tabs-align-btn crn-scale-btn" data-pst-source="clipboard" aria-pressed="true" data-tip="Paste from Illustrator Clipboard using native Paste in Place (works cross-document)">Clipboard</button>
+              <button type="button" class="btn tabs-align-btn crn-scale-btn" data-pst-source="selection" aria-pressed="false" data-tip="Clone directly from current selection without overwriting your OS clipboard">Selection</button>
+            </div>
+            <select class="select" id="pst-layer-mode" aria-label="Target layer" data-tip="Destination layer (defeats Illustrator's Paste Remembers Layers trap)">
+              <option value="active" selected>Active Layer</option>
+              <option value="dedicated">Master Layer</option>
+              <option value="top">Top Layer</option>
+              <option value="bottom">Bottom Layer</option>
+            </select>
+            <span id="pst-layer-name-wrap" hidden>
+              <input class="input input-xs pst-layer-input" id="pst-layer-name" type="text" value="ARTIS_MASTER" placeholder="ARTIS_MASTER" aria-label="Master layer name" data-tip="Dedicated master layer name (created automatically if missing)" />
+            </span>
+            <div class="tabs-align-seg" role="group" aria-label="Layer stack order">
+              <button type="button" class="btn tabs-align-btn crn-scale-btn" data-pst-z="front" aria-pressed="true" data-tip="Place in front of layer artwork (preserving internal stack)">Front</button>
+              <button type="button" class="btn tabs-align-btn crn-scale-btn" data-pst-z="back" aria-pressed="false" data-tip="Send to back of layer (ideal for watermarks &amp; page backgrounds)">Back</button>
+            </div>
+            <label class="checkbox-inline" data-tip="Lock target layer after pasting so master items aren't nudged accidentally">
+              <input type="checkbox" id="pst-lock-layer" />
+              <span>Lock</span>
+            </label>
+            <input class="input input-xs pst-slot-input" id="pst-slot-label" type="text" placeholder="Tag (e.g. Header)" aria-label="Batch slot label" data-tip="Optional batch name (e.g. Header, Footer, Folio) so you can Replace or Remove it independently later" />
+          </div>
+        </div>
+
+        <!-- Collapsed Print-Shop Advanced Power Drawer -->
+        <details class="forma-advanced" id="pst-adv-group">
+          <summary>Advanced (Master Symbol, Facing Mirror, Auto Page {#}, Pin &amp; Filter)</summary>
+          <div class="tabs-advanced-stack">
+            <!-- Row 1: Linked Master Symbol & Facing-Page Mirror -->
+            <div class="forma-row">
+              <label class="checkbox-inline" data-tip="Convert pasted art into a shared Illustrator Symbol (double-click 1 copy later to edit all pages at once)">
+                <input type="checkbox" id="pst-as-symbol" />
+                <span>Linked Master Symbol</span>
+              </label>
+              <label class="checkbox-inline" data-tip="Mirror horizontal outer/inner margin automatically across Odd &amp; Even facing pages">
+                <input type="checkbox" id="pst-mirror-facing" />
+                <span>Facing Mirror (Odd↔Even)</span>
+              </label>
+              <span class="pst-inline-sub" id="pst-mirror-opts" hidden>
+                <select class="select" id="pst-mirror-ref" aria-label="Mirror source parity" data-tip="Which page side the copied artwork came from">
+                  <option value="auto" selected>From Active AB</option>
+                  <option value="odd">Copied from Odd</option>
+                  <option value="even">Copied from Even</option>
+                </select>
+                <label class="checkbox-inline" data-tip="Swap Left ↔ Right text justification automatically on mirrored pages">
+                  <input type="checkbox" id="pst-flip-align" checked />
+                  <span>Flip Text L↔R</span>
+                </label>
+                <label class="checkbox-inline" data-tip="Horizontally reflect vector icons/ornaments on mirrored pages (keeps text readable)">
+                  <input type="checkbox" id="pst-flip-art" />
+                  <span>Flip Graphics</span>
+                </label>
+              </span>
+            </div>
+
+            <!-- Row 2: Auto Page Numbering Tokens -->
+            <div class="forma-row">
+              <label class="checkbox-inline" data-tip="Replace {#}, {total}, and {ab} inside pasted text frames while preserving mixed fonts, sizes &amp; colors">
+                <input type="checkbox" id="pst-page-num" />
+                <span>Auto Page {#}</span>
+              </label>
+              <span class="pst-inline-sub" id="pst-num-opts" hidden>
+                <select class="select" id="pst-num-format" aria-label="Numbering numeral style" data-tip="Numeral script for {#}, {total}, and {ab}">
+                  <option value="en" selected>1, 2, 3 (EN)</option>
+                  <option value="bn">১, ২, ৩ (বাংলা)</option>
+                  <option value="ar">١, ٢, ٣ (العربية)</option>
+                  <option value="roman_lower">i, ii, iii</option>
+                  <option value="roman_upper">I, II, III</option>
+                </select>
+                <select class="select" id="pst-zero-pad" aria-label="Zero padding" data-tip="Leading zero padding">
+                  <option value="1" selected>No Pad (1)</option>
+                  <option value="2">2-Digit (01)</option>
+                  <option value="3">3-Digit (001)</option>
+                </select>
+                <span class="swatch-tag" data-tip="Type {#} for book page, {total} for total pages, or {ab} for artboard # in any text frame before copying">Tokens: {#} · {total} · {ab}</span>
+              </span>
+            </div>
+
+            <!-- Row 3: Mixed-Size Pin Anchor, Nudge Offset, Step & Artboard Name Filter -->
+            <div class="forma-row">
+              <select class="select" id="pst-pin-anchor" aria-label="Mixed-size artboard pin anchor" data-tip="Reference corner/edge when pasting across mixed-size artboards">
+                <option value="top_left" selected>Pin: Top-Left (Native)</option>
+                <option value="top_center">Pin: Top-Center</option>
+                <option value="top_right">Pin: Top-Right</option>
+                <option value="center_left">Pin: Center-Left</option>
+                <option value="center">Pin: Center</option>
+                <option value="center_right">Pin: Center-Right</option>
+                <option value="bottom_left">Pin: Bottom-Left</option>
+                <option value="bottom_center">Pin: Bottom-Center</option>
+                <option value="bottom_right">Pin: Bottom-Right</option>
+              </select>
+              <label class="num-field-inline" data-tip="Horizontal nudge (+ moves right)">
+                <span class="num-field-inline-label">ΔX</span>
+                <input class="input input-num-xs" id="pst-nudge-x" type="number" value="0" step="any" aria-label="Horizontal nudge" />
+              </label>
+              <label class="num-field-inline" data-tip="Vertical nudge (+ moves down)">
+                <span class="num-field-inline-label">ΔY</span>
+                <input class="input input-num-xs" id="pst-nudge-y" type="number" value="0" step="any" aria-label="Vertical nudge" />
+              </label>
+              <select class="select" id="pst-unit" aria-label="Nudge measurement unit" data-tip="Measurement unit (auto-adopts document ruler)">
+                <option value="mm" selected>mm</option>
+                <option value="in">in</option>
+                <option value="cm">cm</option>
+                <option value="pt">pt</option>
+                <option value="px">px</option>
+              </select>
+              <label class="num-field-inline" data-tip="Paste on every Nth matching artboard (1 = every match, 2 = every 2nd)">
+                <span class="num-field-inline-label">Every</span>
+                <input class="input input-num-xs" id="pst-step" type="number" value="1" min="1" max="200" step="1" aria-label="Step interval" />
+              </label>
+              <select class="select" id="pst-name-mode" aria-label="Artboard name filter mode" data-tip="Filter target artboards by artboard name">
+                <option value="none" selected>All Names</option>
+                <option value="exclude">Skip Names</option>
+                <option value="include">Only Names</option>
+              </select>
+              <input class="input input-xs pst-name-input" id="pst-name-filter" type="text" placeholder="Cover, Spine" aria-label="Artboard name filter" data-tip="Comma-separated artboard name keywords (e.g. Cover, Spine)" hidden />
+            </div>
+          </div>
+        </details>
+
+        <!-- Persistent Batch Manager & Primary Paste CTA -->
+        <div class="forma-row pst-footer-row">
+          <div class="pst-batch-bar">
+            <select class="select pst-batch-select" id="pst-batch-select" aria-label="Pasted batch selector" data-tip="Choose any Smart Paste pass in this document to Select, Remove, or Replace" disabled>
+              <option value="">No pasted batches</option>
+            </select>
+            <button type="button" class="btn btn-outline" id="btn-pst-select-batch" disabled data-tip="Select all items from the chosen paste batch across artboards">Select</button>
+            <button type="button" class="btn btn-outline" id="btn-pst-remove-batch" disabled data-tip="1-click batch undo: remove all items from the chosen paste batch">Remove</button>
+            <button type="button" class="btn btn-outline" id="btn-pst-replace-batch" disabled data-tip="Delete the chosen batch and paste fresh clipboard/selection onto current target artboards">Replace</button>
+          </div>
+          <button type="button" class="btn btn-outline btn-accent pst-apply-btn" id="btn-pst-run" data-tip="Paste in exact artboard-relative place across all highlighted target artboards">Paste in Place (4)</button>
+        </div>
+      </section>
+
+      <!-- 1C. MARGINS & FACING-PAGES AUTOMATION STUDIO -->
       <section class="tab-panel" id="panel-margins" role="tabpanel" aria-labelledby="tab-margins" data-feature="marginsStudio" hidden>
         <!-- Scope (Single vs Multi-Page) & Layout Mode (Uniform / Facing / Custom Odd-Even) -->
         <div class="tool-group forma-sec-grid" data-group-label="Pages &amp; Mode">
@@ -1229,6 +1417,8 @@
   <script src="corners-tools.js"></script>
   <script src="margins-math.js"></script>
   <script src="margins-tools.js"></script>
+  <script src="paste-math.js"></script>
+  <script src="paste-tools.js"></script>
   <script src="print-tools.js"></script>
   <script src="registrations-tools.js"></script>
   <script src="image-inspector.js"></script>

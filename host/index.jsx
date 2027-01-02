@@ -7,6 +7,7 @@
 //@include "collect-links.jsx"
 //@include "tabs-tools.jsx"
 //@include "margins-tools.jsx"
+//@include "paste-tools.jsx"
 
 /* ============================================================================
  * ARTIS — Adobe Illustrator ExtendScript Engine (Strict ES3)

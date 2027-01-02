@@ -11,6 +11,7 @@
     formaImposition: true,
     cornersTab: true,
     marginsStudio: true,
+    pasteToArtboards: true,
     cmykAssets: true,
     collectLinks: true
   };
@@ -29,6 +30,7 @@
     tabs:          { title: "Artis — Tab Stops",     w: 560, h: 210 },
     corners:       { title: "Artis — Corners",       w: 568, h: 195 },
     margins:       { title: "Artis — Margins",       w: 630, h: 355 },
+    paste:         { title: "Artis — Smart Paste",   w: 660, h: 270 },
     prep:          { title: "Artis — Prep & Layers", w: 465, h: 105 },
     print:         { title: "Artis — Print",         w: 645, h: 255 },
     registrations: { title: "Artis — Registrations", w: 695, h: 615 },
@@ -158,7 +160,7 @@
   function updatePopupResetTip(toolKey) {
     if (!popupResetBtn) return;
     var labelMap = {
-      tabs: "Tabs", corners: "Corners", margins: "Margins", prep: "Prep",
+      tabs: "Tabs", corners: "Corners", margins: "Margins", paste: "Paste", prep: "Prep",
       print: "Print", registrations: "Marks", forma: "Forma", color: "Color"
     };
     var nm = labelMap[toolKey] || "this tab";
@@ -836,6 +838,8 @@
       window.ArtisTabsRefresh();
     } else if (tab.id === "tab-margins" && typeof window.ArtisMarginsRefresh === "function") {
       window.ArtisMarginsRefresh();
+    } else if (tab.id === "tab-paste" && typeof window.ArtisPasteRefresh === "function") {
+      window.ArtisPasteRefresh();
     } else if (tab.id === "tab-forma" && typeof window.ArtisFormaRefresh === "function") {
       window.ArtisFormaRefresh();
     } else if (isPopupWindow) {
